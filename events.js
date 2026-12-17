@@ -31,70 +31,101 @@ function registerEvents(client) {
 
     try {
       const detections = security.analyzeMessage(message);
-      let blocked = false;
 
-      for (const detection of detections) {
-        const incident = await security.addIncident(message.guild.id, {
-          type: detection.type,
-          userId: message.author.id,
-          channelId: message.channel.id,
-          action: detection.action,
-          details: `Detecção automática: ${detection.type}`
-        });
+      if (detections.length > 0) {
+        for (const detection of detections) {
+          const incident = await security.addIncident(
+            message.guild.id,
+            {
+              type: detection.type,
+              userId: message.author.id,
+              channelId: message.channel.id,
+              action: detection.action,
+              details: `Detecção automática: ${detection.type}`
+            }
+          );
 
-        await logs.record(message.guild.id, "security_detection", {
-          incidentId: incident.id,
-          userId: message.author.id,
-          channelId: message.channel.id,
-          detection: detection.type,
-          action: detection.action
-        });
-
-        if (detection.action === "delete") {
-          await message.delete().catch(error => {
-            console.error("[GOJO] Não foi possível excluir a mensagem:", error);
+          await logs.record(
+            message.guild.id,
+            "security_detection",
+            {
+              incidentId: incident?.id || null,
+              userId: message.author.id,
+              channelId: message.channel.id,
+              detection: detection.type,
+              action: detection.action
+            }
+          ).catch(error => {
+            console.error("[GOJO] Erro ao registrar detecção:", error);
           });
 
-          blocked = true;
-          break;
-        }
-
-        if (detection.action === "timeout") {
-          try {
-            await moderation.punish(
-              message.member,
-              "timeout",
-              `Proteção automática: ${detection.type}`,
-              5 * 60 * 1000
-            );
-
-            blocked = true;
-          } catch (error) {
-            console.error("[GOJO] Falha ao aplicar timeout automático:", error);
-
-            await logs.record(message.guild.id, "security_action_failed", {
-              userId: message.author.id,
-              detection: detection.type,
-              error: String(error.message || "Erro desconhecido").slice(0, 300)
+          if (detection.action === "delete") {
+            await message.delete().catch(error => {
+              console.error(
+                "[GOJO] Não foi possível excluir a mensagem:",
+                error
+              );
             });
+
+            break;
           }
 
-          break;
-        }
-      }
+          if (detection.action === "timeout") {
+            try {
+              if (!message.member) {
+                throw new Error("Membro não encontrado para aplicar timeout.");
+              }
 
-      if (blocked) return;
+              await moderation.punish(
+                message.member,
+                "timeout",
+                `Proteção automática: ${detection.type}`,
+                5 * 60 * 1000
+              );
+            } catch (error) {
+              console.error(
+                "[GOJO] Falha ao aplicar timeout automático:",
+                error
+              );
+
+              await logs.record(
+                message.guild.id,
+                "security_action_failed",
+                {
+                  userId: message.author.id,
+                  detection: detection.type,
+                  error: String(
+                    error.message || "Erro desconhecido"
+                  ).slice(0, 300)
+                }
+              ).catch(logError => {
+                console.error(
+                  "[GOJO] Erro ao registrar falha:",
+                  logError
+                );
+              });
+            }
+
+            break;
+          }
+        }
+
+        return;
+      }
 
       const prefix = prefixes.getPrefix(
         message.guild.id,
-        message.content
+        message.content || ""
       );
 
       if (prefix) {
         client.emit("gojoPrefixMessage", message, prefix);
       }
     } catch (error) {
-      console.error("[GOJO] Erro ao processar mensagem:", error);
+      console.error(
+        "[GOJO] Erro ao processar mensagem:",
+        error
+      );
     }
   });
 
@@ -103,15 +134,22 @@ function registerEvents(client) {
   });
 
   client.on(Events.GuildCreate, guild => {
-    console.log(`[GOJO] Entrou: ${guild.name} (${guild.id})`);
+    console.log(
+      `[GOJO] Entrou: ${guild.name} (${guild.id})`
+    );
   });
 
   client.on(Events.GuildDelete, guild => {
-    console.log(`[GOJO] Saiu: ${guild.name} (${guild.id})`);
+    console.log(
+      `[GOJO] Saiu: ${guild.name} (${guild.id})`
+    );
   });
 
   client.once(Events.ClientReady, readyClient => {
-    console.log(`[GOJO] Eventos ativos: ${readyClient.user.tag}`);
+    console.log(
+      `[GOJO] Eventos ativos: ${readyClient.user.tag}`
+    );
+
     automation.startAutomation();
   });
 
