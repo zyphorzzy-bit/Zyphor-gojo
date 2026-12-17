@@ -1,1 +1,21 @@
 
+{
+  "name": "zyphor-gojo",
+  "version": "1.0.0",
+  "description": "ZYPhor Gojo - Discord Bot",
+  "main": "index.js",
+  "type": "commonjs",
+  "private": true,
+  "scripts": {
+    "start": "node index.js",
+    "check": "node --check index.js"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "dependencies": {
+    "discord.js": "^14.19.3",
+    "express": "^5.1.0",
+    "qrcode": "^1.5.4"
+  }
+}
