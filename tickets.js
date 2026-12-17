@@ -1,1 +1,1079 @@
 
+"use strict";
+
+const {
+  ChannelType,
+  PermissionFlagsBits,
+  MessageFlags,
+  ContainerBuilder,
+  TextDisplayBuilder,
+  MediaGalleryBuilder,
+  MediaGalleryItemBuilder,
+  ActionRowBuilder,
+  StringSelectMenuBuilder,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle
+} = require("discord.js");
+
+const storage = require("./storage");
+
+const V2 = MessageFlags.IsComponentsV2;
+const EPHEMERAL = MessageFlags.Ephemeral;
+
+const EMOJIS = {
+  ticket: { id: "1580339785799704597", name: "ticket_fallens" },
+  compra: { id: "1580339752882933961", name: "digital" },
+  pagamento: { id: "1580820214331744336", name: "zcoins" },
+  suporte: { id: "1580339747845574887", name: "config" },
+  alerta: { id: "1580339737770721412", name: "alerta" },
+  certo: { id: "1580339742539522199", name: "certo" },
+  erro: { id: "1580339754694611015", name: "erro" },
+  load: { id: "1580345338219471051", name: "load", animated: true },
+  voltar: { id: "1580339789218189434", name: "voltare" },
+  avancar: { id: "1580339787485679676", name: "voltard" },
+  mais: { id: "1580339772746891354", name: "mais" },
+  menos: { id: "1580339774999240897", name: "menos" },
+  positivo: { id: "1580339779495661751", name: "positivo" },
+  negativo: { id: "1580339777356693594", name: "negativo" }
+};
+
+const locks = new Set();
+
+function emojiMarkup(key) {
+  const e = EMOJIS[key];
+  if (!e) return "";
+  return `<${e.animated ? "a" : ""}:${e.name}:${e.id}>`;
+}
+
+function parseEmoji(value) {
+  if (!value) return undefined;
+
+  const match = String(value).match(
+    /^<(a?):([a-zA-Z0-9_]+):(\d+)>$/
+  );
+
+  if (match) {
+    return {
+      id: match[3],
+      name: match[2],
+      animated: match[1] === "a"
+    };
+  }
+
+  if (/^\d{17,20}$/.test(String(value))) {
+    return { id: String(value) };
+  }
+
+  return { name: String(value) };
+}
+
+function getServer(guildId) {
+  return storage.getServer(guildId);
+}
+
+function save() {
+  return storage.save();
+}
+
+function getTicketConfig(guildId) {
+  const server = getServer(guildId);
+
+  if (!server.tickets) {
+    server.tickets = {};
+  }
+
+  const config = server.tickets;
+
+  config.enabled ??= false;
+  config.categoryId ??= null;
+  config.supportRoleId ??= null;
+  config.logChannelId ??= null;
+  config.openTickets ??= {};
+  config.records ??= {};
+  config.counter ??= 0;
+  config.panels ??= {};
+  config.managerUserId ??= null;
+  config.managerRoleId ??= null;
+
+  return config;
+}
+
+function createDefaultPanel() {
+  return {
+    name: "Atendimento",
+    title: "Central de Atendimento",
+    description:
+      "Selecione abaixo o assunto desejado para abrir um atendimento com nossa equipe.",
+    image: null,
+    channelId: null,
+    messageId: null,
+    menus: [
+      {
+        id: "principal",
+        placeholder: "Selecione o tipo de atendimento",
+        options: [
+          {
+            label: "Suporte",
+            description: "Preciso de ajuda.",
+            value: "suporte",
+            emoji: "ticket"
+          },
+          {
+            label: "Compras",
+            description: "Dúvidas sobre compras.",
+            value: "compras",
+            emoji: "compra"
+          },
+          {
+            label: "Pagamento",
+            description: "Problemas com pagamentos.",
+            value: "pagamento",
+            emoji: "pagamento"
+          }
+        ]
+      }
+    ]
+  };
+}
+
+function validatePanel(panel) {
+  if (!panel || typeof panel !== "object") {
+    throw new Error("Painel inválido.");
+  }
+
+  if (!Array.isArray(panel.menus) || panel.menus.length < 1) {
+    throw new Error("O painel precisa ter pelo menos um menu.");
+  }
+
+  if (panel.menus.length > 5) {
+    throw new Error("O Discord permite no máximo 5 menus por mensagem.");
+  }
+
+  for (const menu of panel.menus) {
+    if (!menu.id || !menu.placeholder) {
+      throw new Error("Menu sem identificador ou placeholder.");
+    }
+
+    if (!Array.isArray(menu.options) ||
+        menu.options.length < 1 ||
+        menu.options.length > 25) {
+      throw new Error("Cada menu precisa ter de 1 a 25 opções.");
+    }
+
+    const values = new Set();
+
+    for (const option of menu.options) {
+      if (!option.label || !option.value) {
+        throw new Error("Opção sem nome ou valor.");
+      }
+
+      if (values.has(option.value)) {
+        throw new Error("Existem opções com valores duplicados.");
+      }
+
+      values.add(option.value);
+    }
+  }
+
+  return true;
+}
+
+function createPanel(guildId, panelId, panelData = {}) {
+  if (!/^[a-zA-Z0-9_-]{1,30}$/.test(panelId)) {
+    throw new Error("ID do painel inválido.");
+  }
+
+  const config = getTicketConfig(guildId);
+
+  if (config.panels[panelId]) {
+    throw new Error("Esse painel já existe.");
+  }
+
+  const panel = {
+    ...createDefaultPanel(),
+    ...panelData
+  };
+
+  validatePanel(panel);
+
+  config.panels[panelId] = panel;
+  return save().then(() => panel);
+}
+
+async function updatePanel(guildId, panelId, changes) {
+  const config = getTicketConfig(guildId);
+  const panel = config.panels[panelId];
+
+  if (!panel) {
+    throw new Error("Painel não encontrado.");
+  }
+
+  const updated = {
+    ...panel,
+    ...changes
+  };
+
+  validatePanel(updated);
+
+  if (updated.image &&
+      !/^https:\/\/.+\.(png|jpe?g|gif|webp)(\?.*)?$/i.test(updated.image)) {
+    throw new Error("A imagem precisa ser uma URL HTTPS válida.");
+  }
+
+  config.panels[panelId] = updated;
+
+  await save();
+
+  if (updated.channelId && updated.messageId) {
+    const channel = await global.client?.channels
+      ?.fetch(updated.channelId)
+      .catch(() => null);
+
+    const message = await channel?.messages
+      ?.fetch(updated.messageId)
+      .catch(() => null);
+
+    if (message) {
+      await message.edit(buildPanelMessage(updated, panelId));
+    }
+  }
+
+  return updated;
+}
+
+async function deletePanel(guildId, panelId) {
+  const config = getTicketConfig(guildId);
+
+  if (!config.panels[panelId]) {
+    throw new Error("Painel não encontrado.");
+  }
+
+  delete config.panels[panelId];
+  await save();
+}
+
+function buildPanelComponents(panel, panelId) {
+  const container = new ContainerBuilder()
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        `## ${panel.title || "Central de Atendimento"}\n` +
+        `${panel.description || "Escolha uma opção abaixo."}`
+      )
+    );
+
+  if (panel.image) {
+    container.addMediaGalleryComponents(
+      new MediaGalleryBuilder().addItems(
+        new MediaGalleryItemBuilder().setURL(panel.image)
+      )
+    );
+  }
+
+  for (const menu of panel.menus) {
+    const select = new StringSelectMenuBuilder()
+      .setCustomId(`gojo_ticket_select:${panelId}:${menu.id}`)
+      .setPlaceholder(menu.placeholder.slice(0, 150))
+      .setMinValues(1)
+      .setMaxValues(1);
+
+    select.addOptions(
+      menu.options.map(option => {
+        const item = {
+          label: option.label.slice(0, 100),
+          value: option.value.slice(0, 100)
+        };
+
+        if (option.description) {
+          item.description = option.description.slice(0, 100);
+        }
+
+        if (option.emoji) {
+          item.emoji = parseEmoji(
+            EMOJIS[option.emoji]
+              ? `<:${EMOJIS[option.emoji].name}:${EMOJIS[option.emoji].id}>`
+              : option.emoji
+          );
+        }
+
+        return item;
+      })
+    );
+
+    container.addActionRowComponents(
+      new ActionRowBuilder().addComponents(select)
+    );
+  }
+
+  return [container];
+}
+
+function buildPanelMessage(panel, panelId) {
+  return {
+    flags: V2,
+    components: buildPanelComponents(panel, panelId)
+  };
+}
+
+async function publishTicketPanel(guild, panelId, channelId) {
+  const config = getTicketConfig(guild.id);
+  const panel = config.panels[panelId];
+
+  if (!panel) {
+    throw new Error("Painel não encontrado.");
+  }
+
+  const channel = await guild.channels.fetch(channelId);
+
+  if (!channel || !channel.isTextBased()) {
+    throw new Error("Canal inválido.");
+  }
+
+  let message = null;
+
+  if (panel.messageId && panel.channelId) {
+    const oldChannel = await guild.channels
+      .fetch(panel.channelId)
+      .catch(() => null);
+
+    message = await oldChannel?.messages
+      ?.fetch(panel.messageId)
+      .catch(() => null);
+  }
+
+  const payload = buildPanelMessage(panel, panelId);
+
+  if (message && message.channelId === channel.id) {
+    await message.edit(payload);
+  } else {
+    message = await channel.send(payload);
+  }
+
+  panel.channelId = channel.id;
+  panel.messageId = message.id;
+
+  await save();
+
+  return message;
+}
+
+async function configureTickets(guildId, changes) {
+  const config = getTicketConfig(guildId);
+
+  const allowed = [
+    "enabled",
+    "categoryId",
+    "supportRoleId",
+    "logChannelId",
+    "managerUserId",
+    "managerRoleId"
+  ];
+
+  for (const key of allowed) {
+    if (Object.prototype.hasOwnProperty.call(changes, key)) {
+      config[key] = changes[key];
+    }
+  }
+
+  await save();
+  return config;
+}
+
+function isSupportMember(member, config, record) {
+  if (!member || !config) return false;
+
+  if (member.id === member.guild.ownerId) {
+    return true;
+  }
+
+  if (config.managerUserId &&
+      member.id === config.managerUserId) {
+    return true;
+  }
+
+  if (config.managerRoleId &&
+      member.roles.cache.has(config.managerRoleId)) {
+    return true;
+  }
+
+  const roles = [
+    record?.supportRoleId,
+    config.supportRoleId
+  ].filter(Boolean);
+
+  return roles.some(roleId => member.roles.cache.has(roleId));
+}
+
+function slug(text) {
+  return String(text)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 35) || "atendimento";
+}
+
+function createRecordId() {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function buildTicketWelcome(record) {
+  const container = new ContainerBuilder()
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        `## ${emojiMarkup("ticket")} Atendimento #${record.number}\n` +
+        `**Responsável:** <@${record.userId}>\n` +
+        `**Assunto:** ${record.subject}\n` +
+        `**Categoria:** ${record.category}\n` +
+        `**Equipe:** ${record.supportRoleId ? `<@&${record.supportRoleId}>` : "Equipe configurada"}\n` +
+        `**Situação:** Aberto\n\n` +
+        "A equipe foi notificada. Aguarde o atendimento."
+      )
+    );
+
+  const select = new StringSelectMenuBuilder()
+    .setCustomId(`gojo_ticket_manage:${record.id}`)
+    .setPlaceholder("Gerenciar atendimento")
+    .addOptions(
+      {
+        label: "Renomear ticket",
+        value: "rename",
+        emoji: parseEmoji(`<:${EMOJIS.config.name}:${EMOJIS.config.id}>`)
+      },
+      {
+        label: "Assumir atendimento",
+        value: "assume",
+        emoji: parseEmoji(`<:${EMOJIS.positivo.name}:${EMOJIS.positivo.id}>`)
+      },
+      {
+        label: "Transferir atendimento",
+        value: "transfer",
+        emoji: parseEmoji(`<:${EMOJIS.voltard.name}:${EMOJIS.voltard.id}>`)
+      },
+      {
+        label: "Adicionar participante",
+        value: "add",
+        emoji: parseEmoji(`<:${EMOJIS.mais.name}:${EMOJIS.mais.id}>`)
+      },
+      {
+        label: "Remover participante",
+        value: "remove",
+        emoji: parseEmoji(`<:${EMOJIS.menos.name}:${EMOJIS.menos.id}>`)
+      },
+      {
+        label: "Fechar ticket",
+        value: "close",
+        emoji: parseEmoji(`<:${EMOJIS.alerta.name}:${EMOJIS.alerta.id}>`)
+      }
+    );
+
+  container.addActionRowComponents(
+    new ActionRowBuilder().addComponents(select)
+  );
+
+  return {
+    flags: V2,
+    components: [container]
+  };
+}
+
+async function sendLog(guild, config, description) {
+  if (!config.logChannelId) return;
+
+  const channel = await guild.channels
+    .fetch(config.logChannelId)
+    .catch(() => null);
+
+  if (!channel || !channel.isTextBased()) return;
+
+  const container = new ContainerBuilder()
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        `## ${emojiMarkup("ticket")} Registro de Tickets\n${description}`
+      )
+    );
+
+  await channel.send({
+    flags: V2,
+    components: [container],
+    allowedMentions: { parse: [] }
+  }).catch(() => null);
+}
+
+async function createTicket(interaction, panelId, menuId) {
+  const guild = interaction.guild;
+  const user = interaction.user;
+
+  if (!guild) {
+    return interaction.reply({
+      content: "Esse sistema só funciona dentro de um servidor.",
+      flags: EPHEMERAL
+    });
+  }
+
+  const config = getTicketConfig(guild.id);
+
+  if (!config.enabled) {
+    return interaction.reply({
+      content: `${emojiMarkup("erro")} O sistema de tickets está desativado.`,
+      flags: EPHEMERAL
+    });
+  }
+
+  const panel = config.panels[panelId];
+  const menu = panel?.menus.find(item => item.id === menuId);
+  const selected = menu?.options.find(
+    item => item.value === interaction.values[0]
+  );
+
+  if (!selected) {
+    return interaction.reply({
+      content: "Essa opção não está mais disponível.",
+      flags: EPHEMERAL
+    });
+  }
+
+  const lockKey = `${guild.id}:${user.id}`;
+
+  if (locks.has(lockKey) || config.openTickets[user.id]) {
+    return interaction.reply({
+      content: `${emojiMarkup("alerta")} Você já possui um ticket aberto neste servidor.`,
+      flags: EPHEMERAL
+    });
+  }
+
+  locks.add(lockKey);
+
+  let record;
+
+  try {
+    await interaction.deferReply({ flags: EPHEMERAL });
+
+    const number = ++config.counter;
+    const id = createRecordId();
+
+    record = {
+      id,
+      number,
+      guildId: guild.id,
+      userId: user.id,
+      subject: selected.label,
+      category: selected.value,
+      supportRoleId: selected.supportRoleId || config.supportRoleId,
+      panelId,
+      status: "creating",
+      createdAt: new Date().toISOString(),
+      assignedTo: null,
+      participants: []
+    };
+
+    // Reserva imediatamente o ticket para impedir duplicações.
+    config.openTickets[user.id] = id;
+    config.records[id] = record;
+
+    await save();
+
+    const overwrites = [
+      {
+        id: guild.id,
+        deny: [
+          PermissionFlagsBits.ViewChannel
+        ]
+      },
+      {
+        id: user.id,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.SendMessages,
+          PermissionFlagsBits.ReadMessageHistory,
+          PermissionFlagsBits.AttachFiles,
+          PermissionFlagsBits.EmbedLinks
+        ]
+      },
+      {
+        id: interaction.client.user.id,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.SendMessages,
+          PermissionFlagsBits.ReadMessageHistory,
+          PermissionFlagsBits.ManageChannels,
+          PermissionFlagsBits.ManageMessages
+        ]
+      }
+    ];
+
+    if (record.supportRoleId) {
+      overwrites.push({
+        id: record.supportRoleId,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.SendMessages,
+          PermissionFlagsBits.ReadMessageHistory,
+          PermissionFlagsBits.AttachFiles
+        ]
+      });
+    }
+
+    const channel = await guild.channels.create({
+      name: `ticket-${slug(selected.value)}-${String(number).padStart(4, "0")}`,
+      type: ChannelType.GuildText,
+      parent: config.categoryId || undefined,
+      topic: `Gojo Ticket ${id} | Usuário ${user.id}`,
+      permissionOverwrites: overwrites,
+      reason: `Ticket aberto por ${user.tag}`
+    });
+
+    record.channelId = channel.id;
+    record.status = "open";
+
+    await save();
+
+    await channel.send({
+      ...buildTicketWelcome(record),
+      allowedMentions: {
+        users: [user.id],
+        roles: record.supportRoleId ? [record.supportRoleId] : [],
+        parse: []
+      }
+    });
+
+    await sendLog(
+      guild,
+      config,
+      `**Aberto:** #${number}\n` +
+      `**Usuário:** <@${user.id}>\n` +
+      `**Assunto:** ${selected.label}\n` +
+      `**Canal:** <#${channel.id}>`
+    );
+
+    await interaction.editReply({
+      content: `${emojiMarkup("certo")} Seu atendimento foi criado: <#${channel.id}>`
+    });
+
+  } catch (error) {
+    if (record) {
+      delete config.openTickets[user.id];
+      delete config.records[record.id];
+      await save().catch(() => null);
+
+      if (record.channelId) {
+        const channel = await guild.channels
+          .fetch(record.channelId)
+          .catch(() => null);
+
+        await channel?.delete("Falha ao concluir criação do ticket")
+          .catch(() => null);
+      }
+    }
+
+    console.error("[GOJO TICKETS]", error);
+
+    const message = `${emojiMarkup("erro")} Não consegui criar seu ticket. Verifique as permissões do Gojo.`;
+
+    if (interaction.deferred || interaction.replied) {
+      await interaction.editReply({ content: message }).catch(() => null);
+    } else {
+      await interaction.reply({
+        content: message,
+        flags: EPHEMERAL
+      }).catch(() => null);
+    }
+  } finally {
+    locks.delete(lockKey);
+  }
+}
+
+function buildModal(recordId, type) {
+  const configs = {
+    rename: {
+      title: "Renomear atendimento",
+      label: "Novo nome do ticket",
+      placeholder: "Ex: suporte-pagamento"
+    },
+    transfer: {
+      title: "Transferir atendimento",
+      label: "ID do novo responsável ou cargo",
+      placeholder: "Cole o ID do usuário ou cargo"
+    },
+    add: {
+      title: "Adicionar participante",
+      label: "ID do usuário",
+      placeholder: "Cole o ID do usuário"
+    },
+    remove: {
+      title: "Remover participante",
+      label: "ID do usuário",
+      placeholder: "Cole o ID do usuário"
+    }
+  };
+
+  const data = configs[type];
+  if (!data) return null;
+
+  const input = new TextInputBuilder()
+    .setCustomId("value")
+    .setLabel(data.label)
+    .setPlaceholder(data.placeholder)
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true)
+    .setMaxLength(100);
+
+  return new ModalBuilder()
+    .setCustomId(`gojo_ticket_modal:${recordId}:${type}`)
+    .setTitle(data.title)
+    .addComponents(
+      new ActionRowBuilder().addComponents(input)
+    );
+}
+
+async function handleTicketManagement(interaction, recordId) {
+  const config = getTicketConfig(interaction.guild.id);
+  const record = config.records[recordId];
+
+  if (!record || record.status !== "open") {
+    return interaction.reply({
+      content: "Esse ticket não está mais aberto.",
+      flags: EPHEMERAL
+    });
+  }
+
+  if (!isSupportMember(interaction.member, config, record)) {
+    return interaction.reply({
+      content: `${emojiMarkup("erro")} Somente a equipe de suporte autorizada pode gerenciar este ticket.`,
+      flags: EPHEMERAL
+    });
+  }
+
+  const action = interaction.values[0];
+
+  if (action === "close") {
+    return closeTicket(interaction, recordId);
+  }
+
+  if (action === "assume") {
+    record.assignedTo = interaction.user.id;
+
+    await save();
+
+    await interaction.reply({
+      content: `${emojiMarkup("certo")} Você assumiu este atendimento.`,
+      flags: EPHEMERAL
+    });
+
+    await sendLog(
+      interaction.guild,
+      config,
+      `**Ticket #${record.number} assumido por:** <@${interaction.user.id}>`
+    );
+
+    return;
+  }
+
+  const modal = buildModal(recordId, action);
+
+  if (!modal) {
+    return interaction.reply({
+      content: "Ação inválida.",
+      flags: EPHEMERAL
+    });
+  }
+
+  return interaction.showModal(modal);
+}
+
+async function handleTicketModal(interaction, recordId, action) {
+  const config = getTicketConfig(interaction.guild.id);
+  const record = config.records[recordId];
+
+  if (!record || record.status !== "open") {
+    return interaction.reply({
+      content: "Esse ticket não está mais aberto.",
+      flags: EPHEMERAL
+    });
+  }
+
+  if (!isSupportMember(interaction.member, config, record)) {
+    return interaction.reply({
+      content: "Você não tem autorização para isso.",
+      flags: EPHEMERAL
+    });
+  }
+
+  const value = interaction.fields.getTextInputValue("value").trim();
+  const channel = await interaction.guild.channels
+    .fetch(record.channelId)
+    .catch(() => null);
+
+  if (!channel) {
+    return interaction.reply({
+      content: "Canal do ticket não encontrado.",
+      flags: EPHEMERAL
+    });
+  }
+
+  if (action === "rename") {
+    const name = slug(value);
+
+    await channel.setName(name);
+
+    record.channelName = name;
+    await save();
+
+    await interaction.reply({
+      content: `${emojiMarkup("certo")} Ticket renomeado para **${name}**.`,
+      flags: EPHEMERAL
+    });
+
+    await sendLog(
+      interaction.guild,
+      config,
+      `**Ticket #${record.number} renomeado por:** <@${interaction.user.id}>\n**Novo nome:** ${name}`
+    );
+
+    return;
+  }
+
+  if (!/^\d{17,20}$/.test(value)) {
+    return interaction.reply({
+      content: "ID inválido. Confira o ID informado.",
+      flags: EPHEMERAL
+    });
+  }
+
+  if (action === "transfer") {
+    const role = await interaction.guild.roles.fetch(value).catch(() => null);
+    const member = await interaction.guild.members.fetch(value).catch(() => null);
+
+    if (!role && !member) {
+      return interaction.reply({
+        content: "Não encontrei esse usuário ou cargo.",
+        flags: EPHEMERAL
+      });
+    }
+
+    if (role) {
+      await channel.permissionOverwrites.edit(role.id, {
+        ViewChannel: true,
+        SendMessages: true,
+        ReadMessageHistory: true
+      });
+
+      record.supportRoleId = role.id;
+      record.assignedTo = null;
+    } else {
+      await channel.permissionOverwrites.edit(member.id, {
+        ViewChannel: true,
+        SendMessages: true,
+        ReadMessageHistory: true
+      });
+
+      record.assignedTo = member.id;
+    }
+
+    await save();
+
+    await interaction.reply({
+      content: `${emojiMarkup("certo")} Atendimento transferido.`,
+      flags: EPHEMERAL
+    });
+
+    await sendLog(
+      interaction.guild,
+      config,
+      `**Ticket #${record.number} transferido por:** <@${interaction.user.id}>\n**Destino:** ${role ? `<@&${role.id}>` : `<@${member.id}>`}`
+    );
+
+    return;
+  }
+
+  if (action === "add") {
+    const member = await interaction.guild.members.fetch(value).catch(() => null);
+
+    if (!member) {
+      return interaction.reply({
+        content: "Usuário não encontrado.",
+        flags: EPHEMERAL
+      });
+    }
+
+    if (member.id === record.userId) {
+      return interaction.reply({
+        content: "Essa pessoa já é responsável pelo ticket.",
+        flags: EPHEMERAL
+      });
+    }
+
+    await channel.permissionOverwrites.edit(member.id, {
+      ViewChannel: true,
+      SendMessages: true,
+      ReadMessageHistory: true
+    });
+
+    if (!record.participants.includes(member.id)) {
+      record.participants.push(member.id);
+    }
+
+    await save();
+
+    await interaction.reply({
+      content: `${emojiMarkup("certo")} Participante adicionado.`,
+      flags: EPHEMERAL
+    });
+
+    await sendLog(
+      interaction.guild,
+      config,
+      `**Participante adicionado ao ticket #${record.number}:** <@${member.id}>`
+    );
+
+    return;
+  }
+
+  if (action === "remove") {
+    if (value === record.userId) {
+      return interaction.reply({
+        content: "Não é possível remover o autor do ticket.",
+        flags: EPHEMERAL
+      });
+    }
+
+    await channel.permissionOverwrites.delete(value).catch(() => null);
+
+    record.participants = record.participants.filter(
+      id => id !== value
+    );
+
+    await save();
+
+    await interaction.reply({
+      content: `${emojiMarkup("certo")} Participante removido.`,
+      flags: EPHEMERAL
+    });
+
+    await sendLog(
+      interaction.guild,
+      config,
+      `**Participante removido do ticket #${record.number}:** <@${value}>`
+    );
+  }
+}
+
+async function closeTicket(interaction, recordId) {
+  const config = getTicketConfig(interaction.guild.id);
+  const record = config.records[recordId];
+
+  if (!record || record.status !== "open") {
+    return interaction.reply({
+      content: "Esse ticket já foi fechado ou não existe.",
+      flags: EPHEMERAL
+    });
+  }
+
+  if (!isSupportMember(interaction.member, config, record)) {
+    return interaction.reply({
+      content: "Somente a equipe autorizada pode fechar tickets.",
+      flags: EPHEMERAL
+    });
+  }
+
+  record.status = "closed";
+  record.closedAt = new Date().toISOString();
+  record.closedBy = interaction.user.id;
+
+  if (config.openTickets[record.userId] === record.id) {
+    delete config.openTickets[record.userId];
+  }
+
+  await save();
+
+  await interaction.reply({
+    content: `${emojiMarkup("certo")} Ticket fechado. O canal será removido.`,
+    flags: EPHEMERAL
+  });
+
+  await sendLog(
+    interaction.guild,
+    config,
+    `**Ticket #${record.number} fechado.**\n` +
+    `**Autor:** <@${record.userId}>\n` +
+    `**Fechado por:** <@${interaction.user.id}>`
+  );
+
+  const channel = await interaction.guild.channels
+    .fetch(record.channelId)
+    .catch(() => null);
+
+  if (channel) {
+    await channel.delete("Ticket fechado pela equipe autorizada")
+      .catch(console.error);
+  }
+}
+
+async function handleTicketInteraction(interaction) {
+  if (!interaction.guild) return false;
+
+  const id = interaction.customId || "";
+
+  try {
+    if (interaction.isStringSelectMenu()) {
+      if (id.startsWith("gojo_ticket_select:")) {
+        const [, panelId, menuId] = id.split(":");
+
+        await createTicket(interaction, panelId, menuId);
+        return true;
+      }
+
+      if (id.startsWith("gojo_ticket_manage:")) {
+        const recordId = id.split(":")[1];
+
+        await handleTicketManagement(interaction, recordId);
+        return true;
+      }
+    }
+
+    if (interaction.isModalSubmit() &&
+        id.startsWith("gojo_ticket_modal:")) {
+      const [, recordId, action] = id.split(":");
+
+      await handleTicketModal(interaction, recordId, action);
+      return true;
+    }
+
+    return false;
+  } catch (error) {
+    console.error("[GOJO TICKETS]", error);
+
+    const response = {
+      content: `${emojiMarkup("erro")} Ocorreu um erro ao executar essa ação.`,
+      flags: EPHEMERAL
+    };
+
+    if (interaction.deferred || interaction.replied) {
+      await interaction.followUp(response).catch(() => null);
+    } else {
+      await interaction.reply(response).catch(() => null);
+    }
+
+    return true;
+  }
+}
+
+module.exports = {
+  EMOJIS,
+  emojiMarkup,
+  getTicketConfig,
+  createDefaultPanel,
+  createPanel,
+  updatePanel,
+  deletePanel,
+  configureTickets,
+  publishTicketPanel,
+  buildPanelComponents,
+  buildPanelMessage,
+  handleTicketInteraction,
+  openTicket: createTicket,
+  closeTicket,
+  isSupportMember
+};
