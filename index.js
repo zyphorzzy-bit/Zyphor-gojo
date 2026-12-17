@@ -1,0 +1,214 @@
+
+"use strict";
+
+const {
+  Client,
+  GatewayIntentBits,
+  ActivityType,
+  Events,
+  REST,
+  Routes
+} = require("discord.js");
+
+const config = require("./config");
+const storage = require("./storage");
+const commands = require("./commands");
+const eventModule = require("./events");
+const giveaways = require("./giveaways");
+
+const TOKEN = process.env.DISCORD_TOKEN;
+
+if (!TOKEN) {
+  console.error("[GOJO] DISCORD_TOKEN não foi configurado.");
+  process.exit(1);
+}
+
+const client = new Client({
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMembers,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent,
+    GatewayIntentBits.GuildVoiceStates
+  ]
+});
+
+global.client = client;
+
+const statusMessages = [
+  "/config",
+  "use z.help",
+  "ZYPhor • Gojo"
+];
+
+let statusIndex = 0;
+let presenceInterval = null;
+
+function updatePresence() {
+  if (!client.user) return;
+
+  const configuredUrl = process.env.STREAMING_URL;
+
+  const streamingUrl =
+    config.isValidStreamingUrl(configuredUrl)
+      ? configuredUrl
+      : "https://www.twitch.tv/discord";
+
+  client.user.setPresence({
+    status: "online",
+    activities: [
+      {
+        name: statusMessages[statusIndex],
+        type: ActivityType.Streaming,
+        url: streamingUrl
+      }
+    ]
+  });
+
+  statusIndex = (statusIndex + 1) % statusMessages.length;
+}
+
+async function registerSlashCommands() {
+  if (!client.user) return;
+
+  const rest = new REST({ version: "10" }).setToken(TOKEN);
+
+  try {
+    await rest.put(
+      Routes.applicationCommands(client.user.id),
+      {
+        body: commands.slashCommands
+      }
+    );
+
+    console.log("[GOJO] Comandos slash registrados.");
+  } catch (error) {
+    console.error(
+      "[GOJO] Erro ao registrar comandos slash:",
+      error
+    );
+  }
+}
+
+async function handleInteraction(interaction) {
+  try {
+    if (await giveaways.handleInteraction(interaction)) {
+      return;
+    }
+
+    if (await commands.handleSlashInteraction(interaction)) {
+      return;
+    }
+
+    if (await commands.handleConfigInteraction(interaction)) {
+      return;
+    }
+  } catch (error) {
+    console.error("[GOJO] Erro na interação:", error);
+
+    const response = {
+      content: "Ocorreu um erro ao processar essa interação.",
+      ephemeral: true
+    };
+
+    if (interaction.deferred || interaction.replied) {
+      await interaction.followUp(response).catch(() => null);
+    } else {
+      await interaction.reply(response).catch(() => null);
+    }
+  }
+}
+
+async function start() {
+  try {
+    storage.load();
+
+    console.log("[GOJO] Banco de dados carregado.");
+
+    eventModule.registerEvents(client);
+
+    client.on("gojoPrefixMessage", async message => {
+      try {
+        await commands.handlePrefixMessage(message);
+      } catch (error) {
+        console.error(
+          "[GOJO] Erro no comando por prefixo:",
+          error
+        );
+      }
+    });
+
+    client.on("gojoInteraction", handleInteraction);
+
+    client.once(Events.ClientReady, async readyClient => {
+      console.log("--------------------------------");
+      console.log(`[GOJO] Online como ${readyClient.user.tag}`);
+      console.log(`[GOJO] Servidores: ${readyClient.guilds.cache.size}`);
+      console.log(`[GOJO] Versão: ${config.CONFIG.version}`);
+      console.log("--------------------------------");
+
+      updatePresence();
+
+      if (presenceInterval) {
+        clearInterval(presenceInterval);
+      }
+
+      presenceInterval = setInterval(
+        updatePresence,
+        Math.max(
+          15000,
+          Number(config.CONFIG.streaming.interval) || 30000
+        )
+      );
+
+      presenceInterval.unref?.();
+
+      await registerSlashCommands();
+    });
+
+    await client.login(TOKEN);
+  } catch (error) {
+    console.error("[GOJO] Falha ao iniciar:", error);
+    process.exit(1);
+  }
+}
+
+client.on(Events.Warn, warning => {
+  console.warn("[GOJO] Aviso:", warning);
+});
+
+client.on(Events.Error, error => {
+  console.error("[GOJO] Erro do Discord:", error);
+});
+
+process.on("unhandledRejection", error => {
+  console.error("[GOJO] Erro não tratado:", error);
+});
+
+process.on("uncaughtException", error => {
+  console.error("[GOJO] Exceção não tratada:", error);
+});
+
+process.on("SIGINT", async () => {
+  console.log("[GOJO] Encerrando...");
+
+  if (presenceInterval) {
+    clearInterval(presenceInterval);
+  }
+
+  client.destroy();
+  process.exit(0);
+});
+
+process.on("SIGTERM", async () => {
+  console.log("[GOJO] Encerrando...");
+
+  if (presenceInterval) {
+    clearInterval(presenceInterval);
+  }
+
+  client.destroy();
+  process.exit(0);
+});
+
+start();
