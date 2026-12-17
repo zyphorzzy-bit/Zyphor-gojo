@@ -1,17 +1,27 @@
 
 const { Events } = require("discord.js");
 
+const welcome = require("./welcome");
+
 function registerEvents(client) {
   client.on(Events.GuildMemberAdd, async (member) => {
     console.log(
       `[GOJO] Novo membro: ${member.user.tag} | ${member.guild.name}`
     );
+
+    await welcome.sendWelcome(member).catch(error => {
+      console.error("[GOJO] Erro no Welcome:", error);
+    });
   });
 
   client.on(Events.GuildMemberRemove, async (member) => {
     console.log(
       `[GOJO] Membro saiu: ${member.user.tag} | ${member.guild.name}`
     );
+
+    await welcome.sendGoodbye(member).catch(error => {
+      console.error("[GOJO] Erro na despedida:", error);
+    });
   });
 
   client.on(Events.GuildCreate, (guild) => {
