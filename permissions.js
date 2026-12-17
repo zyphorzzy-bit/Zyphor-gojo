@@ -1,41 +1,47 @@
 
-const { PermissionFlagsBits } = require("discord.js");
-const { OWNER_ID } = require("./config");
 const storage = require("./storage");
 
-function isGlobalOwner(userId) {
-  return userId === OWNER_ID;
+function getConfig(guildId) {
+  const server = storage.getServer(guildId);
+
+  if (!server.permissions) {
+    server.permissions = {
+      managerUserId: null,
+      managerRoleId: null
+    };
+  }
+
+  return server.permissions;
 }
 
-function isServerOwner(member) {
-  return Boolean(
-    member?.guild &&
-    member.guild.ownerId === member.id
-  );
+function isGuildOwner(guild, userId) {
+  return Boolean(guild && String(guild.ownerId) === String(userId));
 }
 
 function isAdministrator(member) {
   return Boolean(
-    member?.permissions?.has(
-      PermissionFlagsBits.Administrator
-    )
+    member &&
+    member.permissions &&
+    member.permissions.has("Administrator")
   );
 }
 
-function isServerManager(member) {
-  if (!member?.guild || !member?.id) return false;
+function isManager(guild, member) {
+  if (!guild || !member) return false;
 
-  if (isGlobalOwner(member.id)) return true;
-  if (isServerOwner(member)) return true;
-
-  const server = storage.getServer(member.guild.id);
-  const manager = server.manager || {};
-
-  if (manager.userId === member.id) return true;
+  const config = getConfig(guild.id);
 
   if (
-    manager.roleId &&
-    member.roles?.cache?.has(manager.roleId)
+    config.managerUserId &&
+    String(config.managerUserId) === String(member.id)
+  ) {
+    return true;
+  }
+
+  if (
+    config.managerRoleId &&
+    member.roles &&
+    member.roles.cache.has(config.managerRoleId)
   ) {
     return true;
   }
@@ -43,49 +49,92 @@ function isServerManager(member) {
   return false;
 }
 
-function canManageServer(member) {
-  return isServerManager(member);
-}
+function canManageServer(guild, member) {
+  if (!guild || !member) return false;
 
-function canManageGlobal(userId) {
-  return isGlobalOwner(userId);
-}
-
-function canManageRoles(member) {
-  return Boolean(
-    isServerManager(member) &&
-    member.permissions?.has(
-      PermissionFlagsBits.ManageRoles
-    )
+  return (
+    isGuildOwner(guild, member.id) ||
+    isAdministrator(member) ||
+    isManager(guild, member)
   );
 }
 
-function canManageMessages(member) {
-  return Boolean(
-    isServerManager(member) ||
-    member.permissions?.has(
-      PermissionFlagsBits.ManageMessages
-    )
-  );
+async function setManager(guild, userId, managerUserId = null, managerRoleId = null) {
+  if (!guild || !userId) {
+    throw new Error("Servidor ou usuário inválido.");
+  }
+
+  if (!isGuildOwner(guild, userId)) {
+    throw new Error("Somente o dono do servidor pode escolher a posse.");
+  }
+
+  if (managerUserId && managerRoleId) {
+    throw new Error("Escolha um usuário ou um cargo, não os dois.");
+  }
+
+  if (managerUserId && !guild.members.cache.has(managerUserId)) {
+    throw new Error("O usuário precisa estar no servidor.");
+  }
+
+  if (managerRoleId && !guild.roles.cache.has(managerRoleId)) {
+    throw new Error("O cargo informado não existe neste servidor.");
+  }
+
+  const config = getConfig(guild.id);
+
+  config.managerUserId = managerUserId
+    ? String(managerUserId)
+    : null;
+
+  config.managerRoleId = managerRoleId
+    ? String(managerRoleId)
+    : null;
+
+  await storage.save();
+
+  return config;
 }
 
-function canModerate(member) {
-  return Boolean(
-    isServerManager(member) ||
-    member.permissions?.has(
-      PermissionFlagsBits.ModerateMembers
-    )
-  );
+async function removeManager(guild, userId) {
+  if (!guild || !userId) {
+    throw new Error("Servidor ou usuário inválido.");
+  }
+
+  if (!isGuildOwner(guild, userId)) {
+    throw new Error("Somente o dono do servidor pode remover a posse.");
+  }
+
+  const config = getConfig(guild.id);
+
+  config.managerUserId = null;
+  config.managerRoleId = null;
+
+  await storage.save();
+
+  return true;
+}
+
+function getManager(guildId) {
+  return getConfig(guildId);
+}
+
+function canUseOwnerPanel(userId) {
+  return String(userId) === "1533306874513068093";
+}
+
+function canManageGlobalSettings(userId) {
+  return canUseOwnerPanel(userId);
 }
 
 module.exports = {
-  isGlobalOwner,
-  isServerOwner,
+  getConfig,
+  isGuildOwner,
   isAdministrator,
-  isServerManager,
+  isManager,
   canManageServer,
-  canManageGlobal,
-  canManageRoles,
-  canManageMessages,
-  canModerate
+  setManager,
+  removeManager,
+  getManager,
+  canUseOwnerPanel,
+  canManageGlobalSettings
 };
