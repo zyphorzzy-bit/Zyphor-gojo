@@ -1,3 +1,5 @@
+"use strict";
+
 const { Events } = require("discord.js");
 
 const welcome = require("./welcome");
@@ -29,6 +31,7 @@ function registerEvents(client) {
 
     try {
       const detections = security.analyzeMessage(message);
+      let blocked = false;
 
       for (const detection of detections) {
         const incident = await security.addIncident(message.guild.id, {
@@ -36,7 +39,7 @@ function registerEvents(client) {
           userId: message.author.id,
           channelId: message.channel.id,
           action: detection.action,
-          details: `Detecção: ${detection.type}`
+          details: `Detecção automática: ${detection.type}`
         });
 
         await logs.record(message.guild.id, "security_detection", {
@@ -48,13 +51,39 @@ function registerEvents(client) {
         });
 
         if (detection.action === "delete") {
-          await message.delete().catch(() => null);
+          await message.delete().catch(error => {
+            console.error("[GOJO] Não foi possível excluir a mensagem:", error);
+          });
+
+          blocked = true;
           break;
         }
 
-        // Timeout e outras punições serão ligados após validação
-        // das permissões e das regras de cada servidor.
+        if (detection.action === "timeout") {
+          try {
+            await moderation.punish(
+              message.member,
+              "timeout",
+              `Proteção automática: ${detection.type}`,
+              5 * 60 * 1000
+            );
+
+            blocked = true;
+          } catch (error) {
+            console.error("[GOJO] Falha ao aplicar timeout automático:", error);
+
+            await logs.record(message.guild.id, "security_action_failed", {
+              userId: message.author.id,
+              detection: detection.type,
+              error: String(error.message || "Erro desconhecido").slice(0, 300)
+            });
+          }
+
+          break;
+        }
       }
+
+      if (blocked) return;
 
       const prefix = prefixes.getPrefix(
         message.guild.id,
