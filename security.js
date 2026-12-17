@@ -1,167 +1,384 @@
-
 const storage = require("./storage");
 
-const messageHistory = new Map();
-const userWarnings = new Map();
+const DEFAULT_CONFIG = {
+  enabled: true,
 
-const SETTINGS = {
-  spamWindow: 8000,
-  spamLimit: 6,
-  duplicateLimit: 3,
-  warningReset: 30000
+  antiSpam: {
+    enabled: true,
+    maxMessages: 6,
+    intervalMs: 5000,
+    action: "delete"
+  },
+
+  antiFlood: {
+    enabled: true,
+    maxDuplicates: 4,
+    intervalMs: 10000,
+    action: "timeout"
+  },
+
+  antiLinks: {
+    enabled: false,
+    blockInvites: true,
+    blockExternalLinks: false,
+    allowedDomains: [],
+    action: "delete"
+  },
+
+  antiMentions: {
+    enabled: true,
+    maxMentions: 5,
+    action: "delete"
+  },
+
+  ignoredChannels: [],
+  ignoredRoles: [],
+  whitelist: [],
+
+  logChannelId: null,
+  incidents: []
 };
 
-function getSecurityConfig(guildId) {
+const messageHistory = new Map();
+const duplicateHistory = new Map();
+
+function getConfig(guildId) {
   const server = storage.getServer(guildId);
 
   if (!server.security) {
-    server.security = {
-      enabled: true,
-      antiSpam: true,
-      antiFlood: true,
-      antiLinks: false,
-      action: "delete",
-      blockedDomains: []
-    };
+    server.security = structuredClone(DEFAULT_CONFIG);
   }
 
-  return server.security;
-}
+  const config = server.security;
 
-function inspectMessage(message) {
-  if (!message.guild || message.author.bot) {
-    return { blocked: false, reason: null };
-  }
-
-  const config = getSecurityConfig(message.guild.id);
-
-  if (!config.enabled) {
-    return { blocked: false, reason: null };
-  }
-
-  const key = `${message.guild.id}:${message.author.id}`;
-  const now = Date.now();
-
-  if (!messageHistory.has(key)) {
-    messageHistory.set(key, []);
-  }
-
-  const history = messageHistory.get(key);
-
-  const recent = history.filter(
-    item => now - item.time <= SETTINGS.spamWindow
-  );
-
-  recent.push({
-    content: message.content,
-    time: now
-  });
-
-  messageHistory.set(key, recent);
-
-  if (config.antiFlood && recent.length > SETTINGS.spamLimit) {
-    return {
-      blocked: true,
-      reason: "flood",
-      action: config.action
-    };
-  }
-
-  if (config.antiSpam) {
-    const duplicates = recent.filter(
-      item => item.content === message.content
-    ).length;
-
-    if (
-      message.content.length > 0 &&
-      duplicates >= SETTINGS.duplicateLimit
-    ) {
-      return {
-        blocked: true,
-        reason: "spam repetido",
-        action: config.action
-      };
+  for (const [key, value] of Object.entries(DEFAULT_CONFIG)) {
+    if (config[key] === undefined) {
+      config[key] = structuredClone(value);
     }
   }
 
-  if (config.antiLinks && message.content) {
-    const urls = message.content.match(
-      /https?:\/\/[^\s]+/gi
-    ) || [];
+  for (const section of [
+    "antiSpam",
+    "antiFlood",
+    "antiLinks",
+    "antiMentions"
+  ]) {
+    config[section] = {
+      ...structuredClone(DEFAULT_CONFIG[section]),
+      ...(config[section] || {})
+    };
+  }
 
-    const blockedDomains = config.blockedDomains || [];
+  return config;
+}
 
-    const containsBlockedLink = urls.some(url => {
+function isIgnored(message, config) {
+  if (!message.guild || !message.member) return true;
+
+  if (config.ignoredChannels.includes(message.channel.id)) {
+    return true;
+  }
+
+  if (
+    message.member.roles.cache.some(role =>
+      config.ignoredRoles.includes(role.id)
+    )
+  ) {
+    return true;
+  }
+
+  if (config.whitelist.includes(message.author.id)) {
+    return true;
+  }
+
+  if (message.member.permissions.has("Administrator")) {
+    return true;
+  }
+
+  return false;
+}
+
+function getHistoryKey(message) {
+  return `${message.guild.id}:${message.author.id}`;
+}
+
+function detectSpam(message, config) {
+  if (!config.antiSpam.enabled) return null;
+
+  const key = getHistoryKey(message);
+  const now = Date.now();
+
+  const history = messageHistory.get(key) || [];
+
+  const recent = history.filter(
+    timestamp => now - timestamp <= config.antiSpam.intervalMs
+  );
+
+  recent.push(now);
+  messageHistory.set(key, recent);
+
+  if (recent.length >= config.antiSpam.maxMessages) {
+    return {
+      type: "spam",
+      action: config.antiSpam.action,
+      count: recent.length
+    };
+  }
+
+  return null;
+}
+
+function detectFlood(message, config) {
+  if (!config.antiFlood.enabled) return null;
+
+  const key = getHistoryKey(message);
+  const now = Date.now();
+
+  const history = duplicateHistory.get(key) || [];
+
+  const recent = history.filter(
+    item => now - item.timestamp <= config.antiFlood.intervalMs
+  );
+
+  const normalized = message.content
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+
+  if (!normalized) return null;
+
+  recent.push({
+    content: normalized,
+    timestamp: now
+  });
+
+  duplicateHistory.set(key, recent);
+
+  const duplicates = recent.filter(
+    item => item.content === normalized
+  ).length;
+
+  if (duplicates >= config.antiFlood.maxDuplicates) {
+    return {
+      type: "flood",
+      action: config.antiFlood.action,
+      count: duplicates
+    };
+  }
+
+  return null;
+}
+
+function detectLinks(message, config) {
+  if (!config.antiLinks.enabled) return null;
+
+  const content = message.content || "";
+
+  const inviteRegex =
+    /(?:https?:\/\/)?(?:www\.)?(?:discord\.gg|discord\.com\/invite)\/[a-zA-Z0-9-]+/gi;
+
+  const urlRegex = /https?:\/\/[^\s<]+/gi;
+
+  const invites = content.match(inviteRegex) || [];
+  const urls = content.match(urlRegex) || [];
+
+  if (config.antiLinks.blockInvites && invites.length > 0) {
+    return {
+      type: "invite",
+      action: config.antiLinks.action,
+      matches: invites.length
+    };
+  }
+
+  if (config.antiLinks.blockExternalLinks) {
+    const allowed = config.antiLinks.allowedDomains.map(domain =>
+      domain.toLowerCase().replace(/^www\./, "")
+    );
+
+    const blocked = urls.filter(url => {
       try {
-        const hostname = new URL(url).hostname.toLowerCase();
+        const hostname = new URL(url).hostname
+          .toLowerCase()
+          .replace(/^www\./, "");
 
-        return blockedDomains.some(domain =>
-          hostname === domain ||
-          hostname.endsWith(`.${domain}`)
+        return !allowed.some(domain =>
+          hostname === domain || hostname.endsWith(`.${domain}`)
         );
       } catch {
         return true;
       }
     });
 
-    if (containsBlockedLink) {
+    if (blocked.length > 0) {
       return {
-        blocked: true,
-        reason: "link bloqueado",
-        action: config.action
+        type: "external_link",
+        action: config.antiLinks.action,
+        matches: blocked.length
       };
     }
   }
 
-  return { blocked: false, reason: null };
+  return null;
 }
 
-function registerWarning(guildId, userId) {
-  const key = `${guildId}:${userId}`;
-  const now = Date.now();
+function detectMentions(message, config) {
+  if (!config.antiMentions.enabled) return null;
 
-  const previous = userWarnings.get(key) || {
-    count: 0,
-    lastWarning: now
-  };
+  const mentions =
+    message.mentions.users.size +
+    message.mentions.roles.size;
 
-  if (now - previous.lastWarning > SETTINGS.warningReset) {
-    previous.count = 0;
+  if (message.mentions.everyone) {
+    return {
+      type: "everyone_mention",
+      action: config.antiMentions.action,
+      count: mentions
+    };
   }
 
-  previous.count += 1;
-  previous.lastWarning = now;
+  if (mentions >= config.antiMentions.maxMentions) {
+    return {
+      type: "mass_mentions",
+      action: config.antiMentions.action,
+      count: mentions
+    };
+  }
 
-  userWarnings.set(key, previous);
+  return null;
+}
 
-  return previous.count;
+function analyzeMessage(message) {
+  if (!message || !message.guild || message.author.bot) {
+    return [];
+  }
+
+  const config = getConfig(message.guild.id);
+
+  if (!config.enabled || isIgnored(message, config)) {
+    return [];
+  }
+
+  const detections = [
+    detectSpam(message, config),
+    detectFlood(message, config),
+    detectLinks(message, config),
+    detectMentions(message, config)
+  ].filter(Boolean);
+
+  return detections;
+}
+
+async function configure(guildId, changes) {
+  const config = getConfig(guildId);
+
+  if (!changes || typeof changes !== "object") {
+    throw new Error("Configuração inválida.");
+  }
+
+  const allowedSections = [
+    "antiSpam",
+    "antiFlood",
+    "antiLinks",
+    "antiMentions"
+  ];
+
+  for (const [key, value] of Object.entries(changes)) {
+    if (allowedSections.includes(key)) {
+      if (!value || typeof value !== "object") continue;
+
+      config[key] = {
+        ...config[key],
+        ...value
+      };
+    } else if (
+      [
+        "enabled",
+        "logChannelId",
+        "ignoredChannels",
+        "ignoredRoles",
+        "whitelist"
+      ].includes(key)
+    ) {
+      config[key] = value;
+    }
+  }
+
+  await storage.save();
+
+  return config;
+}
+
+async function addIncident(guildId, incident) {
+  const config = getConfig(guildId);
+
+  const record = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    type: String(incident.type || "unknown"),
+    userId: String(incident.userId || ""),
+    channelId: String(incident.channelId || ""),
+    action: String(incident.action || "none"),
+    details: String(incident.details || "").slice(0, 500),
+    timestamp: Date.now()
+  };
+
+  config.incidents.unshift(record);
+  config.incidents = config.incidents.slice(0, 500);
+
+  await storage.save();
+
+  return record;
+}
+
+function getIncidents(guildId, limit = 50) {
+  const config = getConfig(guildId);
+
+  const safeLimit = Math.max(1, Math.min(200, Number(limit) || 50));
+
+  return config.incidents.slice(0, safeLimit);
+}
+
+async function clearIncidents(guildId) {
+  const config = getConfig(guildId);
+
+  config.incidents = [];
+
+  await storage.save();
+
+  return true;
 }
 
 function clearExpiredData() {
   const now = Date.now();
 
-  for (const [key, messages] of messageHistory.entries()) {
-    const recent = messages.filter(
-      item => now - item.time <= SETTINGS.spamWindow
-    );
+  for (const [key, history] of messageHistory) {
+    const filtered = history.filter(timestamp => now - timestamp < 60000);
 
-    if (recent.length === 0) {
-      messageHistory.delete(key);
+    if (filtered.length) {
+      messageHistory.set(key, filtered);
     } else {
-      messageHistory.set(key, recent);
+      messageHistory.delete(key);
     }
   }
 
-  for (const [key, warning] of userWarnings.entries()) {
-    if (now - warning.lastWarning > SETTINGS.warningReset) {
-      userWarnings.delete(key);
+  for (const [key, history] of duplicateHistory) {
+    const filtered = history.filter(
+      item => now - item.timestamp < 60000
+    );
+
+    if (filtered.length) {
+      duplicateHistory.set(key, filtered);
+    } else {
+      duplicateHistory.delete(key);
     }
   }
 }
 
 module.exports = {
-  getSecurityConfig,
-  inspectMessage,
-  registerWarning,
+  getConfig,
+  configure,
+  analyzeMessage,
+  addIncident,
+  getIncidents,
+  clearIncidents,
   clearExpiredData
 };
