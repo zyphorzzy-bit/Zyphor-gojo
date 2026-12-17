@@ -1,1 +1,98 @@
 
+const OWNER_ID = "1533306874513068093";
+
+const CONFIG = {
+  name: "ZYPhor Gojo",
+  version: "1.0.0",
+  prefix: "z.",
+  defaultLanguage: "pt-BR",
+  timezone: "America/Sao_Paulo",
+
+  ownerId: OWNER_ID,
+
+  streaming: {
+    enabled: Boolean(process.env.STREAMING_URL),
+    url: process.env.STREAMING_URL || null,
+    interval: 30_000
+  },
+
+  limits: {
+    maxPrefixes: 5,
+    maxProductsPerServer: 100,
+    maxCartItems: 30,
+    maxReasonLength: 500,
+    maxMessageLength: 2000
+  },
+
+  storage: {
+    file: "data.json",
+    backup: true
+  },
+
+  permissions: {
+    administrator: "Administrator",
+    manageGuild: "ManageGuild",
+    manageMessages: "ManageMessages",
+    moderateMembers: "ModerateMembers",
+    manageRoles: "ManageRoles"
+  },
+
+  emojis: {
+    brazil: "<:4291brazil:1580339729813995532>",
+    usa: "<:9724unitedstates:1580339731718217768>",
+    alerta: "<:alerta:1580339737770721412>",
+    block: "<:block:1580339739200856064>",
+    cadeado: "<:cadeado:1580339740803338300>",
+    certo: "<:certo:1580339742539522199>",
+    erro: "<:erro:1580339754694611015>",
+    escudo: "<:escudo:1580339758205374614>",
+    estrela: "<:estrela:1580339760398995648>",
+    config: "<:config:1580339747845574887>",
+    lixo: "<:lixo:1580339768393343096>",
+    lupa: "<:lupa:1580339770389831820>",
+    mais: "<:mais:1580339772746891354>",
+    menos: "<:menos:1580339774999240897>",
+    sino: "<:sino:1580339784058937504>",
+    ticket: "<:ticket_fallens:1580339785799704597>",
+    next: "<:voltard:1580339787485679676>",
+    previous: "<:voltare:1580339789218189434>",
+    voz: "<:voz:1580339792565116968>",
+    zcoins: "<:zcoins:1580820214331744336>",
+    ligado: "<:ligado:1580342959168163842>",
+    desligado: "<:desligado:1580342961646862356>",
+    load: "<a:load:1580345338219471051>",
+    concluindo: "<a:concluindo:1580345525692014752>",
+    falhou: "<a:falhou:1580345649222652014>",
+    ativado: "<a:ativado:1580339728610365623>",
+    desativado: "<a:desativado:1580339726873796701>",
+    festa: "<a:festaz:1581024782609162270>"
+  }
+};
+
+function isValidStreamingUrl(url) {
+  if (!url) return false;
+
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+
+    return (
+      parsed.protocol === "https:" &&
+      (
+        host === "twitch.tv" ||
+        host.endsWith(".twitch.tv") ||
+        host === "youtube.com" ||
+        host.endsWith(".youtube.com") ||
+        host === "youtu.be"
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
+module.exports = {
+  OWNER_ID,
+  CONFIG,
+  isValidStreamingUrl
+};
