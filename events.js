@@ -1,0 +1,94 @@
+const { Events } = require("discord.js");
+
+const welcome = require("./welcome");
+const security = require("./security");
+const logs = require("./logs");
+const automation = require("./automation");
+const prefixes = require("./prefixes");
+const moderation = require("./moderation");
+
+function registerEvents(client) {
+  client.on(Events.GuildMemberAdd, async member => {
+    try {
+      await welcome.sendWelcome(member);
+    } catch (error) {
+      console.error("[GOJO] Erro nas boas-vindas:", error);
+    }
+  });
+
+  client.on(Events.GuildMemberRemove, async member => {
+    try {
+      await welcome.sendGoodbye(member);
+    } catch (error) {
+      console.error("[GOJO] Erro na despedida:", error);
+    }
+  });
+
+  client.on(Events.MessageCreate, async message => {
+    if (!message.guild || message.author.bot) return;
+
+    try {
+      const detections = security.analyzeMessage(message);
+
+      for (const detection of detections) {
+        const incident = await security.addIncident(message.guild.id, {
+          type: detection.type,
+          userId: message.author.id,
+          channelId: message.channel.id,
+          action: detection.action,
+          details: `Detecção: ${detection.type}`
+        });
+
+        await logs.record(message.guild.id, "security_detection", {
+          incidentId: incident.id,
+          userId: message.author.id,
+          channelId: message.channel.id,
+          detection: detection.type,
+          action: detection.action
+        });
+
+        if (detection.action === "delete") {
+          await message.delete().catch(() => null);
+          break;
+        }
+
+        // Timeout e outras punições serão ligados após validação
+        // das permissões e das regras de cada servidor.
+      }
+
+      const prefix = prefixes.getPrefix(
+        message.guild.id,
+        message.content
+      );
+
+      if (prefix) {
+        client.emit("gojoPrefixMessage", message, prefix);
+      }
+    } catch (error) {
+      console.error("[GOJO] Erro ao processar mensagem:", error);
+    }
+  });
+
+  client.on(Events.InteractionCreate, async interaction => {
+    client.emit("gojoInteraction", interaction);
+  });
+
+  client.on(Events.GuildCreate, guild => {
+    console.log(`[GOJO] Entrou: ${guild.name} (${guild.id})`);
+  });
+
+  client.on(Events.GuildDelete, guild => {
+    console.log(`[GOJO] Saiu: ${guild.name} (${guild.id})`);
+  });
+
+  client.once(Events.ClientReady, readyClient => {
+    console.log(`[GOJO] Eventos ativos: ${readyClient.user.tag}`);
+    automation.startAutomation();
+  });
+
+  client.on(Events.Error, error => {
+    console.error("[GOJO] Erro do Discord:", error);
+  });
+}
+
+module.exports = { registerEvents };
