@@ -1,8 +1,10 @@
+"use strict";
 
 const storage = require("./storage");
 const security = require("./security");
 const licenses = require("./licenses");
 const vip = require("./vip");
+const giveaways = require("./giveaways");
 
 let maintenanceInterval = null;
 let running = false;
@@ -23,7 +25,7 @@ async function runMaintenance() {
     for (const [guildId, server] of Object.entries(data.servers || {})) {
       if (!server) continue;
 
-      if (server.temporaryRecords) {
+      if (Array.isArray(server.temporaryRecords)) {
         server.temporaryRecords = server.temporaryRecords.filter(
           record => !record.expiresAt || record.expiresAt > now
         );
@@ -42,21 +44,21 @@ async function runMaintenance() {
         );
       }
 
-      if (server.giveaways && typeof server.giveaways === "object") {
-        for (const giveaway of Object.values(server.giveaways)) {
-          if (
-            giveaway &&
-            giveaway.status === "active" &&
-            giveaway.endsAt &&
-            giveaway.endsAt <= now
-          ) {
-            giveaway.needsEnding = true;
-          }
-        }
+      try {
+        await vip.cleanExpiredVIPs(guildId);
+      } catch (error) {
+        console.error(
+          `[GOJO] Erro ao atualizar VIPs do servidor ${guildId}:`,
+          error
+        );
       }
     }
 
     await storage.save();
+
+    if (global.client?.isReady()) {
+      await giveaways.checkExpiredGiveaways(global.client);
+    }
 
     console.log("[GOJO] Manutenção automática concluída.");
   } catch (error) {
