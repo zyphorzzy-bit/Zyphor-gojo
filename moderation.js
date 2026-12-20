@@ -51,6 +51,7 @@ async function sendPunishmentDM(member, action, reason, duration, moderatorId) {
 
   const labels = {
     ban: "Banimento",
+    warn: "Aviso",
     kick: "Expulsão",
     timeout: "Timeout",
     untimeout: "Remoção de timeout"
@@ -71,7 +72,7 @@ async function sendPunishmentDM(member, action, reason, duration, moderatorId) {
 
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(details.join("\\n"))
+      new TextDisplayBuilder().setContent(details.join("\n"))
     );
 
   const imageUrl = settings.imageUrl;
@@ -264,6 +265,23 @@ async function warn(guild, target, moderator, reason = "Não informado") {
     moderatorId: moderator.id,
     reason: warning.reason,
     warningId: warning.id
+  });
+
+  const dmResult = await sendPunishmentDM(
+    target,
+    "warn",
+    warning.reason,
+    null,
+    moderator.id
+  );
+
+  await logs.createServerLog(guild.id, "punishment_dm", {
+    moderatorId: moderator.id,
+    targetId: target.id,
+    action: "warn",
+    sent: dmResult.sent,
+    skipped: Boolean(dmResult.skipped),
+    error: dmResult.error || null
   });
 
   return warning;
