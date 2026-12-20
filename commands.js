@@ -1,0 +1,1616 @@
+"use strict";
+
+const {
+  MessageFlags,
+  ContainerBuilder,
+  TextDisplayBuilder,
+  ActionRowBuilder,
+  StringSelectMenuBuilder,
+  SlashCommandBuilder,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle
+} = require("discord.js");
+
+const config = require("./config");
+const storage = require("./storage");
+const licenses = require("./licenses");
+const permissions = require("./permissions");
+const moderation = require("./moderation");
+const ai = require("./ai");
+const prefixes = require("./prefixes");
+const security = require("./security");
+const tickets = require("./tickets");
+const panels = require("./panels");
+const verification = require("./verification");
+const welcome = require("./welcome");
+const giveaways = require("./giveaways");
+const shop = require("./shop");
+const economy = require("./economy");
+
+const PREFIX = "z.";
+
+const EMOJIS = {
+  online: "<a:Online:1552007801017204736>",
+  alerta: "<a:alerta:1552007804569653360>",
+  load: "<a:load:1552508772432347189>"
+};
+
+function v2(content, ephemeral = false) {
+  const container = new ContainerBuilder()
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        String(content).slice(0, 3900)
+      )
+    );
+
+  return {
+    flags:
+      MessageFlags.IsComponentsV2 |
+      (ephemeral ? MessageFlags.Ephemeral : 0),
+    components: [container],
+    allowedMentions: { parse: [] }
+  };
+}
+
+function getPrefix(guildId, messageContent = "") {
+  if (!guildId) {
+    return messageContent.startsWith(PREFIX) ? PREFIX : null;
+  }
+
+  return prefixes.getPrefix(guildId, messageContent);
+}
+
+function isOwner(userId) {
+  return String(userId) === String(config.OWNER_ID);
+}
+
+function canManage(guild, member) {
+  if (!guild || !member) return false;
+  return permissions.canManageServer(guild, member);
+}
+
+function makeInput(
+  customId,
+  label,
+  placeholder,
+  required = true,
+  style = TextInputStyle.Short,
+  maxLength = 100
+) {
+  return new TextInputBuilder()
+    .setCustomId(customId)
+    .setLabel(label)
+    .setPlaceholder(String(placeholder || "").slice(0, 100))
+    .setStyle(style)
+    .setRequired(required)
+    .setMaxLength(maxLength);
+}
+
+function makeModal(customId, title, fields) {
+  const modal = new ModalBuilder()
+    .setCustomId(customId)
+    .setTitle(title);
+
+  for (const field of fields) {
+    modal.addComponents(
+      new ActionRowBuilder().addComponents(field)
+    );
+  }
+
+  return modal;
+}
+
+function parseBoolean(value, fallback = false) {
+  const normalized = String(value || "")
+    .trim()
+    .toLowerCase();
+
+  if (!normalized) return fallback;
+
+  if (
+    ["sim", "s", "true", "1", "ativado", "on"].includes(normalized)
+  ) {
+    return true;
+  }
+
+  if (
+    ["não", "nao", "n", "false", "0", "desativado", "off"].includes(normalized)
+  ) {
+    return false;
+  }
+
+  throw new Error("Use sim ou não nos campos de ativação.");
+}
+
+function parseOptionalId(value, label) {
+  const id = String(value || "").trim();
+
+  if (!id || id === "-") return null;
+
+  if (!/^\d{17,20}$/.test(id)) {
+    throw new Error(
+      `O campo ${label} precisa conter um ID válido do Discord.`
+    );
+  }
+
+  return id;
+}
+
+function parseInteger(value, label, min, max) {
+  const number = Number(String(value || "").trim());
+
+  if (
+    !Number.isSafeInteger(number) ||
+    number < min ||
+    number > max
+  ) {
+    throw new Error(
+      `${label} precisa ser um número entre ${min} e ${max}.`
+    );
+  }
+
+  return number;
+}
+
+function parseFeatures(value) {
+  return String(value || "")
+    .split(",")
+    .map(item => item.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+function getField(interaction, id) {
+  return interaction.fields.getTextInputValue(id).trim();
+}
+
+async function send(message, payload) {
+  if (!message?.channel?.send) return null;
+
+  return message.channel.send({
+    ...payload,
+    allowedMentions: {
+      parse: [],
+      repliedUser: false
+    }
+  });
+}
+
+async function replyV2(interaction, content, ephemeral = true) {
+  const payload = v2(content, ephemeral);
+
+  if (interaction.deferred || interaction.replied) {
+    return interaction.followUp(payload);
+  }
+
+  return interaction.reply(payload);
+}
+
+// AJUDA
+
+function helpMessage() {
+  return v2(
+    `## ${EMOJIS.online} Gojo — Central de ajuda\n` +
+    `**Prefixo:** \`${PREFIX}\`\n\n` +
+    `### Configuração\n` +
+    `\`/config\` — Abrir a configuração do servidor.\n` +
+    `\`z.config\` — Abrir a configuração pelo prefixo.\n\n` +
+    `### Comandos gerais\n` +
+    `\`z.ping\` — Verificar a latência.\n` +
+    `\`z.ajuda\` — Mostrar esta ajuda.\n` +
+    `\`z.ia <mensagem>\` — Conversar com o Gojo.\n\n` +
+    `### Moderação\n` +
+    `\`z.warn @usuário motivo\` — Aplicar aviso.\n` +
+    `\`z.timeout @usuário 10m motivo\` — Aplicar timeout.\n` +
+    `\`z.unmute @usuário motivo\` — Remover timeout.\n` +
+    `\`z.kick @usuário motivo\` — Expulsar membro.\n` +
+    `\`z.ban @usuário motivo\` — Banir membro.\n` +
+    `\`z.purge quantidade\` — Limpar mensagens.\n\n` +
+    `### Painel global\n` +
+    `\`z.painel\` — Abrir o Owner Panel.`
+  );
+}
+
+// MENU DE CONFIGURAÇÃO
+
+function configMenu() {
+  const container = new ContainerBuilder()
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        `## Configuração do Gojo\n` +
+        `Selecione uma categoria para configurar este servidor.`
+      )
+    );
+
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId("gojo_config_category")
+    .setPlaceholder("Selecione uma categoria")
+    .addOptions(
+      {
+        label: "Painéis",
+        value: "panels",
+        description: "Criar e publicar painéis"
+      },
+      {
+        label: "Tickets",
+        value: "tickets",
+        description: "Configurar atendimento"
+      },
+      {
+        label: "Verificação",
+        value: "verification",
+        description: "Configurar entrada de membros"
+      },
+      {
+        label: "Moderação",
+        value: "moderation",
+        description: "Consultar comandos de moderação"
+      },
+      {
+        label: "Segurança",
+        value: "security",
+        description: "Anti-spam, flood e links"
+      },
+      {
+        label: "Boas-vindas",
+        value: "welcome",
+        description: "Mensagens de entrada e saída"
+      },
+      {
+        label: "Sorteios",
+        value: "giveaways",
+        description: "Publicar sorteios"
+      },
+      {
+        label: "Loja",
+        value: "shop",
+        description: "Configurar a loja"
+      },
+      {
+        label: "Economia",
+        value: "economy",
+        description: "Configurar moedas e recompensas"
+      },
+      {
+        label: "IA",
+        value: "ai",
+        description: "Consultar o estado da IA"
+      }
+    );
+
+  container.addActionRowComponents(
+    new ActionRowBuilder().addComponents(menu)
+  );
+
+  return {
+    flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral,
+    components: [container],
+    allowedMentions: { parse: [] }
+  };
+}
+
+// OWNER PANEL
+
+function ownerPanel() {
+  const container = new ContainerBuilder()
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        `## ZYPhor — Owner Panel\n` +
+        `Gerenciamento global do Gojo.\n\n` +
+        `**Planos e licenças**\n` +
+        `Crie planos, escolha benefícios e conceda acessos.\n\n` +
+        `**Benefícios disponíveis**\n` +
+        `\`vip\`, \`tools\`, \`orbs\`, \`avatar\`, \`banner\`, \`name\`, \`bio\`.\n\n` +
+        `Selecione uma ação abaixo.`
+      )
+    );
+
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId("gojo_owner_action")
+    .setPlaceholder("Gerenciar planos e usuários")
+    .addOptions(
+      {
+        label: "Criar plano",
+        value: "create_plan",
+        description: "Criar um plano e escolher benefícios"
+      },
+      {
+        label: "Conceder plano",
+        value: "grant_plan",
+        description: "Liberar um plano para um usuário"
+      },
+      {
+        label: "Consultar planos",
+        value: "list_plans",
+        description: "Ver os planos cadastrados"
+      },
+      {
+        label: "Consultar usuário",
+        value: "inspect_user",
+        description: "Ver planos e permissões"
+      },
+      {
+        label: "Revogar plano",
+        value: "revoke_plan",
+        description: "Remover uma concessão"
+      },
+      {
+        label: "Histórico",
+        value: "history",
+        description: "Ver as últimas alterações"
+      }
+    );
+
+  container.addActionRowComponents(
+    new ActionRowBuilder().addComponents(menu)
+  );
+
+  return {
+    flags: MessageFlags.IsComponentsV2,
+    components: [container],
+    allowedMentions: { parse: [] }
+  };
+}
+
+async function handleOwnerSelect(interaction) {
+  if (!interaction.isStringSelectMenu()) return false;
+  if (interaction.customId !== "gojo_owner_action") return false;
+
+  if (!isOwner(interaction.user.id)) {
+    await replyV2(interaction, `${EMOJIS.alerta} Acesso negado.`);
+    return true;
+  }
+
+  const action = interaction.values[0];
+
+  if (action === "create_plan") {
+    await interaction.showModal(
+      makeModal("gojo_modal_create_plan", "Criar plano", [
+        makeInput("plan_id", "ID do plano", "ex: premium"),
+        makeInput("plan_name", "Nome do plano", "Nome exibido"),
+        makeInput(
+          "plan_features",
+          "Benefícios separados por vírgula",
+          "vip, tools, avatar, banner, name, bio"
+        ),
+        makeInput(
+          "plan_description",
+          "Descrição",
+          "Descrição do plano",
+          false,
+          TextInputStyle.Paragraph,
+          1000
+        )
+      ])
+    );
+
+    return true;
+  }
+
+  if (action === "grant_plan") {
+    await interaction.showModal(
+      makeModal("gojo_modal_grant_plan", "Conceder plano", [
+        makeInput("target_user", "ID do usuário", "ID numérico do Discord"),
+        makeInput("target_plan", "ID do plano", "ID cadastrado"),
+        makeInput("grant_duration", "Duração", "Número de dias ou permanente"),
+        makeInput(
+          "grant_features",
+          "Benefícios personalizados",
+          "Deixe vazio para usar os benefícios do plano",
+          false
+        ),
+        makeInput("grant_note", "Observação", "Motivo ou anotação", false)
+      ])
+    );
+
+    return true;
+  }
+
+  if (action === "inspect_user") {
+    await interaction.showModal(
+      makeModal("gojo_modal_inspect_user", "Consultar usuário", [
+        makeInput("inspect_user_id", "ID do usuário", "ID numérico do Discord")
+      ])
+    );
+
+    return true;
+  }
+
+  if (action === "revoke_plan") {
+    await interaction.showModal(
+      makeModal("gojo_modal_revoke_plan", "Revogar plano", [
+        makeInput("revoke_user_id", "ID do usuário", "ID numérico do Discord"),
+        makeInput("revoke_grant_id", "ID da concessão", "ID da concessão"),
+        makeInput("revoke_reason", "Motivo", "Motivo da revogação", false)
+      ])
+    );
+
+    return true;
+  }
+
+  if (action === "list_plans") {
+    const plans = licenses.getPlans();
+
+    const description = plans.length
+      ? plans.map(plan =>
+          `**${plan.name}** (\`${plan.id}\`)\n` +
+          `Benefícios: ${plan.features.join(", ") || "Nenhum"}\n` +
+          `Status: ${plan.enabled ? "Ativo" : "Desativado"}`
+        ).join("\n\n")
+      : "Nenhum plano cadastrado.";
+
+    await replyV2(
+      interaction,
+      `## Planos cadastrados\n${description}`
+    );
+
+    return true;
+  }
+
+  if (action === "history") {
+    const history = licenses.getLicenseHistory(15);
+
+    const description = history.length
+      ? history.map(item =>
+          `• **${item.action}**\n` +
+          `ID: \`${item.planId || item.licenseId || item.grantId || "—"}\``
+        ).join("\n")
+      : "Ainda não existem alterações registradas.";
+
+    await replyV2(
+      interaction,
+      `## Histórico do Owner Panel\n${description}`
+    );
+
+    return true;
+  }
+
+  return true;
+}
+
+async function handleOwnerModal(interaction) {
+  if (!interaction.isModalSubmit()) return false;
+
+  const id = interaction.customId;
+
+  if (!id.startsWith("gojo_modal_")) return false;
+
+  if (!isOwner(interaction.user.id)) {
+    await replyV2(interaction, `${EMOJIS.alerta} Acesso negado.`);
+    return true;
+  }
+
+  await interaction.deferReply({
+    flags: MessageFlags.Ephemeral
+  });
+
+  try {
+    if (id === "gojo_modal_create_plan") {
+      const plan = await licenses.createPlan({
+        id: getField(interaction, "plan_id"),
+        name: getField(interaction, "plan_name"),
+        features: parseFeatures(
+          getField(interaction, "plan_features")
+        ),
+        description: getField(interaction, "plan_description"),
+        createdBy: interaction.user.id
+      });
+
+      await interaction.editReply(
+        v2(
+          `${EMOJIS.online} Plano criado!\n\n` +
+          `**Nome:** ${plan.name}\n` +
+          `**ID:** \`${plan.id}\`\n` +
+          `**Benefícios:** ${plan.features.join(", ") || "Nenhum"}`,
+          true
+        )
+      );
+
+      return true;
+    }
+
+    if (id === "gojo_modal_grant_plan") {
+      const userId = getField(interaction, "target_user");
+      const planId = getField(interaction, "target_plan");
+      const duration = getField(interaction, "grant_duration").toLowerCase();
+      const features = getField(interaction, "grant_features");
+      const note = getField(interaction, "grant_note");
+
+      if (!/^\d{17,20}$/.test(userId)) {
+        throw new Error("ID de usuário inválido.");
+      }
+
+      const options = {
+        createdBy: interaction.user.id,
+        note
+      };
+
+      if (
+        duration === "permanente" ||
+        duration === "permanent"
+      ) {
+        options.permanent = true;
+      } else {
+        options.days = Number(duration);
+
+        if (!Number.isFinite(options.days) || options.days <= 0) {
+          throw new Error(
+            "Informe a duração em dias ou use permanente."
+          );
+        }
+      }
+
+      if (features) {
+        options.features = parseFeatures(features);
+      }
+
+      const grant = await licenses.grantPlan(
+        userId,
+        planId,
+        options
+      );
+
+      await interaction.editReply(
+        v2(
+          `${EMOJIS.online} Plano concedido!\n\n` +
+          `**Usuário:** \`${userId}\`\n` +
+          `**Plano:** ${grant.planName}\n` +
+          `**Concessão:** \`${grant.id}\`\n` +
+          `**Benefícios:** ${grant.features.join(", ") || "Nenhum"}\n` +
+          `**Duração:** ${grant.permanent ? "Permanente" : `${grant.durationDays} dias`}`,
+          true
+        )
+      );
+
+      return true;
+    }
+
+    if (id === "gojo_modal_inspect_user") {
+      const userId = getField(interaction, "inspect_user_id");
+
+      if (!/^\d{17,20}$/.test(userId)) {
+        throw new Error("ID de usuário inválido.");
+      }
+
+      const plans = licenses.getUserPlans(userId);
+      const entitlements = licenses.getUserEntitlements(userId);
+
+      const planText = plans.length
+        ? plans.map(plan =>
+            `**${plan.planName}**\n` +
+            `ID: \`${plan.id}\`\n` +
+            `Status: ${plan.status}\n` +
+            `Benefícios: ${plan.features.join(", ") || "Nenhum"}`
+          ).join("\n\n")
+        : "Nenhum plano concedido diretamente.";
+
+      await interaction.editReply(
+        v2(
+          `## Consulta de usuário\n` +
+          `**ID:** \`${userId}\`\n` +
+          `**Benefícios ativos:** ${entitlements.features.join(", ") || "Nenhum"}\n\n` +
+          `### Planos concedidos\n${planText}`,
+          true
+        )
+      );
+
+      return true;
+    }
+
+    if (id === "gojo_modal_revoke_plan") {
+      const userId = getField(interaction, "revoke_user_id");
+      const grantId = getField(interaction, "revoke_grant_id");
+      const reason =
+        getField(interaction, "revoke_reason") ||
+        "Revogado pelo Owner Panel";
+
+      if (!/^\d{17,20}$/.test(userId)) {
+        throw new Error("ID de usuário inválido.");
+      }
+
+      await licenses.revokeUserPlan(
+        userId,
+        grantId,
+        reason
+      );
+
+      await interaction.editReply(
+        v2(
+          `${EMOJIS.online} Concessão revogada.\n` +
+          `**Usuário:** \`${userId}\`\n` +
+          `**Concessão:** \`${grantId}\``,
+          true
+        )
+      );
+
+      return true;
+    }
+
+    return true;
+  } catch (error) {
+    await interaction.editReply(
+      v2(
+        `${EMOJIS.alerta} ${
+          String(error.message || "Erro ao executar ação.").slice(0, 1200)
+        }`,
+        true
+      )
+    );
+
+    return true;
+  }
+}
+
+// FORMULÁRIOS DE CONFIGURAÇÃO
+
+async function showPanelsConfig(interaction) {
+  await interaction.showModal(
+    makeModal("gojo_config_modal_panels", "Criar e publicar painel", [
+      makeInput("panel_channel", "ID do canal", "ID do canal onde será publicado"),
+      makeInput("panel_title", "Título do painel", "Título do painel"),
+      makeInput(
+        "panel_description",
+        "Descrição",
+        "Texto exibido no painel",
+        true,
+        TextInputStyle.Paragraph,
+        1000
+      ),
+      makeInput("panel_image", "URL da imagem", "URL HTTPS ou deixe vazio", false)
+    ])
+  );
+}
+
+async function showTicketConfig(interaction) {
+  const cfg = tickets.getTicketConfig(interaction.guildId);
+
+  await interaction.showModal(
+    makeModal("gojo_config_modal_tickets", "Configurar Tickets", [
+      makeInput("ticket_enabled", "Sistema ativado? sim/não", cfg.enabled ? "sim" : "não"),
+      makeInput("ticket_category", "ID da categoria", cfg.categoryId || "ID da categoria"),
+      makeInput("ticket_support_role", "ID do cargo de suporte", cfg.supportRoleId || "ID do cargo"),
+      makeInput("ticket_log_channel", "ID do canal de logs", cfg.logChannelId || "ID do canal")
+    ])
+  );
+}
+
+async function showVerificationConfig(interaction) {
+  const cfg = verification.getConfig(interaction.guildId);
+
+  await interaction.showModal(
+    makeModal("gojo_config_modal_verification", "Configurar Verificação", [
+      makeInput("verification_channel", "ID do canal", cfg.channelId || "ID do canal de verificação"),
+      makeInput("verification_role", "ID do cargo verificado", cfg.verifiedRoleId || "ID do cargo"),
+      makeInput("verification_logs", "ID do canal de logs", cfg.logChannelId || "ID do canal"),
+      makeInput("verification_title", "Título do painel", cfg.title || "Verificação"),
+      makeInput(
+        "verification_description",
+        "Descrição do painel",
+        cfg.description || "Inicie sua verificação.",
+        true,
+        TextInputStyle.Paragraph,
+        1000
+      )
+    ])
+  );
+}
+
+async function showSecurityConfig(interaction) {
+  const cfg = security.getConfig(interaction.guildId);
+
+  await interaction.showModal(
+    makeModal("gojo_config_modal_security", "Configurar Segurança", [
+      makeInput("security_enabled", "Proteção geral ativada? sim/não", cfg.enabled ? "sim" : "não"),
+      makeInput("security_spam", "Anti-spam ativado? sim/não", cfg.antiSpam.enabled ? "sim" : "não"),
+      makeInput("security_flood", "Anti-flood ativado? sim/não", cfg.antiFlood.enabled ? "sim" : "não"),
+      makeInput("security_links", "Bloquear links externos? sim/não", cfg.antiLinks.blockExternalLinks ? "sim" : "não"),
+      makeInput("security_mentions", "Limite de menções", String(cfg.antiMentions.maxMentions || 5))
+    ])
+  );
+}
+
+async function showWelcomeConfig(interaction) {
+  const cfg = welcome.getWelcomeConfig(interaction.guildId);
+
+  await interaction.showModal(
+    makeModal("gojo_config_modal_welcome", "Configurar Boas-vindas", [
+      makeInput("welcome_channel", "ID do canal de entrada", cfg.channelId || "ID do canal"),
+      makeInput("welcome_message", "Mensagem de entrada", cfg.message || "Seja bem-vindo(a)!"),
+      makeInput("welcome_image", "URL da imagem de entrada", cfg.image || "URL HTTPS ou vazio", false),
+      makeInput("goodbye_channel", "ID do canal de saída", cfg.goodbyeChannelId || "ID do canal"),
+      makeInput("goodbye_message", "Mensagem de saída", cfg.goodbyeMessage || "Até mais!", false)
+    ])
+  );
+}
+
+async function showGiveawayConfig(interaction) {
+  await interaction.showModal(
+    makeModal("gojo_config_modal_giveaways", "Criar Sorteio", [
+      makeInput("giveaway_channel", "ID do canal", "ID do canal do sorteio"),
+      makeInput("giveaway_title", "Título", "Nome do sorteio"),
+      makeInput("giveaway_prize", "Prêmio", "Descreva o prêmio"),
+      makeInput("giveaway_duration", "Duração em minutos", "Exemplo: 60"),
+      makeInput("giveaway_winners", "Quantidade de ganhadores", "Exemplo: 1")
+    ])
+  );
+}
+
+async function showShopConfig(interaction) {
+  const cfg = shop.getShop(interaction.guildId);
+
+  await interaction.showModal(
+    makeModal("gojo_config_modal_shop", "Configurar Loja", [
+      makeInput("shop_enabled", "Loja ativada? sim/não", cfg.enabled ? "sim" : "não"),
+      makeInput("shop_channel", "ID do canal da loja", cfg.channelId || "ID do canal"),
+      makeInput("shop_orders", "ID do canal de pedidos", cfg.ordersChannelId || "ID do canal"),
+      makeInput("shop_support", "ID do cargo de suporte", cfg.supportRoleId || "ID do cargo")
+    ])
+  );
+}
+
+async function showEconomyConfig(interaction) {
+  const cfg = economy.getEconomyStatus(interaction.guildId);
+
+  await interaction.showModal(
+    makeModal("gojo_config_modal_economy", "Configurar Economia", [
+      makeInput("economy_enabled", "Economia ativada? sim/não", cfg.enabled ? "sim" : "não"),
+      makeInput("economy_currency", "Nome da moeda", cfg.currencyName || "ZCoins"),
+      makeInput("economy_daily", "Recompensa diária", String(cfg.dailyAmount)),
+      makeInput("economy_start", "Saldo inicial", String(cfg.startingBalance)),
+      makeInput("economy_transfer", "Transferências ativadas? sim/não", cfg.transferEnabled ? "sim" : "não")
+    ])
+  );
+}
+
+// SALVAR CONFIGURAÇÕES
+
+async function handleConfigModal(interaction) {
+  if (!interaction.isModalSubmit()) return false;
+
+  const id = interaction.customId;
+
+  const known = [
+    "gojo_config_modal_panels",
+    "gojo_config_modal_tickets",
+    "gojo_config_modal_verification",
+    "gojo_config_modal_security",
+    "gojo_config_modal_welcome",
+    "gojo_config_modal_giveaways",
+    "gojo_config_modal_shop",
+    "gojo_config_modal_economy"
+  ];
+
+  if (!known.includes(id)) return false;
+
+  if (
+    !interaction.guild ||
+    !canManage(interaction.guild, interaction.member)
+  ) {
+    await replyV2(
+      interaction,
+      `${EMOJIS.alerta} Você não tem permissão para alterar esta configuração.`
+    );
+
+    return true;
+  }
+
+  await interaction.deferReply({
+    flags: MessageFlags.Ephemeral
+  });
+
+  try {
+    if (id === "gojo_config_modal_panels") {
+      const channelId = parseOptionalId(
+        getField(interaction, "panel_channel"),
+        "canal"
+      );
+
+      if (!channelId) {
+        throw new Error("Informe o canal onde o painel será publicado.");
+      }
+
+      const panel = await panels.createPanel(
+        interaction.guildId,
+        {
+          title: getField(interaction, "panel_title"),
+          description: getField(interaction, "panel_description"),
+          image: getField(interaction, "panel_image") || null
+        }
+      );
+
+      await panels.publishPanel(
+        interaction.guild,
+        panel.id,
+        channelId
+      );
+
+      await interaction.editReply(
+        v2(
+          `${EMOJIS.online} Painel criado e publicado!\n\n` +
+          `**Título:** ${panel.title}\n` +
+          `**ID:** \`${panel.id}\`\n` +
+          `**Canal:** <#${channelId}>`,
+          true
+        )
+      );
+
+      return true;
+    }
+
+    if (id === "gojo_config_modal_tickets") {
+      const enabled = parseBoolean(
+        getField(interaction, "ticket_enabled"),
+        false
+      );
+
+      const categoryId = parseOptionalId(
+        getField(interaction, "ticket_category"),
+        "categoria"
+      );
+
+      const supportRoleId = parseOptionalId(
+        getField(interaction, "ticket_support_role"),
+        "cargo de suporte"
+      );
+
+      const logChannelId = parseOptionalId(
+        getField(interaction, "ticket_log_channel"),
+        "canal de logs"
+      );
+
+      await tickets.configureTickets(interaction.guildId, {
+        enabled,
+        categoryId,
+        supportRoleId,
+        logChannelId
+      });
+
+      await interaction.editReply(
+        v2(
+          `${EMOJIS.online} Configuração de Tickets salva!\n\n` +
+          `**Sistema:** ${enabled ? "Ativado" : "Desativado"}\n` +
+          `**Categoria:** ${categoryId ? `<#${categoryId}>` : "Não definida"}\n` +
+          `**Cargo:** ${supportRoleId ? `<@&${supportRoleId}>` : "Não definido"}\n` +
+          `**Logs:** ${logChannelId ? `<#${logChannelId}>` : "Não definido"}`,
+          true
+        )
+      );
+
+      return true;
+    }
+
+    if (id === "gojo_config_modal_verification") {
+      const channelId = parseOptionalId(
+        getField(interaction, "verification_channel"),
+        "canal de verificação"
+      );
+
+      const verifiedRoleId = parseOptionalId(
+        getField(interaction, "verification_role"),
+        "cargo verificado"
+      );
+
+      const logChannelId = parseOptionalId(
+        getField(interaction, "verification_logs"),
+        "canal de logs"
+      );
+
+      const title = getField(interaction, "verification_title");
+      const description = getField(interaction, "verification_description");
+
+      await verification.updateConfig(interaction.guildId, {
+        enabled: Boolean(channelId),
+        channelId,
+        verifiedRoleId,
+        logChannelId,
+        title,
+        description
+      });
+
+      if (channelId) {
+        await verification.publishPanel(
+          interaction.guild,
+          channelId
+        );
+      }
+
+      await interaction.editReply(
+        v2(
+          `${EMOJIS.online} Configuração de Verificação salva!\n\n` +
+          `**Sistema:** ${channelId ? "Ativado" : "Desativado"}\n` +
+          `**Canal:** ${channelId ? `<#${channelId}>` : "Não definido"}\n` +
+          `**Cargo:** ${verifiedRoleId ? `<@&${verifiedRoleId}>` : "Não definido"}\n` +
+          `**Logs:** ${logChannelId ? `<#${logChannelId}>` : "Não definido"}`,
+          true
+        )
+      );
+
+      return true;
+    }
+
+    if (id === "gojo_config_modal_security") {
+      const enabled = parseBoolean(
+        getField(interaction, "security_enabled"),
+        true
+      );
+
+      const antiSpamEnabled = parseBoolean(
+        getField(interaction, "security_spam"),
+        true
+      );
+
+      const antiFloodEnabled = parseBoolean(
+        getField(interaction, "security_flood"),
+        true
+      );
+
+      const blockExternalLinks = parseBoolean(
+        getField(interaction, "security_links"),
+        false
+      );
+
+      const maxMentions = parseInteger(
+        getField(interaction, "security_mentions"),
+        "Limite de menções",
+        1,
+        50
+      );
+
+      await security.configure(interaction.guildId, {
+        enabled,
+        antiSpam: { enabled: antiSpamEnabled },
+        antiFlood: { enabled: antiFloodEnabled },
+        antiLinks: { blockExternalLinks },
+        antiMentions: {
+          enabled: true,
+          maxMentions
+        }
+      });
+
+      await interaction.editReply(
+        v2(
+          `${EMOJIS.online} Configuração de Segurança salva!\n\n` +
+          `**Proteção geral:** ${enabled ? "Ativada" : "Desativada"}\n` +
+          `**Anti-spam:** ${antiSpamEnabled ? "Ativado" : "Desativado"}\n` +
+          `**Anti-flood:** ${antiFloodEnabled ? "Ativado" : "Desativado"}\n` +
+          `**Links externos:** ${blockExternalLinks ? "Bloqueados" : "Permitidos"}\n` +
+          `**Limite de menções:** ${maxMentions}`,
+          true
+        )
+      );
+
+      return true;
+    }
+
+    if (id === "gojo_config_modal_welcome") {
+      const channelId = parseOptionalId(
+        getField(interaction, "welcome_channel"),
+        "canal de entrada"
+      );
+
+      const goodbyeChannelId = parseOptionalId(
+        getField(interaction, "goodbye_channel"),
+        "canal de saída"
+      );
+
+      const message = getField(interaction, "welcome_message");
+      const image = getField(interaction, "welcome_image") || null;
+      const goodbyeMessage = getField(interaction, "goodbye_message");
+
+      await welcome.updateWelcomeConfig(interaction.guildId, {
+        enabled: Boolean(channelId),
+        channelId,
+        message,
+        image,
+        goodbyeEnabled: Boolean(goodbyeChannelId),
+        goodbyeChannelId,
+        goodbyeMessage
+      });
+
+      await interaction.editReply(
+        v2(
+          `${EMOJIS.online} Boas-vindas configuradas!\n\n` +
+          `**Entrada:** ${channelId ? `<#${channelId}>` : "Desativada"}\n` +
+          `**Saída:** ${goodbyeChannelId ? `<#${goodbyeChannelId}>` : "Desativada"}`,
+          true
+        )
+      );
+
+      return true;
+    }
+
+    if (id === "gojo_config_modal_giveaways") {
+      const channelId = parseOptionalId(
+        getField(interaction, "giveaway_channel"),
+        "canal do sorteio"
+      );
+
+      if (!channelId) {
+        throw new Error("Informe o canal do sorteio.");
+      }
+
+      const title = getField(interaction, "giveaway_title");
+      const prize = getField(interaction, "giveaway_prize");
+
+      const durationMinutes = parseInteger(
+        getField(interaction, "giveaway_duration"),
+        "Duração",
+        1,
+        43200
+      );
+
+      const winnerCount = parseInteger(
+        getField(interaction, "giveaway_winners"),
+        "Quantidade de ganhadores",
+        1,
+        20
+      );
+
+      const giveaway = await giveaways.publishGiveaway(
+        interaction.guild,
+        channelId,
+        {
+          title,
+          prize,
+          description: "",
+          duration: durationMinutes * 60 * 1000,
+          winnerCount,
+          hostId: interaction.user.id
+        }
+      );
+
+      await interaction.editReply(
+        v2(
+          `${EMOJIS.online} Sorteio publicado!\n\n` +
+          `**Título:** ${title}\n` +
+          `**Prêmio:** ${prize}\n` +
+          `**Canal:** <#${channelId}>\n` +
+          `**Ganhadores:** ${winnerCount}\n` +
+          `**Duração:** ${durationMinutes} minutos`,
+          true
+        )
+      );
+
+      return true;
+    }
+
+    if (id === "gojo_config_modal_shop") {
+      const enabled = parseBoolean(
+        getField(interaction, "shop_enabled"),
+        false
+      );
+
+      const channelId = parseOptionalId(
+        getField(interaction, "shop_channel"),
+        "canal da loja"
+      );
+
+      const ordersChannelId = parseOptionalId(
+        getField(interaction, "shop_orders"),
+        "canal de pedidos"
+      );
+
+      const supportRoleId = parseOptionalId(
+        getField(interaction, "shop_support"),
+        "cargo de suporte"
+      );
+
+      await shop.configureShop(interaction.guildId, {
+        channelId,
+        ordersChannelId,
+        supportRoleId
+      });
+
+      await shop.setShopEnabled(
+        interaction.guildId,
+        enabled
+      );
+
+      if (enabled && channelId) {
+        await shop.publishShop(
+          interaction.guild,
+          channelId
+        );
+      }
+
+      await interaction.editReply(
+        v2(
+          `${EMOJIS.online} Configuração da Loja salva!\n\n` +
+          `**Loja:** ${enabled ? "Ativada" : "Desativada"}\n` +
+          `**Canal:** ${channelId ? `<#${channelId}>` : "Não definido"}\n` +
+          `**Pedidos:** ${ordersChannelId ? `<#${ordersChannelId}>` : "Não definido"}\n` +
+          `**Suporte:** ${supportRoleId ? `<@&${supportRoleId}>` : "Não definido"}`,
+          true
+        )
+      );
+
+      return true;
+    }
+
+    if (id === "gojo_config_modal_economy") {
+      const enabled = parseBoolean(
+        getField(interaction, "economy_enabled"),
+        true
+      );
+
+      const transferEnabled = parseBoolean(
+        getField(interaction, "economy_transfer"),
+        true
+      );
+
+      const currencyName = getField(interaction, "economy_currency");
+
+      const dailyAmount = parseInteger(
+        getField(interaction, "economy_daily"),
+        "Recompensa diária",
+        0,
+        Number.MAX_SAFE_INTEGER
+      );
+
+      const startingBalance = parseInteger(
+        getField(interaction, "economy_start"),
+        "Saldo inicial",
+        0,
+        Number.MAX_SAFE_INTEGER
+      );
+
+      await economy.configureEconomy(interaction.guildId, {
+        enabled,
+        transferEnabled,
+        currencyName,
+        dailyAmount,
+        startingBalance
+      });
+
+      await interaction.editReply(
+        v2(
+          `${EMOJIS.online} Configuração da Economia salva!\n\n` +
+          `**Sistema:** ${enabled ? "Ativado" : "Desativado"}\n` +
+          `**Moeda:** ${currencyName}\n` +
+          `**Recompensa diária:** ${dailyAmount}\n` +
+          `**Saldo inicial:** ${startingBalance}\n` +
+          `**Transferências:** ${transferEnabled ? "Ativadas" : "Desativadas"}`,
+          true
+        )
+      );
+
+      return true;
+    }
+
+    return true;
+  } catch (error) {
+    console.error("[GOJO CONFIG]", error);
+
+    await interaction.editReply(
+      v2(
+        `${EMOJIS.alerta} ${
+          String(error.message || "Não foi possível salvar a configuração.")
+            .slice(0, 1200)
+        }`,
+        true
+      )
+    );
+
+    return true;
+  }
+}
+
+// COMANDOS DE PREFIXO
+
+async function handlePing(message) {
+  const latency = Date.now() - message.createdTimestamp;
+  const apiLatency = Math.round(message.client.ws.ping);
+
+  return send(
+    message,
+    v2(
+      `## ${EMOJIS.online} Gojo está online\n` +
+      `**Latência:** ${latency}ms\n` +
+      `**API Discord:** ${apiLatency}ms`
+    )
+  );
+}
+
+async function handleAI(message, prompt) {
+  if (!prompt) {
+    return send(
+      message,
+      v2(`${EMOJIS.alerta} Escreva uma mensagem para conversar com o Gojo.`)
+    );
+  }
+
+  if (!process.env.GROQ_API_KEY) {
+    return send(
+      message,
+      v2(`${EMOJIS.alerta} A chave da IA não está configurada na hospedagem.`)
+    );
+  }
+
+  const server = message.guild
+    ? storage.getServer(message.guild.id)
+    : null;
+
+  try {
+    const result = await ai.chat({
+      userId: message.author.id,
+      guildId: message.guild?.id || null,
+      message: prompt,
+      channelId: message.channel.id,
+      server
+    });
+
+    const answer = typeof result === "string"
+      ? result
+      : result?.text || "Não consegui responder agora.";
+
+    return send(
+      message,
+      v2(`## Gojo\n${String(answer).slice(0, 3500)}`)
+    );
+  } catch (error) {
+    console.error("[GOJO IA]", error);
+
+    return send(
+      message,
+      v2(`${EMOJIS.alerta} Não consegui responder agora. Tente novamente.`)
+    );
+  }
+}
+
+async function handleModeration(message, command, args) {
+  if (!message.guild || !message.member) return;
+
+  if (!canManage(message.guild, message.member)) {
+    return send(
+      message,
+      v2(`${EMOJIS.alerta} Você não tem permissão para gerenciar este servidor.`)
+    );
+  }
+
+  const target = message.mentions.members.first();
+
+  if (!target && command !== "purge") {
+    return send(
+      message,
+      v2(`${EMOJIS.alerta} Mencione um membro válido.`)
+    );
+  }
+
+  try {
+    if (command === "purge") {
+      const amount = parseInteger(
+        args[0],
+        "Quantidade",
+        1,
+        100
+      );
+
+      const deleted = await moderation.purge(
+        message.channel,
+        amount,
+        message.author
+      );
+
+      return send(
+        message,
+        v2(`${EMOJIS.online} ${deleted} mensagens removidas.`)
+      );
+    }
+
+    let reason = "Sem motivo informado.";
+
+    if (command === "timeout") {
+      const duration = args[1];
+
+      if (!duration) {
+        throw new Error("Informe a duração, como 10m, 2h ou 1d.");
+      }
+
+      reason = args.slice(2).join(" ") || reason;
+
+      await moderation.timeout(
+        message.guild,
+        target,
+        duration,
+        message.author,
+        reason
+      );
+    } else {
+      reason = args.slice(1).join(" ") || reason;
+
+      if (command === "warn") {
+        await moderation.warn(
+          message.guild,
+          target,
+          message.author,
+          reason
+        );
+      } else if (command === "kick") {
+        await moderation.kick(
+          message.guild,
+          target,
+          message.author,
+          reason
+        );
+      } else if (command === "ban") {
+        await moderation.ban(
+          message.guild,
+          target,
+          message.author,
+          reason
+        );
+      } else if (command === "unmute") {
+        await moderation.untimeout(
+          message.guild,
+          target,
+          message.author,
+          reason
+        );
+      } else {
+        return false;
+      }
+    }
+
+    return send(
+      message,
+      v2(`${EMOJIS.online} Ação de moderação executada.`)
+    );
+  } catch (error) {
+    return send(
+      message,
+      v2(
+        `${EMOJIS.alerta} ${
+          String(error.message || "Erro na moderação.").slice(0, 600)
+        }`
+      )
+    );
+  }
+}
+
+async function handlePrefixMessage(message) {
+  if (!message || message.author?.bot) return false;
+
+  const prefix = getPrefix(
+    message.guild?.id,
+    message.content || ""
+  );
+
+  if (!prefix) return false;
+
+  const input = message.content
+    .slice(prefix.length)
+    .trim();
+
+  if (!input) return false;
+
+  const parts = input.split(/\s+/);
+  const command = parts.shift().toLowerCase();
+  const args = parts;
+
+  if (command === "ping") {
+    await handlePing(message);
+    return true;
+  }
+
+  if (command === "ajuda" || command === "help") {
+    await send(message, helpMessage());
+    return true;
+  }
+
+  if (command === "config") {
+    if (
+      !message.guild ||
+      !canManage(message.guild, message.member)
+    ) {
+      await send(
+        message,
+        v2(`${EMOJIS.alerta} Apenas a posse ou o proprietário pode abrir a configuração.`)
+      );
+
+      return true;
+    }
+
+    await send(message, configMenu());
+    return true;
+  }
+
+  if (command === "painel") {
+    if (!isOwner(message.author.id)) {
+      await send(
+        message,
+        v2(`${EMOJIS.alerta} Você não tem autorização para acessar o Owner Panel.`)
+      );
+
+      return true;
+    }
+
+    await send(message, ownerPanel());
+    return true;
+  }
+
+  if (command === "ia") {
+    await handleAI(message, args.join(" "));
+    return true;
+  }
+
+  const moderationCommands = [
+    "warn",
+    "kick",
+    "ban",
+    "timeout",
+    "unmute",
+    "purge"
+  ];
+
+  if (moderationCommands.includes(command)) {
+    await handleModeration(message, command, args);
+    return true;
+  }
+
+  return false;
+}
+
+// SLASH COMMANDS
+
+const slashCommands = [
+  new SlashCommandBuilder()
+    .setName("config")
+    .setDescription("Abrir a configuração do Gojo neste servidor")
+    .setDMPermission(false)
+].map(command => command.toJSON());
+
+async function handleSlashInteraction(interaction) {
+  if (!interaction.isChatInputCommand()) return false;
+  if (interaction.commandName !== "config") return false;
+
+  if (!interaction.guild || !interaction.member) {
+    await replyV2(
+      interaction,
+      "Este comando só funciona dentro de um servidor."
+    );
+
+    return true;
+  }
+
+  if (!canManage(interaction.guild, interaction.member)) {
+    await replyV2(
+      interaction,
+      `${EMOJIS.alerta} Você não tem permissão para configurar este servidor.`
+    );
+
+    return true;
+  }
+
+  await interaction.reply(configMenu());
+  return true;
+}
+
+// INTERAÇÕES DO CONFIG
+
+async function handleConfigInteraction(interaction) {
+  if (await handleOwnerModal(interaction)) return true;
+  if (await handleOwnerSelect(interaction)) return true;
+  if (await handleConfigModal(interaction)) return true;
+
+  if (!interaction.isStringSelectMenu()) return false;
+  if (interaction.customId !== "gojo_config_category") return false;
+
+  if (
+    !interaction.guild ||
+    !canManage(interaction.guild, interaction.member)
+  ) {
+    await replyV2(
+      interaction,
+      `${EMOJIS.alerta} Você não tem permissão para configurar este servidor.`
+    );
+
+    return true;
+  }
+
+  const category = interaction.values[0];
+
+  try {
+    if (category === "panels") {
+      await showPanelsConfig(interaction);
+      return true;
+    }
+
+    if (category === "tickets") {
+      await showTicketConfig(interaction);
+      return true;
+    }
+
+    if (category === "verification") {
+      await showVerificationConfig(interaction);
+      return true;
+    }
+
+    if (category === "security") {
+      await showSecurityConfig(interaction);
+      return true;
+    }
+
+    if (category === "welcome") {
+      await showWelcomeConfig(interaction);
+      return true;
+    }
+
+    if (category === "giveaways") {
+      await showGiveawayConfig(interaction);
+      return true;
+    }
+
+    if (category === "shop") {
+      await showShopConfig(interaction);
+      return true;
+    }
+
+    if (category === "economy") {
+      await showEconomyConfig(interaction);
+      return true;
+    }
+
+    if (category === "moderation") {
+      await replyV2(
+        interaction,
+        `## Moderação do Gojo\n` +
+        `Use os comandos abaixo no servidor:\n\n` +
+        `\`z.warn @usuário motivo\` — Aplicar aviso.\n` +
+        `\`z.timeout @usuário 10m motivo\` — Aplicar timeout.\n` +
+        `\`z.unmute @usuário motivo\` — Remover timeout.\n` +
+        `\`z.kick @usuário motivo\` — Expulsar membro.\n` +
+        `\`z.ban @usuário motivo\` — Banir membro.\n` +
+        `\`z.purge quantidade\` — Limpar mensagens.\n\n` +
+        `As proteções automáticas ficam na categoria Segurança.`
+      );
+
+      return true;
+    }
+
+    if (category === "ai") {
+      const status = ai.getAIStatus();
+
+      await replyV2(
+        interaction,
+        `## Estado da IA do Gojo\n` +
+        `**Sistema:** ${status.enabled ? "Ativado" : "Desativado"}\n` +
+        `**Chave Groq:** ${status.configured ? "Configurada" : "Não configurada"}\n` +
+        `**Modelo:** \`${status.model}\`\n` +
+        `**Conversas registradas:** ${status.conversations}\n\n` +
+        `As opções atuais da IA são globais para o bot, não individuais por servidor.`
+      );
+
+      return true;
+    }
+
+    await replyV2(
+      interaction,
+      `${EMOJIS.alerta} Categoria não encontrada.`
+    );
+
+    return true;
+  } catch (error) {
+    console.error("[GOJO CONFIG MENU]", error);
+
+    await replyV2(
+      interaction,
+      `${EMOJIS.alerta} ${
+        String(error.message || "Não foi possível abrir esta categoria.")
+          .slice(0, 1000)
+      }`
+    );
+
+    return true;
+  }
+}
+
+module.exports = {
+  PREFIX,
+  slashCommands,
+  handlePrefixMessage,
+  handleSlashInteraction,
+  handleConfigInteraction,
+  helpMessage,
+  configMenu,
+  ownerPanel
+};
