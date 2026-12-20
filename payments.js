@@ -1,0 +1,637 @@
+
+"use strict";
+
+const crypto = require("crypto");
+const storage = require("./storage");
+const shop = require("./shop");
+const plans = require("./plans");
+
+const API_BASE = "https://api.wyvipay.com.br/api/v2";
+const MAX_CHARGE_CENTS = 100000;
+const WEBHOOK_MAX_AGE_SECONDS = 300;
+const PROCESSING_TIMEOUT_MS = 2 * 60 * 1000;
+
+function getApiKey() {
+  const key = process.env.WYVI_API_KEY;
+
+  if (!key) throw new Error("WYVI_API_KEY não configurada na hospedagem.");
+  if (!key.startsWith("wy_test_") && !key.startsWith("wy_live_")) {
+    throw new Error("Formato de chave Wyvi Pay inválido.");
+  }
+
+  return key;
+}
+
+function getWebhookSecret() {
+  const secret = process.env.WYVI_WEBHOOK_SECRET;
+
+  if (!secret || !secret.startsWith("whsec_")) {
+    throw new Error("WYVI_WEBHOOK_SECRET não configurado.");
+  }
+
+  return secret;
+}
+
+function clean(value, max = 500) {
+  return String(value ?? "").trim().slice(0, max);
+}
+
+function makeIdempotencyKey(orderId) {
+  const id = clean(orderId, 80).replace(/[^a-zA-Z0-9_-]/g, "");
+  if (!id) throw new Error("ID do pedido inválido.");
+  return `gojo-${id}`.slice(0, 120);
+}
+
+async function apiRequest(path, options = {}) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+
+  try {
+    const response = await fetch(`${API_BASE}${path}`, {
+      method: options.method || "GET",
+      headers: {
+        Authorization: `Bearer ${getApiKey()}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        ...(options.idempotencyKey
+          ? { "Idempotency-Key": options.idempotencyKey }
+          : {}),
+        ...(options.headers || {})
+      },
+      ...(options.body ? { body: JSON.stringify(options.body) } : {}),
+      signal: controller.signal
+    });
+
+    const text = await response.text();
+    let data = {};
+
+    try {
+      data = text ? JSON.parse(text) : {};
+    } catch {
+      throw new Error("A Wyvi Pay retornou uma resposta inválida.");
+    }
+
+    if (!response.ok) {
+      throw new Error(clean(
+        data.message || data.erro || data.error ||
+        `Erro na Wyvi Pay: HTTP ${response.status}`,
+        500
+      ));
+    }
+
+    return data;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function createPixCharge(orderId) {
+  const order = await storage.getOrder(orderId);
+
+  if (!order) throw new Error("Pedido não encontrado.");
+  if (order.paymentStatus === "paid") {
+    throw new Error("Este pedido já foi pago.");
+  }
+
+  if (
+    ["cancelled", "refunded", "expired"].includes(order.paymentStatus) ||
+    ["cancelled", "refunded", "expired"].includes(order.status)
+  ) {
+    throw new Error("Este pedido não pode receber outro pagamento.");
+  }
+
+  if (
+    !Number.isSafeInteger(order.totalCents) ||
+    order.totalCents < 1 ||
+    order.totalCents > MAX_CHARGE_CENTS
+  ) {
+    throw new Error("Valor do pedido inválido.");
+  }
+
+  if (order.wyvi?.txid && order.wyvi?.pixCode) {
+    return {
+      orderId: order.id,
+      txid: order.wyvi.txid,
+      pixCode: order.wyvi.pixCode,
+      expiresAt: order.wyvi.expiresAt || null
+    };
+  }
+
+  if (order.wyvi?.txid) {
+    throw new Error(
+      "Já existe uma cobrança para este pedido, mas os dados Pix estão incompletos. Verifique a cobrança antes de tentar novamente."
+    );
+  }
+
+  const result = await apiRequest("/cobrancas", {
+    method: "POST",
+    idempotencyKey: makeIdempotencyKey(order.id),
+    body: {
+      valor_centavos: order.totalCents,
+      meio: "pix",
+      descricao: `Pedido Gojo ${order.id}`,
+      referencia: order.id,
+      expira_em_segundos: 1800
+    }
+  });
+
+  const charge = result.cobranca || result.data || result;
+  const pix = charge.pix || {};
+  const txid = clean(charge.txid, 150);
+  const pixCode = clean(
+    pix.copia_e_cola || charge.copia_e_cola,
+    5000
+  );
+
+  if (!txid || !pixCode) {
+    throw new Error("A Wyvi Pay não retornou os dados completos do Pix.");
+  }
+
+  if (
+    charge.valor_centavos !== undefined &&
+    Number(charge.valor_centavos) !== order.totalCents
+  ) {
+    throw new Error("O valor retornado pela Wyvi Pay não corresponde ao pedido.");
+  }
+
+  if (
+    charge.referencia &&
+    String(charge.referencia) !== String(order.id)
+  ) {
+    throw new Error("A referência retornada pela Wyvi Pay não corresponde ao pedido.");
+  }
+
+  order.wyvi = {
+    txid,
+    pixCode,
+    expiresAt: charge.expira_em || charge.expires_at || null,
+    createdAt: new Date().toISOString()
+  };
+
+  order.paymentProvider = "wyvipay";
+  order.paymentStatus = "pending";
+  order.status = "pending";
+
+  await storage.setOrder(order.id, order);
+
+  return {
+    orderId: order.id,
+    txid,
+    pixCode,
+    expiresAt: order.wyvi.expiresAt
+  };
+}
+
+function getHeader(headers, name) {
+  if (!headers) return null;
+
+  if (typeof headers.get === "function") return headers.get(name);
+
+  const key = Object.keys(headers).find(
+    item => item.toLowerCase() === name.toLowerCase()
+  );
+
+  const value = key ? headers[key] : null;
+  return Array.isArray(value) ? value[0] : value;
+}
+
+function safeEqual(a, b) {
+  const first = Buffer.from(String(a));
+  const second = Buffer.from(String(b));
+
+  return first.length === second.length &&
+    crypto.timingSafeEqual(first, second);
+}
+
+function verifyWebhook(rawBody, headers) {
+  const secret = getWebhookSecret();
+
+  if (!Buffer.isBuffer(rawBody)) {
+    throw new Error("O corpo original do webhook precisa ser um Buffer.");
+  }
+
+  const signature = getHeader(headers, "x-wyvi-assinatura");
+  const timestamp = getHeader(headers, "x-wyvi-carimbo");
+  const deliveryId = getHeader(headers, "x-wyvi-entrega");
+  const eventName = getHeader(headers, "x-wyvi-evento");
+
+  if (!signature || !timestamp || !deliveryId || !eventName) {
+    throw new Error("Cabeçalhos obrigatórios do webhook ausentes.");
+  }
+
+  if (!String(signature).startsWith("v1=")) {
+    throw new Error("Formato de assinatura inválido.");
+  }
+
+  const timestampNumber = Number(timestamp);
+
+  if (!Number.isFinite(timestampNumber)) {
+    throw new Error("Carimbo de data do webhook inválido.");
+  }
+
+  const age = Math.abs(
+    Math.floor(Date.now() / 1000) - timestampNumber
+  );
+
+  if (age > WEBHOOK_MAX_AGE_SECONDS) {
+    throw new Error("Webhook expirado.");
+  }
+
+  const expected = crypto
+    .createHmac("sha256", secret)
+    .update(`${timestamp}.${rawBody}`)
+    .digest("hex");
+
+  const received = String(signature).slice(3);
+
+  if (!safeEqual(expected, received)) {
+    throw new Error("Assinatura do webhook inválida.");
+  }
+
+  return {
+    deliveryId: clean(deliveryId, 200),
+    eventName: clean(eventName, 150)
+  };
+}
+
+function getPaymentDatabase() {
+  const database = storage.getPaymentDatabase();
+
+  database.processedEvents ??= {};
+  database.failedEvents ??= {};
+  database.processingEvents ??= {};
+
+  return database;
+}
+
+async function findOrderByReference(reference) {
+  if (!reference) return null;
+  return storage.getOrder(String(reference));
+}
+
+async function markEventProcessed(eventId, eventName) {
+  const database = getPaymentDatabase();
+
+  database.processedEvents[eventId] = {
+    eventName,
+    processedAt: new Date().toISOString()
+  };
+
+  delete database.processingEvents[eventId];
+  delete database.failedEvents[eventId];
+
+  const entries = Object.entries(database.processedEvents);
+
+  if (entries.length > 5000) {
+    entries
+      .sort((a, b) =>
+        String(a[1].processedAt).localeCompare(
+          String(b[1].processedAt)
+        )
+      )
+      .slice(0, entries.length - 5000)
+      .forEach(([id]) => delete database.processedEvents[id]);
+  }
+
+  await storage.save();
+}
+
+async function claimEvent(eventId, eventName) {
+  const database = getPaymentDatabase();
+
+  if (database.processedEvents[eventId]) return false;
+
+  const current = database.processingEvents[eventId];
+
+  if (current?.startedAt) {
+    const startedAt = new Date(current.startedAt).getTime();
+
+    if (
+      Number.isFinite(startedAt) &&
+      Date.now() - startedAt < PROCESSING_TIMEOUT_MS
+    ) {
+      return false;
+    }
+  }
+
+  database.processingEvents[eventId] = {
+    eventName,
+    startedAt: new Date().toISOString()
+  };
+
+  await storage.save();
+  return true;
+}
+
+async function removeFailedEvent(eventId, error) {
+  const database = getPaymentDatabase();
+
+  delete database.processingEvents[eventId];
+
+  database.failedEvents[eventId] = {
+    error: clean(error?.message || error, 1000),
+    failedAt: new Date().toISOString()
+  };
+
+  await storage.save();
+}
+
+async function markPaymentExpired(order) {
+  if (!order || order.paymentStatus === "paid") return false;
+
+  order.paymentStatus = "expired";
+  order.status = "expired";
+  order.expiredAt = new Date().toISOString();
+
+  await storage.setOrder(order.id, order);
+  return true;
+}
+
+async function handlePaymentEvent(event, client) {
+  const data = event.dados || event.data || {};
+
+  if (event.evento === "cobranca.paga") {
+    const order = await findOrderByReference(data.referencia);
+
+    if (!order) throw new Error("Pedido correspondente não encontrado.");
+
+    if (
+      order.paymentProvider !== "wyvipay" ||
+      !order.wyvi?.txid ||
+      order.wyvi.txid !== data.txid
+    ) {
+      throw new Error("Identificador da cobrança não corresponde ao pedido.");
+    }
+
+    if (
+      Number(data.valor_centavos) !== order.totalCents ||
+      String(data.referencia) !== String(order.id)
+    ) {
+      throw new Error("Valor ou referência do pagamento inválido.");
+    }
+
+    if (order.paymentStatus !== "paid") {
+      order.paymentStatus = "paid";
+      order.status = "paid";
+      order.paidAt = data.pago_em || new Date().toISOString();
+      order.providerReference = data.txid;
+      order.deliveryStatus = "pending";
+
+      await storage.setOrder(order.id, order);
+    }
+
+    // PEDIDO VIP: ativa o plano no servidor após confirmação do Pix.
+    if (order.type === "vip") {
+      if (!/^\d{17,20}$/.test(String(order.guildId || ""))) {
+        throw new Error("Servidor do pedido VIP inválido.");
+      }
+
+      if (![30, 365].includes(Number(order.planDays))) {
+        throw new Error("Duração do plano VIP inválida.");
+      }
+
+      if (!order.vipActivated) {
+        await plans.setServerPlan(order.guildId, "vip", {
+          days: Number(order.planDays),
+          source: "wyvipay",
+          updatedBy: order.userId,
+          reference: order.id
+        });
+
+        order.vipActivated = true;
+        order.vipActivatedAt = new Date().toISOString();
+      }
+
+      order.deliveryStatus = "delivered";
+      order.deliveredAt = order.deliveredAt || new Date().toISOString();
+
+      await storage.setOrder(order.id, order);
+
+      return {
+        success: true,
+        orderId: order.id,
+        paymentStatus: "paid",
+        deliveryStatus: "delivered",
+        plan: "vip",
+        planDays: order.planDays
+      };
+    }
+
+    // PEDIDO DA LOJA: mantém o sistema de entrega existente.
+    if (order.deliveryStatus === "delivered") {
+      return {
+        success: true,
+        duplicatePayment: true,
+        deliveryStatus: "delivered"
+      };
+    }
+
+    const canDeliverAutomatically =
+      Array.isArray(order.items) &&
+      order.items.length > 0 &&
+      order.items.every(item =>
+        ["digital", "role"].includes(item.type)
+      );
+
+    if (canDeliverAutomatically && client) {
+      await shop.deliverOrder(client, order.id);
+    } else {
+      order.deliveryStatus = "manual_required";
+      await storage.setOrder(order.id, order);
+    }
+
+    return {
+      success: true,
+      orderId: order.id,
+      paymentStatus: "paid",
+      deliveryStatus: order.deliveryStatus
+    };
+  }
+
+  if (
+    event.evento === "cobranca.expirada" ||
+    event.evento === "cobranca.cancelada"
+  ) {
+    const order = await findOrderByReference(data.referencia);
+
+    if (!order) return { ignored: true };
+    if (order.wyvi?.txid !== data.txid) {
+      throw new Error("Cobrança não corresponde ao pedido.");
+    }
+
+    await markPaymentExpired(order);
+
+    return {
+      success: true,
+      orderId: order.id,
+      paymentStatus: order.paymentStatus
+    };
+  }
+
+  if (event.evento === "cobranca.estornada") {
+    const order = await findOrderByReference(data.referencia);
+
+    if (!order) return { ignored: true };
+    if (order.wyvi?.txid !== data.txid) {
+      throw new Error("Cobrança não corresponde ao pedido.");
+    }
+
+    order.paymentStatus = "refunded";
+    order.status = "refunded";
+    order.refundedAt = new Date().toISOString();
+
+    // Só remove o VIP se ele ainda pertencer a este pedido.
+    if (order.type === "vip" && order.vipActivated) {
+      const currentPlan = plans.getServerPlan(order.guildId);
+      const server = storage.getServer(String(order.guildId));
+
+      if (
+        currentPlan.id === "vip" &&
+        String(server.plan?.reference || "") === String(order.id)
+      ) {
+        await plans.removeServerPlan(order.guildId, {
+          source: "wyvipay_refund",
+          updatedBy: "wyvipay"
+        });
+      }
+    }
+
+    await storage.setOrder(order.id, order);
+
+    return {
+      success: true,
+      orderId: order.id,
+      paymentStatus: "refunded"
+    };
+  }
+
+  return { success: true, ignored: true };
+}
+
+async function processWebhook(rawBody, headers, client) {
+  let verified;
+
+  try {
+    verified = verifyWebhook(rawBody, headers);
+  } catch (error) {
+    return {
+      status: 401,
+      body: {
+        success: false,
+        error: clean(error.message, 300)
+      }
+    };
+  }
+
+  let event;
+
+  try {
+    event = JSON.parse(rawBody.toString("utf8"));
+  } catch {
+    return {
+      status: 400,
+      body: {
+        success: false,
+        error: "JSON do webhook inválido."
+      }
+    };
+  }
+
+  const eventId = clean(event.id, 200);
+  const eventName = clean(event.evento, 150);
+
+  if (
+    !eventId ||
+    !eventName ||
+    eventId !== verified.deliveryId ||
+    eventName !== verified.eventName ||
+    !(event.dados || event.data)
+  ) {
+    return {
+      status: 400,
+      body: {
+        success: false,
+        error: "Dados do webhook não correspondem aos cabeçalhos."
+      }
+    };
+  }
+
+  const database = getPaymentDatabase();
+
+  if (database.processedEvents[eventId]) {
+    return {
+      status: 200,
+      body: { success: true, duplicate: true }
+    };
+  }
+
+  const claimed = await claimEvent(eventId, eventName);
+
+  if (!claimed) {
+    const latest = getPaymentDatabase();
+
+    if (latest.processedEvents[eventId]) {
+      return {
+        status: 200,
+        body: { success: true, duplicate: true }
+      };
+    }
+
+    return {
+      status: 503,
+      body: {
+        success: false,
+        retry: true,
+        error: "Evento já está sendo processado."
+      }
+    };
+  }
+
+  try {
+    const result = await handlePaymentEvent(event, client);
+    await markEventProcessed(eventId, eventName);
+
+    return {
+      status: 200,
+      body: { success: true, result }
+    };
+  } catch (error) {
+    console.error("[GOJO PAYMENTS] Erro no webhook:", error);
+    await removeFailedEvent(eventId, error);
+
+    return {
+      status: 500,
+      body: {
+        success: false,
+        retry: true,
+        error: "Falha ao processar pagamento."
+      }
+    };
+  }
+}
+
+async function handleWebhookRequest(req, res, client) {
+  if (!Buffer.isBuffer(req.body)) {
+    return res.status(400).json({
+      success: false,
+      error: "O webhook precisa receber o corpo original da requisição."
+    });
+  }
+
+  const result = await processWebhook(
+    req.body,
+    req.headers,
+    client
+  );
+
+  return res.status(result.status).json(result.body);
+}
+
+module.exports = {
+  createPixCharge,
+  verifyWebhook,
+  processWebhook,
+  handleWebhookRequest,
+  handlePaymentEvent,
+  apiRequest
+};
