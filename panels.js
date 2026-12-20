@@ -171,7 +171,7 @@ async function createPanel(guildId, options = {}) {
   return panel;
 }
 
-async function updatePanel(guildId, panelId, changes = {}) {
+async async function updatePanel(guildId, panelId, changes = {}) {
   const config = getPanelConfig(guildId);
   const panel = config.items[panelId];
 
@@ -363,7 +363,7 @@ function buildPanelMessage(panel, pageIndex = 0) {
   };
 }
 
-async function publishPanel(guild, panelId, channelId) {
+async async function publishPanel(guild, panelId, channelId) {
   const config = getPanelConfig(guild.id);
   const panel = config.items[panelId];
 
