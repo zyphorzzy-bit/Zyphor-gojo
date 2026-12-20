@@ -329,7 +329,7 @@ function getTransactions(guildId, userId, limit = 20) {
     .slice(0, safeLimit);
 }
 
-async function configureEconomy(guildId, changes = {}) {
+async async function configureEconomy(guildId, changes = {}) {
   const economy = getEconomy(guildId);
   const settings = economy.settings;
 
