@@ -363,7 +363,7 @@ function buildPanelMessage(panel, pageIndex = 0) {
   };
 }
 
-async async function publishPanel(guild, panelId, channelId) {
+async  function publishPanel(guild, panelId, channelId) {
   const config = getPanelConfig(guild.id);
   const panel = config.items[panelId];
 
