@@ -1,4 +1,3 @@
-
 {
   "name": "zyphor-gojo",
   "version": "1.0.0",
@@ -8,7 +7,7 @@
   "private": true,
   "scripts": {
     "start": "node index.js",
-    "check": "node --check index.js"
+    "check": "for file in *.js; do node --check \"$file\" || exit 1; done"
   },
   "engines": {
     "node": ">=22.12.0"
