@@ -578,9 +578,9 @@ async function handleConfigModal(interaction) {
       await storage.save();
 
       await interaction.editReply(v2(
-        `${EMOJIS.certo} Configuração das DMs de moderação salva!\\n\\n` +
-        `**Envio de DMs:** ${enabled ? "Ativado" : "Desativado"}\\n` +
-        `**Botão de suporte:** ${supportUrl ? "Configurado (aparece em banimentos)" : "Sem botão"}\\n` +
+        `${EMOJIS.certo} Configuração das DMs de moderação salva!\n\n` +
+        `**Envio de DMs:** ${enabled ? "Ativado" : "Desativado"}\n` +
+        `**Botão de suporte:** ${supportUrl ? "Configurado (aparece em banimentos)" : "Sem botão"}\n` +
         `**Imagem:** ${imageUrl ? "Configurada" : "Não configurada"}`,
         true
       ));
