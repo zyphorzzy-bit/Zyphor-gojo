@@ -1,4 +1,3 @@
-
 {
   "name": "zyphor-gojo",
   "version": "1.0.0",
@@ -8,7 +7,7 @@
   "private": true,
   "scripts": {
     "start": "node index.js",
-    "check": "node --check index.js"
+    "check": "node -e \"const fs=require('node:fs');const cp=require('node:child_process');for(const f of fs.readdirSync('.').filter(x=>x.endsWith('.js'))){console.log('Verificando '+f);cp.execFileSync(process.execPath,['--check',f],{stdio:'inherit'});}console.log('Sintaxe dos arquivos JavaScript OK')\""
   },
   "engines": {
     "node": ">=22.12.0"
