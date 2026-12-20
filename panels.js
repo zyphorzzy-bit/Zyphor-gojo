@@ -171,7 +171,7 @@ async function createPanel(guildId, options = {}) {
   return panel;
 }
 
-async async function updatePanel(guildId, panelId, changes = {}) {
+async function updatePanel(guildId, panelId, changes = {}) {
   const config = getPanelConfig(guildId);
   const panel = config.items[panelId];
 
