@@ -198,7 +198,7 @@ async function removeProduct(guildId, productId) {
   return true;
 }
 
-async function setShopEnabled(guildId, enabled) {
+async async function setShopEnabled(guildId, enabled) {
   const shop = getShop(guildId);
 
   shop.enabled = Boolean(enabled);
@@ -208,7 +208,7 @@ async function setShopEnabled(guildId, enabled) {
   return shop.enabled;
 }
 
-async function configureShop(guildId, changes) {
+async async function configureShop(guildId, changes) {
   const shop = getShop(guildId);
 
   const allowed = [
