@@ -17,6 +17,7 @@ const eventModule = require("./events");
 const giveaways = require("./giveaways");
 const tickets = require("./tickets");
 const verification = require("./verification");
+const shop = require("./shop");
 
 const TOKEN = process.env.DISCORD_TOKEN;
 
@@ -103,6 +104,10 @@ async function handleInteraction(interaction) {
     }
 
     if (await giveaways.handleInteraction(interaction)) {
+      return;
+    }
+
+    if (await shop.handleInteraction(interaction)) {
       return;
     }
 
