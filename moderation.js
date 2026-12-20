@@ -1,7 +1,15 @@
 "use strict";
 
 const {
-  PermissionFlagsBits
+  PermissionFlagsBits,
+  MessageFlags,
+  ContainerBuilder,
+  TextDisplayBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  MediaGalleryBuilder,
+  MediaGalleryItemBuilder
 } = require("discord.js");
 
 const storage = require("./storage");
@@ -30,6 +38,96 @@ function checkModerator(member, target) {
     member.roles.highest.position <= target.roles.highest.position
   ) {
     throw new Error("Seu cargo precisa estar acima do cargo do membro.");
+  }
+}
+
+async function sendPunishmentDM(member, action, reason, duration, moderatorId) {
+  const guild = member.guild;
+  const settings = storage.getServer(guild.id).punishmentDM || {};
+
+  if (settings.enabled === false) {
+    return { sent: false, skipped: true, reason: "disabled" };
+  }
+
+  const labels = {
+    ban: "Banimento",
+    kick: "Expulsão",
+    timeout: "Timeout",
+    untimeout: "Remoção de timeout"
+  };
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  const details = [
+    `## Aviso de moderação — ${labels[action] || action}`,
+    `**Servidor:** ${guild.name}`,
+    `**Motivo:** ${utils.truncate(reason || "Não informado", 500)}`,
+    `**Responsável:** ${moderatorId ? `<@${moderatorId}>` : "Gojo / sistema automático"}`,
+    `**Data:** <t:${timestamp}:F>`
+  ];
+
+  if (action === "timeout" && duration) {
+    details.push(`**Duração:** ${utils.formatDuration(duration)}`);
+  }
+
+  const container = new ContainerBuilder()
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(details.join("\\n"))
+    );
+
+  const imageUrl = settings.imageUrl;
+  if (typeof imageUrl === "string" && imageUrl.startsWith("https://")) {
+    try {
+      const parsed = new URL(imageUrl);
+      if (parsed.protocol === "https:") {
+        container.addMediaGalleryComponents(
+          new MediaGalleryBuilder().addItems(
+            new MediaGalleryItemBuilder().setURL(parsed.toString())
+          )
+        );
+      }
+    } catch {
+      // URL de imagem inválida é ignorada sem bloquear a punição.
+    }
+  }
+
+  const supportUrl = settings.supportEnabled === false
+    ? null
+    : settings.supportUrl;
+
+  if (action === "ban" && typeof supportUrl === "string") {
+    try {
+      const parsed = new URL(supportUrl);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        const label = String(settings.supportLabel || "Suporte").slice(0, 80);
+        container.addActionRowComponents(
+          new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+              .setLabel(label || "Suporte")
+              .setStyle(ButtonStyle.Link)
+              .setURL(parsed.toString())
+          )
+        );
+      }
+    } catch {
+      // Link opcional inválido: a DM é enviada sem botão.
+    }
+  }
+
+  try {
+    await member.user.send({
+      flags: MessageFlags.IsComponentsV2,
+      components: [container],
+      allowedMentions: {
+        parse: [],
+        users: moderatorId ? [String(moderatorId)] : []
+      }
+    });
+    return { sent: true };
+  } catch (error) {
+    return {
+      sent: false,
+      error: String(error?.message || "DM não entregue").slice(0, 300)
+    };
   }
 }
 
@@ -109,6 +207,23 @@ async function punish(member, action, reason = "Não informado", duration = null
     targetId: member.id,
     reason: cleanReason,
     duration: duration || null
+  });
+
+  const dmResult = await sendPunishmentDM(
+    member,
+    action,
+    cleanReason,
+    duration,
+    moderatorId
+  );
+
+  await logs.createServerLog(guild.id, "punishment_dm", {
+    moderatorId,
+    targetId: member.id,
+    action,
+    sent: dmResult.sent,
+    skipped: Boolean(dmResult.skipped),
+    error: dmResult.error || null
   });
 
   return {
