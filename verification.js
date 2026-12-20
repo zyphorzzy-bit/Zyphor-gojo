@@ -89,7 +89,7 @@ function makePanel(config) {
   };
 }
 
-async function publishPanel(guild, channelId) {
+async async function publishPanel(guild, channelId) {
   const config = getConfig(guild.id);
 
   const channel = await guild.channels.fetch(channelId);
@@ -108,7 +108,7 @@ async function publishPanel(guild, channelId) {
   return message;
 }
 
-async function updateConfig(guildId, changes) {
+async async function updateConfig(guildId, changes) {
   const config = getConfig(guildId);
 
   const allowed = [
