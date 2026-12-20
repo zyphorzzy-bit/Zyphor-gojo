@@ -1,4 +1,3 @@
-
 const OWNER_ID = "1533306874513068093";
 
 const CONFIG = {
@@ -38,8 +37,8 @@ const CONFIG = {
   },
 
   emojis: {
-    brazil: "<:4291brazil:1580339729813995532>",
-    usa: "<:9724unitedstates:1580339731718217768>",
+    brazil: "<:4291brazil:1579766848910655619>",
+    usa: "<:9724unitedstates:1579766850827325463>",
     alerta: "<:alerta:1580339737770721412>",
     block: "<:block:1580339739200856064>",
     cadeado: "<:cadeado:1580339740803338300>",

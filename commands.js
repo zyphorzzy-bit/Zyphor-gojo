@@ -447,6 +447,19 @@ async function showTicketConfig(interaction) {
   );
 }
 
+async function showPunishmentConfig(interaction) {
+  const settings = storage.getServer(interaction.guildId).punishmentDM || {};
+
+  await interaction.showModal(
+    makeModal("gojo_config_modal_moderation", "DMs de Moderação", [
+      makeInput("punishment_dm_enabled", "Enviar DM nas punições? sim/não", settings.enabled === false ? "não" : "sim"),
+      makeInput("punishment_support_url", "Link opcional para banimentos", settings.supportUrl || "https://...", false),
+      makeInput("punishment_support_label", "Texto do botão", settings.supportLabel || "Suporte", false),
+      makeInput("punishment_image_url", "URL HTTPS da imagem opcional", settings.imageUrl || "https://...", false)
+    ])
+  );
+}
+
 async function showSecurityConfig(interaction) {
   const cfg = security.getConfig(interaction.guildId);
 
@@ -509,6 +522,66 @@ async function handleConfigModal(interaction) {
         `**Categoria:** ${categoryId ? `<#${categoryId}>` : "Não definida"}\n` +
         `**Cargo de suporte:** ${supportRoleId ? `<@&${supportRoleId}>` : "Não definido"}\n` +
         `**Canal de logs:** ${logChannelId ? `<#${logChannelId}>` : "Não definido"}`,
+        true
+      ));
+      return true;
+    }
+
+    if (id === "gojo_config_modal_moderation") {
+      const enabled = parseBoolean(
+        interaction.fields.getTextInputValue("punishment_dm_enabled"),
+        true
+      );
+
+      const rawSupportUrl = interaction.fields.getTextInputValue("punishment_support_url").trim();
+      const rawImageUrl = interaction.fields.getTextInputValue("punishment_image_url").trim();
+      const supportLabel = interaction.fields.getTextInputValue("punishment_support_label").trim();
+
+      let supportUrl = null;
+      let imageUrl = null;
+
+      if (rawSupportUrl && rawSupportUrl !== "-") {
+        let parsed;
+        try {
+          parsed = new URL(rawSupportUrl);
+        } catch {
+          throw new Error("O link de suporte não é uma URL válida.");
+        }
+        if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+          throw new Error("O link de suporte precisa usar HTTPS.");
+        }
+        supportUrl = parsed.toString();
+      }
+
+      if (rawImageUrl && rawImageUrl !== "-") {
+        let parsed;
+        try {
+          parsed = new URL(rawImageUrl);
+        } catch {
+          throw new Error("A imagem precisa ser uma URL válida.");
+        }
+        if (parsed.protocol !== "https:") {
+          throw new Error("A imagem precisa usar HTTPS.");
+        }
+        imageUrl = parsed.toString();
+      }
+
+      const settings = storage.getServer(interaction.guildId);
+      settings.punishmentDM = {
+        enabled,
+        supportUrl,
+        supportEnabled: Boolean(supportUrl),
+        supportLabel: (supportLabel || "Suporte").slice(0, 80),
+        imageUrl
+      };
+
+      await storage.save();
+
+      await interaction.editReply(v2(
+        `${EMOJIS.certo} Configuração das DMs de moderação salva!\n\n` +
+        `**Envio de DMs:** ${enabled ? "Ativado" : "Desativado"}\n` +
+        `**Botão de suporte:** ${supportUrl ? "Configurado (aparece em banimentos)" : "Sem botão"}\n` +
+        `**Imagem:** ${imageUrl ? "Configurada" : "Não configurada"}`,
         true
       ));
       return true;
@@ -795,6 +868,11 @@ async function handleConfigInteraction(interaction) {
 
   if (category === "security") {
     await showSecurityConfig(interaction);
+    return true;
+  }
+
+  if (category === "moderation") {
+    await showPunishmentConfig(interaction);
     return true;
   }
 
