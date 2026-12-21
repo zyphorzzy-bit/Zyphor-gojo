@@ -7,6 +7,7 @@ const plans = require("./plans");
 const subscriptions = require("./subscriptions");
 const vip = require("./vip");
 const giveaways = require("./giveaways");
+const ai = require("./ai");
 
 let maintenanceInterval = null;
 let running = false;
@@ -27,6 +28,15 @@ async function runMaintenance() {
 
   try {
     security.clearExpiredData();
+
+    await safeTask(
+      "limpeza de conversas antigas da IA",
+      async () => {
+        const removed = ai.clearOldConversations();
+        if (removed > 0) await storage.save();
+        return removed;
+      }
+    );
 
     await safeTask(
       "expiração de licenças",
