@@ -73,6 +73,7 @@ function getGuildConfig(guildId) {
   if (!server.ai || typeof server.ai !== "object") {
     server.ai = {
       enabled: false,
+      mentionEnabled: true,
       channelId: null,
       staffChannelId: null,
       ticketEnabled: false,
@@ -83,6 +84,7 @@ function getGuildConfig(guildId) {
     };
   }
   server.ai.enabled ??= false;
+  server.ai.mentionEnabled ??= true;
   server.ai.channelId ??= null;
   server.ai.staffChannelId ??= null;
   server.ai.ticketEnabled ??= false;
@@ -95,7 +97,7 @@ function getGuildConfig(guildId) {
 
 async function configureGuild(guildId, changes = {}) {
   const config = getGuildConfig(guildId);
-  for (const key of ["enabled", "ticketEnabled", "allowConfigurationActions", "voiceEnabled"]) {
+  for (const key of ["enabled", "mentionEnabled", "ticketEnabled", "allowConfigurationActions", "voiceEnabled"]) {
     if (changes[key] !== undefined) {
       if (typeof changes[key] !== "boolean") throw new Error("Configuração inválida: " + key);
       config[key] = changes[key];
