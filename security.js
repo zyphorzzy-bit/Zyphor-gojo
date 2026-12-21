@@ -281,11 +281,30 @@ async function configure(guildId, changes) {
   const sections = ["antiSpam", "antiFlood", "antiLinks", "antiMentions"];
   const actions = ["delete", "warn", "timeout", "kick", "ban", "log"];
 
+  // Um módulo desligado fica bloqueado para alterações internas.
+  // A única alteração permitida é reativá-lo explicitamente.
+  if (config.enabled === false) {
+    const onlyEnable = Object.keys(changes).length === 1 &&
+      changes.enabled === true;
+    if (!onlyEnable) {
+      throw new Error("A proteção geral está desativada. Reative-a antes de alterar qualquer configuração.");
+    }
+  }
+
   for (const [key, value] of Object.entries(changes)) {
     if (sections.includes(key)) {
       if (!value || typeof value !== "object" || Array.isArray(value)) {
         throw new Error("Seção inválida: " + key);
       }
+
+      if (config[key].enabled === false) {
+        const onlyEnable = Object.keys(value).length === 1 &&
+          value.enabled === true;
+        if (!onlyEnable) {
+          throw new Error("Este módulo está desativado. Reative-o antes de alterar suas configurações.");
+        }
+      }
+
       const next = { ...config[key] };
       for (const [field, item] of Object.entries(value)) {
         if (field === "enabled" || field === "deleteMessages" || field === "blockInvites" || field === "blockExternalLinks") {
