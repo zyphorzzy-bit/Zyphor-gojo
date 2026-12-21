@@ -294,6 +294,28 @@ function configMenu() {
     new ActionRowBuilder().addComponents(menu)
   );
 
+  const formatMenu = new StringSelectMenuBuilder()
+    .setCustomId("gojo_config_format")
+    .setPlaceholder("Formato das mensagens por módulo")
+    .addOptions(
+      { label: "Tickets — Embed", value: "tickets:embed" },
+      { label: "Tickets — Components V2", value: "tickets:v2" },
+      { label: "Verificação — Embed", value: "verification:embed" },
+      { label: "Verificação — Components V2", value: "verification:v2" },
+      { label: "Boas-vindas — Embed", value: "welcome:embed" },
+      { label: "Boas-vindas — Components V2", value: "welcome:v2" },
+      { label: "Despedida — Embed", value: "goodbye:embed" },
+      { label: "Despedida — Components V2", value: "goodbye:v2" },
+      { label: "Sorteios — Embed", value: "giveaways:embed" },
+      { label: "Sorteios — Components V2", value: "giveaways:v2" },
+      { label: "Painéis — Embed", value: "panels:embed" },
+      { label: "Painéis — Components V2", value: "panels:v2" }
+    );
+  container.addTextDisplayComponents(
+    new TextDisplayBuilder().setContent("\\n**Formato de cada módulo**\\nEscolha abaixo sem alterar os outros módulos.")
+  );
+  container.addActionRowComponents(new ActionRowBuilder().addComponents(formatMenu));
+
   return {
     flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral,
     components: [container],
@@ -1708,6 +1730,38 @@ async function handleConfigInteraction(interaction) {
   if (await handleConfigModal(interaction)) return true;
 
   if (!interaction.isStringSelectMenu()) return false;
+
+  if (interaction.customId === "gojo_config_format") {
+    if (!interaction.guild || !canManage(interaction.guild, interaction.member)) {
+      await replyV2(interaction, `${EMOJIS.alerta} Você não tem permissão para alterar esta configuração.`);
+      return true;
+    }
+    const [moduleName, format] = interaction.values[0].split(":");
+    const server = storage.getServer(interaction.guildId);
+    if (moduleName === "tickets") {
+      server.tickets ??= {};
+      server.tickets.format = format;
+    } else if (moduleName === "verification") {
+      server.verification ??= {};
+      server.verification.format = format;
+    } else if (moduleName === "welcome") {
+      server.welcome ??= {};
+      server.welcome.format = format;
+    } else if (moduleName === "goodbye") {
+      server.welcome ??= {};
+      server.welcome.goodbyeFormat = format;
+    } else if (moduleName === "giveaways") {
+      server.giveaways ??= {};
+      server.giveaways.format = format;
+    } else if (moduleName === "panels") {
+      server.panels ??= {};
+      server.panels.defaultFormat = format;
+    }
+    await storage.save();
+    await replyV2(interaction, `${EMOJIS.online} Formato atualizado!\\n**Módulo:** ${moduleName}\\n**Formato:** ${format === "embed" ? "Embed" : "Components V2"}`);
+    return true;
+  }
+
   if (interaction.customId !== "gojo_config_category") return false;
 
   if (
