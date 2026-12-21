@@ -59,37 +59,63 @@ function registerEvents(client) {
             console.error("[GOJO] Erro ao registrar detecção:", error);
           });
 
-          try {
-            const reason = `Proteção automática: ${detection.type}`;
-            if (detection.action === "delete") {
+          const reason = `Proteção automática: ${detection.type}`;
+          const config = security.getConfig(message.guild.id);
+          const sectionKey = ({
+            spam: "antiSpam",
+            flood: "antiFlood",
+            invite: "antiLinks",
+            external_link: "antiLinks",
+            everyone_mention: "antiMentions",
+            mass_mentions: "antiMentions"
+          })[detection.type];
+          const section = sectionKey ? config[sectionKey] : null;
+          const deleteMessages = detection.action === "delete" || section?.deleteMessages === true;
+          const punishment = detection.action === "delete" ? "log" : detection.action;
+
+          if (deleteMessages) {
+            try {
               await message.delete();
-            } else if (detection.action === "warn") {
-              if (!message.member || !message.guild.members.me) {
-                throw new Error("Membro ou Gojo não encontrado para aplicar aviso.");
-              }
+            } catch (error) {
+              console.error("[GOJO] Falha ao apagar mensagem detectada:", error);
+              await logs.record(message.guild.id, "security_delete_failed", {
+                userId: message.author.id,
+                channelId: message.channel.id,
+                detection: detection.type,
+                error: String(error.message || "Erro desconhecido").slice(0, 300)
+              }).catch(() => null);
+            }
+          }
+
+          try {
+            if (punishment === "warn") {
+              if (!message.member || !message.guild.members.me) throw new Error("Membro ou Gojo não encontrado para aplicar aviso.");
               await moderation.warn(message.guild, message.member, message.guild.members.me, reason);
-            } else if (detection.action === "timeout" || detection.action === "mute") {
+            } else if (punishment === "timeout" || punishment === "mute") {
               if (!message.member) throw new Error("Membro não encontrado para aplicar timeout.");
               await moderation.punish(message.member, "timeout", reason, 5 * 60 * 1000);
-            } else if (detection.action === "kick" || detection.action === "ban") {
+            } else if (punishment === "kick" || punishment === "ban") {
               if (!message.member) throw new Error("Membro não encontrado para aplicar punição.");
-              await moderation.punish(message.member, detection.action, reason);
-            } else if (detection.action !== "log") {
-              throw new Error("Ação automática desconhecida: " + detection.action);
+              await moderation.punish(message.member, punishment, reason);
+            } else if (punishment !== "log") {
+              throw new Error("Ação automática desconhecida: " + punishment);
             }
 
             await logs.record(message.guild.id, "security_action_applied", {
               userId: message.author.id,
               channelId: message.channel.id,
               detection: detection.type,
-              action: detection.action
+              deleteMessages,
+              punishment
             }).catch(() => null);
           } catch (error) {
             console.error("[GOJO] Falha na ação automática:", error);
             await logs.record(message.guild.id, "security_action_failed", {
               userId: message.author.id,
               detection: detection.type,
-              action: detection.action,
+              channelId: message.channel.id,
+              deleteMessages,
+              action: punishment,
               error: String(error.message || "Erro desconhecido").slice(0, 300)
             }).catch(logError => console.error("[GOJO] Erro ao registrar falha:", logError));
           }
