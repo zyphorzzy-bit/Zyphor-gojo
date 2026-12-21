@@ -101,6 +101,13 @@ function getTicketConfig(guildId) {
   return config;
 }
 
+function getTicketByChannel(guildId, channelId) {
+  const config = getTicketConfig(guildId);
+  return Object.values(config.records || {}).find(record =>
+    record && String(record.channelId) === String(channelId) && !["closed", "deleted"].includes(String(record.status || "").toLowerCase())
+  ) || null;
+}
+
 function createDefaultPanel() {
   return {
     name: "Atendimento",
@@ -1039,6 +1046,7 @@ module.exports = {
   EMOJIS,
   emojiMarkup,
   getTicketConfig,
+  getTicketByChannel,
   createDefaultPanel,
   createPanel,
   updatePanel,
