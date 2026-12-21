@@ -269,12 +269,12 @@ function buildCatalog(guildId) {
   });
 }
 
-function buildProductDetails(product) {
+function buildProductDetails(product, format = "v2") {
   const delivery = product.type === "role"
     ? "Cargo automático após confirmação"
     : product.type === "digital" ? "Digital após confirmação" : "Manual após confirmação";
   return messageFormat.buildMessage({
-    format: "v2",
+    format,
     title: `${EMOJI.loja} ${product.name}`,
     description: `${product.description || "Sem descrição."}\n\n**Preço:** ${money(product.priceCents)}\n**Entrega:** ${delivery}`,
     image: product.image && validImage(product.image) ? product.image : null,
@@ -781,7 +781,7 @@ async function handleInteraction(interaction) {
         return true;
       }
 
-      await interaction.reply(buildProductDetails(product));
+      await interaction.reply(buildProductDetails(product, shop.format));
 
       return true;
     }
