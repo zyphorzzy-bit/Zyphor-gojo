@@ -639,12 +639,12 @@ router.put(
       }
 
       for (const field of ["ignoredChannels", "ignoredRoles", "whitelist"]) {
-        if (updates[field] !== undefined && (!Array.isArray(updates[field]) || updates[field].length > 500 || updates[field].some(id => typeof id !== "string" || !/^\\d{17,20}$/.test(id)))) {
+        if (updates[field] !== undefined && (!Array.isArray(updates[field]) || updates[field].length > 500 || updates[field].some(id => typeof id !== "string" || !/^\d{17,20}$/.test(id)))) {
           throw new Error("Lista inválida: " + field);
         }
       }
 
-      if (updates.logChannelId !== undefined && updates.logChannelId !== null && updates.logChannelId !== "" && (typeof updates.logChannelId !== "string" || !/^\\d{17,20}$/.test(updates.logChannelId))) {
+      if (updates.logChannelId !== undefined && updates.logChannelId !== null && updates.logChannelId !== "" && (typeof updates.logChannelId !== "string" || !/^\d{17,20}$/.test(updates.logChannelId))) {
         throw new Error("Canal de logs inválido.");
       }
 
