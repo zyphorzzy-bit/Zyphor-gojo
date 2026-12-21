@@ -218,12 +218,13 @@ async function configureShop(guildId, changes) {
   const allowed = [
     "channelId",
     "ordersChannelId",
-    "supportRoleId"
+    "supportRoleId",
+    "format"
   ];
 
   for (const key of allowed) {
     if (Object.prototype.hasOwnProperty.call(changes, key)) {
-      shop[key] = changes[key] || null;
+      shop[key] = key === "format" ? messageFormat.normalizeFormat(changes[key]) : (changes[key] || null);
     }
   }
 
@@ -240,114 +241,51 @@ function getActiveProducts(shop) {
 
 function buildCatalog(guildId) {
   const shop = getShop(guildId);
-
-  const container = new ContainerBuilder()
-    .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(
-        `## ${EMOJI.loja} Loja do Gojo\n` +
-        `Confira os produtos disponíveis abaixo.\n\n` +
-        `**Produtos disponíveis:** ${getActiveProducts(shop).length}`
-      )
-    );
-
   const products = getActiveProducts(shop);
-
-  if (!products.length) {
-    container.addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(
-        `${EMOJI.alerta} Nenhum produto disponível no momento.`
-      )
-    );
-
-    return {
-      flags: V2,
-      components: [container],
-      allowedMentions: { parse: [] }
-    };
-  }
-
-  const menu = new StringSelectMenuBuilder()
-    .setCustomId("gojo_shop_product")
-    .setPlaceholder("Selecione um produto")
-    .addOptions(
-      products.slice(0, 25).map(product => ({
+  const rows = [];
+  if (products.length) {
+    const menu = new StringSelectMenuBuilder()
+      .setCustomId("gojo_shop_product")
+      .setPlaceholder("Selecione um produto")
+      .addOptions(products.slice(0, 25).map(product => ({
         label: product.name.slice(0, 100),
         value: product.id,
-        description:
-          `${money(product.priceCents)} • ` +
-          (
-            product.type === "role"
-              ? "Cargo"
-              : product.type === "digital"
-                ? "Digital"
-                : "Entrega manual"
-          )
-      }))
-    );
-
-  container.addActionRowComponents(
-    new ActionRowBuilder().addComponents(menu)
-  );
-
-  const cartButton = new ButtonBuilder()
-    .setCustomId("gojo_shop_cart")
-    .setLabel("Meu carrinho")
-    .setStyle(ButtonStyle.Secondary);
-
-  container.addActionRowComponents(
-    new ActionRowBuilder().addComponents(cartButton)
-  );
-
-  return {
-    flags: V2,
-    components: [container],
+        description: `${money(product.priceCents)} • ${product.type === "role" ? "Cargo" : product.type === "digital" ? "Digital" : "Entrega manual"}`
+      })));
+    rows.push(new ActionRowBuilder().addComponents(menu));
+    rows.push(new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId("gojo_shop_cart")
+        .setLabel("Meu carrinho").setStyle(ButtonStyle.Secondary)
+    ));
+  }
+  return messageFormat.buildMessage({
+    format: shop.format,
+    title: `${EMOJI.loja} Loja do Gojo`,
+    description: products.length
+      ? `Confira os produtos disponíveis abaixo.\n\n**Produtos disponíveis:** ${products.length}`
+      : `${EMOJI.alerta} Nenhum produto disponível no momento.`,
+    components: rows,
     allowedMentions: { parse: [] }
-  };
+  });
 }
 
 function buildProductDetails(product) {
-  const container = new ContainerBuilder()
-    .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(
-        `## ${EMOJI.loja} ${product.name}\n` +
-        `${product.description || "Sem descrição."}\n\n` +
-        `**Preço:** ${money(product.priceCents)}\n` +
-        `**Entrega:** ${
-          product.type === "role"
-            ? "Cargo automático após confirmação"
-            : product.type === "digital"
-              ? "Digital após confirmação"
-              : "Manual após confirmação"
-        }`
-      )
-    );
-
-  if (product.image && validImage(product.image)) {
-    container.addMediaGalleryComponents(
-      new MediaGalleryBuilder().addItems(
-        new MediaGalleryItemBuilder().setURL(product.image)
-      )
-    );
-  }
-
-  container.addActionRowComponents(
-    new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`gojo_shop_add:${product.id}`)
-        .setLabel("Adicionar ao carrinho")
-        .setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder()
-        .setCustomId("gojo_shop_cart")
-        .setLabel("Ver carrinho")
-        .setStyle(ButtonStyle.Secondary)
-    )
-  );
-
-  return {
-    flags: V2 | EPHEMERAL,
-    components: [container],
+  const delivery = product.type === "role"
+    ? "Cargo automático após confirmação"
+    : product.type === "digital" ? "Digital após confirmação" : "Manual após confirmação";
+  return messageFormat.buildMessage({
+    format: "v2",
+    title: `${EMOJI.loja} ${product.name}`,
+    description: `${product.description || "Sem descrição."}\n\n**Preço:** ${money(product.priceCents)}\n**Entrega:** ${delivery}`,
+    image: product.image && validImage(product.image) ? product.image : null,
+    components: [new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`gojo_shop_add:${product.id}`)
+        .setLabel("Adicionar ao carrinho").setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId("gojo_shop_cart")
+        .setLabel("Ver carrinho").setStyle(ButtonStyle.Secondary)
+    )],
     allowedMentions: { parse: [] }
-  };
+  });
 }
 
 function getCart(shop, userId) {
