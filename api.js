@@ -743,7 +743,7 @@ router.put(
         throw new Error("Configuração inválida.");
       }
 
-      const allowedSections = ["antiSpam", "antiFlood", "antiLinks", "antiMentions"];
+      const allowedSections = ["antiSpam", "antiFlood", "antiLinks", "antiMentions", "blockedWords"];
       const allowedRoot = ["enabled", "logChannelId", "ignoredChannels", "ignoredRoles", "whitelist"];
       const updates = {};
 
@@ -768,7 +768,8 @@ router.put(
           antiSpam: ["enabled", "maxMessages", "intervalMs", "deleteMessages", "action"],
           antiFlood: ["enabled", "maxDuplicates", "intervalMs", "deleteMessages", "action"],
           antiLinks: ["enabled", "blockInvites", "blockExternalLinks", "allowedDomains", "deleteMessages", "action"],
-          antiMentions: ["enabled", "maxMentions", "deleteMessages", "action"]
+          antiMentions: ["enabled", "maxMentions", "deleteMessages", "action"],
+          blockedWords: ["enabled", "words", "deleteMessages", "action"]
         }[section];
         for (const field of Object.keys(value)) {
           if (!defaults.includes(field)) throw new Error("Campo inválido em " + section + ": " + field);
@@ -776,6 +777,7 @@ router.put(
         if (value.enabled !== undefined && typeof value.enabled !== "boolean") throw new Error("Ativação inválida.");
         if (value.deleteMessages !== undefined && typeof value.deleteMessages !== "boolean") throw new Error("Opção de apagar mensagens inválida.");
         if (value.action !== undefined && !actions.has(value.action)) throw new Error("Ação automática inválida.");
+        if (value.words !== undefined && (!Array.isArray(value.words) || value.words.length > 200 || value.words.some(word => typeof word !== "string" || word.trim().length < 2 || word.length > 80))) throw new Error("Lista de palavras inválida.");
         for (const field of ["maxMessages", "maxDuplicates", "maxMentions"]) {
           if (value[field] !== undefined && (!Number.isInteger(value[field]) || value[field] < 2 || value[field] > 100)) {
             throw new Error("Limite inválido: " + field);
