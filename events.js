@@ -93,7 +93,8 @@ function registerEvents(client) {
             invite: "antiLinks",
             external_link: "antiLinks",
             everyone_mention: "antiMentions",
-            mass_mentions: "antiMentions"
+            mass_mentions: "antiMentions",
+            blocked_word: "blockedWords"
           })[detection.type];
           const section = sectionKey ? config[sectionKey] : null;
           const deleteMessages = detection.action === "delete" || section?.deleteMessages === true;
