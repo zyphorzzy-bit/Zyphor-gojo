@@ -17,6 +17,7 @@ const ai = require("./ai");
 const instagram = require("./instagram");
 const moderation = require("./moderation");
 const prefixes = require("./prefixes");
+const welcome = require("./welcome");
 
 const MAX_PROFILE_IMAGE_BYTES = 8 * 1024 * 1024;
 
@@ -1064,6 +1065,25 @@ router.put(
     }
   }
 );
+
+/* BOAS-VINDAS E DESPEDIDAS */
+router.get("/servers/:guildId/welcome", requireGuildAccess, verifyGuildMembership, (req, res) => {
+  try {
+    return res.json({ success: true, welcome: sanitizeValue(welcome.getWelcomeConfig(req.guildId)) });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível carregar as mensagens." });
+  }
+});
+router.put("/servers/:guildId/welcome", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    const body = req.body || {};
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Configuração inválida.");
+    const config = await welcome.updateWelcomeConfig(req.guildId, body);
+    return res.json({ success: true, welcome: sanitizeValue(config), message: "Mensagens atualizadas." });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar as mensagens." });
+  }
+});
 
 /* IDENTIDADE PERSONALIZADA POR SERVIDOR */
 
