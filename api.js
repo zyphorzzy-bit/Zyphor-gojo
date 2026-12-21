@@ -278,7 +278,7 @@ async function authenticate(req, res, next) {
 
 
 function getOAuthEncryptionKey() {
-  const secret = process.env.OAUTH_TOKEN_ENCRYPTION_KEY || process.env.DISCORD_CLIENT_SECRET;
+  const secret = process.env.OAUTH_TOKEN_ENCRYPTION_KEY || process.env.DISCORD_CLIENT_SECRET || process.env.DISCORD_TOKEN || process.env.BOT_TOKEN;
   if (!secret) throw new Error("Configure OAUTH_TOKEN_ENCRYPTION_KEY na hospedagem para proteger os tokens OAuth.");
   return crypto.createHash("sha256").update(String(secret)).digest();
 }
