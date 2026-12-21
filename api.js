@@ -647,15 +647,16 @@ router.put(
         const value = updates[section];
         if (!value) continue;
         const defaults = {
-          antiSpam: ["enabled", "maxMessages", "intervalMs", "action"],
-          antiFlood: ["enabled", "maxDuplicates", "intervalMs", "action"],
-          antiLinks: ["enabled", "blockInvites", "blockExternalLinks", "allowedDomains", "action"],
-          antiMentions: ["enabled", "maxMentions", "action"]
+          antiSpam: ["enabled", "maxMessages", "intervalMs", "deleteMessages", "action"],
+          antiFlood: ["enabled", "maxDuplicates", "intervalMs", "deleteMessages", "action"],
+          antiLinks: ["enabled", "blockInvites", "blockExternalLinks", "allowedDomains", "deleteMessages", "action"],
+          antiMentions: ["enabled", "maxMentions", "deleteMessages", "action"]
         }[section];
         for (const field of Object.keys(value)) {
           if (!defaults.includes(field)) throw new Error("Campo inválido em " + section + ": " + field);
         }
         if (value.enabled !== undefined && typeof value.enabled !== "boolean") throw new Error("Ativação inválida.");
+        if (value.deleteMessages !== undefined && typeof value.deleteMessages !== "boolean") throw new Error("Opção de apagar mensagens inválida.");
         if (value.action !== undefined && !actions.has(value.action)) throw new Error("Ação automática inválida.");
         for (const field of ["maxMessages", "maxDuplicates", "maxMentions"]) {
           if (value[field] !== undefined && (!Number.isInteger(value[field]) || value[field] < 2 || value[field] > 100)) {
