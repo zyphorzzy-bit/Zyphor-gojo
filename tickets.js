@@ -345,7 +345,7 @@ async function publishTicketPanel(guild, panelId, channelId) {
       .catch(() => null);
   }
 
-  const payload = buildPanelMessage(panel, panelId);
+  const payload = buildPanelMessage({ ...panel, format: panel.format || config.format }, panelId);
 
   if (message && message.channelId === channel.id) {
     await message.edit(payload);
