@@ -525,7 +525,9 @@ router.get("/orders/:orderId/status", async (req, res) => {
     if (!order || String(order.userId) !== String(req.discordUserId)) {
       return res.status(404).json({ success: false, error: "Pedido não encontrado." });
     }
-    if (order.paymentStatus === "paid" && order.type === "vip" && order.vipActivated && order.roleDeliveryStatus === "pending") {
+    if (order.paymentStatus === "paid" && order.type === "vip" && order.vipActivated &&
+        ["pending", "not_configured"].includes(order.roleDeliveryStatus || "not_configured") &&
+        storage.getServer(String(order.guildId)).planRoleId) {
       await payments.assignVipRole(order, getDiscordClient(req));
     }
     if (order.paymentStatus === "pending" && order.wyvi?.createdAt) {
