@@ -83,7 +83,8 @@ async function sendWelcome(member) {
 
     const payload = createWelcomeMessage(
       text,
-      config.image
+      config.image,
+      config.format
     );
 
     payload.allowedMentions.users = [member.id];
