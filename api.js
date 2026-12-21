@@ -9,6 +9,7 @@ const plans = require("./plans");
 const permissions = require("./permissions");
 const payments = require("./payments");
 const security = require("./security");
+const prefixes = require("./prefixes");
 
 const router = express.Router();
 
@@ -991,6 +992,11 @@ router.put(
 
         delete updates.managerUserId;
         delete updates.managerRoleId;
+      }
+
+      if (updates.prefix !== undefined) {
+        await prefixes.setPrefixes(req.guildId, [updates.prefix]);
+        delete updates.prefix;
       }
 
       server.settings = { ...(server.settings || {}), ...updates };
