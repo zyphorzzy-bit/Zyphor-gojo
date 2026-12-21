@@ -8,6 +8,29 @@ const storage = require("./storage");
 const logs = require("./logs");
 const utils = require("./utils");
 
+function getAntiBanConfig(guildId) {
+  const server = storage.getServer(String(guildId));
+  if (!server.antiBan || typeof server.antiBan !== "object") {
+    server.antiBan = { enabled: false, protectedRoleId: null, authorizedRoleId: null };
+  }
+  server.antiBan.enabled ??= false;
+  server.antiBan.protectedRoleId ??= null;
+  server.antiBan.authorizedRoleId ??= null;
+  return server.antiBan;
+}
+
+async function configureAntiBan(guildId, changes = {}) {
+  const config = getAntiBanConfig(guildId);
+  if (typeof changes.enabled === "boolean") config.enabled = changes.enabled;
+  if (changes.protectedRoleId !== undefined) config.protectedRoleId = changes.protectedRoleId ? String(changes.protectedRoleId) : null;
+  if (changes.authorizedRoleId !== undefined) config.authorizedRoleId = changes.authorizedRoleId ? String(changes.authorizedRoleId) : null;
+  if (config.enabled && (!config.protectedRoleId || !config.authorizedRoleId)) {
+    throw new Error("Selecione o cargo protegido e o único cargo autorizado a banir.");
+  }
+  await storage.save();
+  return config;
+}
+
 async function notifyPunished(member, action, reason, duration, moderatorId = null) {
   const labels = { ban: "Banimento", kick: "Expulsão", timeout: "Timeout", untimeout: "Timeout removido", warn: "Aviso" };
   const durationText = action === "timeout" && duration
@@ -81,12 +104,19 @@ async function punish(member, action, reason = "Não informado", duration = null
   const cleanReason = utils.truncate(reason, 500);
 
   switch (action) {
-    case "ban":
+    case "ban": {
+      const antiBan = getAntiBanConfig(guild.id);
+      if (antiBan.enabled && antiBan.protectedRoleId && member.roles.cache.has(antiBan.protectedRoleId)) {
+        const actor = moderatorId ? await guild.members.fetch(String(moderatorId)).catch(() => null) : null;
+        const authorized = actor && (actor.id === guild.ownerId || (antiBan.authorizedRoleId && actor.roles.cache.has(antiBan.authorizedRoleId)));
+        if (!authorized) throw new Error("Este membro possui cargo protegido. Somente o dono do servidor ou o cargo autorizado pode bani-lo.");
+      }
       if (!me.permissions.has(PermissionFlagsBits.BanMembers)) {
         throw new Error("O Gojo não possui permissão para banir.");
       }
       await member.ban({ reason: cleanReason });
       break;
+    }
 
     case "kick":
       if (!me.permissions.has(PermissionFlagsBits.KickMembers)) {
@@ -295,6 +325,8 @@ async function clearWarnings(guildId, userId) {
 }
 
 module.exports = {
+  getAntiBanConfig,
+  configureAntiBan,
   punish,
   warn,
   kick,
