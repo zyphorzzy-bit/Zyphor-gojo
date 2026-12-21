@@ -62,6 +62,45 @@ function getDatabase() {
   return data.ai;
 }
 
+function getGuildConfig(guildId) {
+  if (!guildId) throw new Error("Servidor não informado.");
+  const server = storage.getServer(String(guildId));
+  if (!server.ai || typeof server.ai !== "object") {
+    server.ai = {
+      enabled: false,
+      channelId: null,
+      staffChannelId: null,
+      ticketEnabled: false,
+      voiceEnabled: false,
+      voiceChannelId: null,
+      allowConfigurationActions: false
+    };
+  }
+  server.ai.enabled ??= false;
+  server.ai.channelId ??= null;
+  server.ai.staffChannelId ??= null;
+  server.ai.ticketEnabled ??= false;
+  server.ai.voiceEnabled ??= false;
+  server.ai.voiceChannelId ??= null;
+  server.ai.allowConfigurationActions ??= false;
+  return server.ai;
+}
+
+async function configureGuild(guildId, changes = {}) {
+  const config = getGuildConfig(guildId);
+  for (const key of ["enabled", "ticketEnabled", "voiceEnabled", "allowConfigurationActions"]) {
+    if (changes[key] !== undefined) {
+      if (typeof changes[key] !== "boolean") throw new Error("Configuração inválida: " + key);
+      config[key] = changes[key];
+    }
+  }
+  for (const key of ["channelId", "staffChannelId", "voiceChannelId"]) {
+    if (changes[key] !== undefined) config[key] = changes[key] ? String(changes[key]) : null;
+  }
+  await storage.save();
+  return config;
+}
+
 function getConversationKey(guildId, userId, channelId) {
   return `${guildId || "dm"}:${userId}:${channelId || "private"}`;
 }
@@ -216,8 +255,9 @@ async function chat({
   }
 
   const database = getDatabase();
+  const guildConfig = guildId ? getGuildConfig(guildId) : null;
 
-  if (database.settings.enabled === false) {
+  if (database.settings.enabled === false || (guildConfig && guildConfig.enabled === false)) {
     throw new Error("A inteligência artificial está desativada.");
   }
 
@@ -300,5 +340,7 @@ module.exports = {
   setAIEnabled,
   setAISettings,
   clearOldConversations,
-  getAIStatus
+  getAIStatus,
+  getGuildConfig,
+  configureGuild
 };
