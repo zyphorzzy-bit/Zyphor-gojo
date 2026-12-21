@@ -93,9 +93,14 @@ async function setupGuild(guild) {
       allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory]
     }))
   ];
-  const managerRoleId = storage.getServer(guild.id).permissions?.managerRoleId;
+  const serverPermissions = storage.getServer(guild.id).permissions || {};
+  const managerRoleId = serverPermissions.managerRoleId;
+  const managerUserId = serverPermissions.managerUserId;
   if (managerRoleId && guild.roles.cache.has(managerRoleId) && !overwrite.some(item => item.id === managerRoleId)) {
     overwrite.push({ id: managerRoleId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory] });
+  }
+  if (managerUserId && !overwrite.some(item => item.id === managerUserId)) {
+    overwrite.push({ id: managerUserId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory] });
   }
 
   for (const [key, name] of Object.entries(CHANNELS)) {
