@@ -17,6 +17,7 @@ const {
 } = require("discord.js");
 
 const storage = require("./storage");
+const messageFormat = require("./message_format");
 
 const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL = MessageFlags.Ephemeral;
@@ -86,6 +87,7 @@ function getTicketConfig(guildId) {
   const config = server.tickets;
 
   config.enabled ??= false;
+  config.format ??= "v2";
   config.categoryId ??= null;
   config.supportRoleId ??= null;
   config.logChannelId ??= null;
@@ -300,19 +302,21 @@ function buildPanelComponents(panel, panelId) {
       })
     );
 
-    container.addActionRowComponents(
-      new ActionRowBuilder().addComponents(select)
-    );
+    rows.push(new ActionRowBuilder().addComponents(select));
   }
 
-  return [container];
+  return rows;
 }
 
 function buildPanelMessage(panel, panelId) {
-  return {
-    flags: V2,
-    components: buildPanelComponents(panel, panelId)
-  };
+  return messageFormat.buildMessage({
+    format: panel.format || "v2",
+    title: panel.title || "Central de Atendimento",
+    description: panel.description || "Escolha uma opção abaixo.",
+    image: panel.image,
+    components: buildPanelComponents(panel, panelId),
+    allowedMentions: { parse: [] }
+  });
 }
 
 async function publishTicketPanel(guild, panelId, channelId) {
@@ -362,6 +366,7 @@ async function configureTickets(guildId, changes) {
 
   const allowed = [
     "enabled",
+    "format",
     "categoryId",
     "supportRoleId",
     "logChannelId",
@@ -371,7 +376,7 @@ async function configureTickets(guildId, changes) {
 
   for (const key of allowed) {
     if (Object.prototype.hasOwnProperty.call(changes, key)) {
-      config[key] = changes[key];
+      config[key] = key === "format" ? messageFormat.normalizeFormat(changes[key]) : changes[key];
     }
   }
 
