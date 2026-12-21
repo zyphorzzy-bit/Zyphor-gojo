@@ -59,55 +59,41 @@ function registerEvents(client) {
             console.error("[GOJO] Erro ao registrar detecção:", error);
           });
 
-          if (detection.action === "delete") {
-            await message.delete().catch(error => {
-              console.error(
-                "[GOJO] Não foi possível excluir a mensagem:",
-                error
-              );
-            });
-
-            break;
-          }
-
-          if (detection.action === "timeout") {
-            try {
-              if (!message.member) {
-                throw new Error("Membro não encontrado para aplicar timeout.");
+          try {
+            const reason = `Proteção automática: ${detection.type}`;
+            if (detection.action === "delete") {
+              await message.delete();
+            } else if (detection.action === "warn") {
+              if (!message.member || !message.guild.members.me) {
+                throw new Error("Membro ou Gojo não encontrado para aplicar aviso.");
               }
-
-              await moderation.punish(
-                message.member,
-                "timeout",
-                `Proteção automática: ${detection.type}`,
-                5 * 60 * 1000
-              );
-            } catch (error) {
-              console.error(
-                "[GOJO] Falha ao aplicar timeout automático:",
-                error
-              );
-
-              await logs.record(
-                message.guild.id,
-                "security_action_failed",
-                {
-                  userId: message.author.id,
-                  detection: detection.type,
-                  error: String(
-                    error.message || "Erro desconhecido"
-                  ).slice(0, 300)
-                }
-              ).catch(logError => {
-                console.error(
-                  "[GOJO] Erro ao registrar falha:",
-                  logError
-                );
-              });
+              await moderation.warn(message.guild, message.member, message.guild.members.me, reason);
+            } else if (detection.action === "timeout" || detection.action === "mute") {
+              if (!message.member) throw new Error("Membro não encontrado para aplicar timeout.");
+              await moderation.punish(message.member, "timeout", reason, 5 * 60 * 1000);
+            } else if (detection.action === "kick" || detection.action === "ban") {
+              if (!message.member) throw new Error("Membro não encontrado para aplicar punição.");
+              await moderation.punish(message.member, detection.action, reason);
+            } else if (detection.action !== "log") {
+              throw new Error("Ação automática desconhecida: " + detection.action);
             }
 
-            break;
+            await logs.record(message.guild.id, "security_action_applied", {
+              userId: message.author.id,
+              channelId: message.channel.id,
+              detection: detection.type,
+              action: detection.action
+            }).catch(() => null);
+          } catch (error) {
+            console.error("[GOJO] Falha na ação automática:", error);
+            await logs.record(message.guild.id, "security_action_failed", {
+              userId: message.author.id,
+              detection: detection.type,
+              action: detection.action,
+              error: String(error.message || "Erro desconhecido").slice(0, 300)
+            }).catch(logError => console.error("[GOJO] Erro ao registrar falha:", logError));
           }
+          break;
         }
 
         return;
