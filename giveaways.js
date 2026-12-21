@@ -13,6 +13,7 @@ const {
 } = require("discord.js");
 
 const storage = require("./storage");
+const messageFormat = require("./message_format");
 
 const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL = MessageFlags.Ephemeral;
@@ -155,7 +156,7 @@ async function publishGiveaway(guild, channelId, options) {
     endsAt: Date.now() + duration,
     participants: [],
     winners: [],
-    status: "active"
+    status: "active",\n    format: config.format || "v2"
   };
 
   config.counter++;
