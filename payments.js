@@ -388,7 +388,7 @@ async function handlePaymentEvent(event, client) {
     const paidAtMs = new Date(paidAtValue).getTime();
     const deadline = createdAt + 300000;
 
-    if (!Number.isFinite(createdAt) || !Number.isFinite(paidAtMs) || paidAtMs > deadline || order.paymentStatus === "expired") {
+    if (!Number.isFinite(createdAt) || !Number.isFinite(paidAtMs) || paidAtMs > deadline) {
       order.paymentStatus = "expired";
       order.status = "expired";
       order.expiredAt = order.expiredAt || new Date().toISOString();
