@@ -82,8 +82,17 @@ async function notifyPunished(member, action, reason, duration, moderatorId = nu
   try {
     await member.send({ content, allowedMentions: { parse: [] } });
     return true;
-  } catch {
+  } catch (error) {
     console.warn(`[GOJO] Não foi possível enviar DM de moderação para ${member.id}.`);
+    await logs.createServerLog(member.guild.id, "moderation_dm_failed", {
+      targetId: member.id,
+      moderatorId,
+      action,
+      reason: utils.truncate(reason || "Não informado", 500),
+      error: utils.truncate(error?.message || "Falha ao enviar DM", 300)
+    }).catch(logError => {
+      console.error("[GOJO] Falha ao registrar erro de DM:", logError);
+    });
     return false;
   }
 }
