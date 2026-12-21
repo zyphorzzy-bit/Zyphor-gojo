@@ -1473,7 +1473,7 @@ async function handleSlashInteraction(interaction) {
     const apiLatency = Math.round(interaction.client.ws.ping);
     await replyV2(
       interaction,
-      `## ${EMOJIS.online} Gojo está online\\n**Latência:** ${latency}ms\\n**API Discord:** ${apiLatency}ms`
+      `## ${EMOJIS.online} Gojo está online\n**Latência:** ${latency}ms\n**API Discord:** ${apiLatency}ms`
     );
     return true;
   }
