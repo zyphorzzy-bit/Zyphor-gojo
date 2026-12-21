@@ -121,12 +121,22 @@ async function withLock(key, callback) {
 }
 
 function getBalance(guildId, userId) {
-  return getAccount(guildId, userId).balance;
+  const economy = getEconomy(guildId);
+  const existed = Boolean(economy.accounts[userId]);
+  const balance = getAccount(guildId, userId).balance;
+
+  if (!existed) {
+    storage.save().catch(error => {
+      console.error("[GOJO ECONOMY] Falha ao salvar nova carteira:", error);
+    });
+  }
+
+  return balance;
 }
 
 async function addCoins(guildId, userId, amount, reason = "Adição") {
   const value = validateAmount(amount);
-  return withLock(`${guildId}:${userId}`, async () => {
+  return withLock(`${guildId}:economy`, async () => {
     const economy = getEconomy(guildId);
     const account = getAccount(guildId, userId);
     const maximum = economy.settings.maxBalance;
@@ -196,7 +206,7 @@ async function transfer(guildId, senderId, receiverId, amount) {
   const secondId = [senderId, receiverId].sort()[1];
 
   return withLock(
-    `${guildId}:${firstId}:${secondId}`,
+    `${guildId}:economy`,
     async () => {
       const sender = getAccount(guildId, senderId);
       const receiver = getAccount(guildId, receiverId);
