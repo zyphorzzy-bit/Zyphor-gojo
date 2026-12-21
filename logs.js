@@ -1,6 +1,6 @@
 "use strict";
 
-const { ChannelType, PermissionFlagsBits } = require("discord.js");
+const { ChannelType, PermissionFlagsBits, EmbedBuilder } = require("discord.js");
 const storage = require("./storage");
 
 const CHANNELS = {
@@ -12,6 +12,14 @@ const CHANNELS = {
   security: "seguranca"
 };
 
+const EVENT_LABELS = {
+  message_delete: "Mensagem apagada", message_edit: "Mensagem editada",
+  member_join: "Membro entrou", member_leave: "Membro saiu", member_update: "Membro atualizado",
+  moderation_ban: "Banimento", moderation_kick: "Expulsão", moderation_timeout: "Timeout",
+  moderation_mute: "Silenciamento", moderation_warn: "Advertência", moderation_purge: "Limpeza de mensagens",
+  security_blocked_word: "Filtro de palavras", security_spam: "Anti-spam", security_link: "Link bloqueado",
+  welcome_sent: "Boas-vindas enviadas", goodbye_sent: "Despedida enviada"
+};
 const DEFAULT_TYPES = {
   messages: true,
   members: true,
@@ -167,8 +175,16 @@ async function publish(guild, type, content, details = {}) {
   if (!channelId || config.ignoredChannels.includes(channelId)) return entry;
   const channel = guild.channels.cache.get(channelId);
   if (!channel?.isTextBased()) return entry;
+  const label = EVENT_LABELS[type] || String(type).replace(/[_-]+/g, " ").replace(/\\b\\w/g, letter => letter.toUpperCase());
+  const embed = new EmbedBuilder()
+    .setColor(type.startsWith("moderation_") ? 0xE05D5D : type.startsWith("security") ? 0xE5A63B : 0x22C7D8)
+    .setAuthor({ name: "ZYPhor • Central de Registros", iconURL: guild.iconURL?.({ size: 128 }) || undefined })
+    .setTitle(label)
+    .setDescription(String(content).slice(0, 3800) || "Evento registrado.")
+    .setFooter({ text: `Gojo Logs • ${guild.name}` })
+    .setTimestamp(new Date(entry.timestamp));
   await channel.send({
-    content: String(content).slice(0, 1900),
+    embeds: [embed],
     allowedMentions: { parse: [] }
   }).catch(error => console.error("[GOJO LOGS]", error));
   return entry;
