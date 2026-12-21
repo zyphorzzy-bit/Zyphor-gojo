@@ -426,9 +426,33 @@ async function handlePaymentEvent(event, client) {
           updatedBy: order.userId,
           reference: order.id
         });
-
         order.vipActivated = true;
         order.vipActivatedAt = new Date().toISOString();
+        await storage.setOrder(order.id, order);
+      }
+
+      const serverConfig = storage.getServer(String(order.guildId));
+      const planRoleId = String(serverConfig.planRoleId || "");
+      if (planRoleId && order.roleDeliveryStatus !== "assigned") {
+        try {
+          if (!client) throw new Error("Gojo indisponível para atribuir o cargo.");
+          const guild = await client.guilds.fetch(String(order.guildId));
+          await guild.roles.fetch().catch(() => null);
+          const role = guild.roles.cache.get(planRoleId);
+          if (!role || role.managed) throw new Error("O cargo configurado não existe ou é gerenciado.");
+          const me = guild.members.me || await guild.members.fetchMe();
+          if (!me.permissions.has("ManageRoles") || role.position >= me.roles.highest.position) throw new Error("O Gojo não tem hierarquia/permissão para atribuir o cargo.");
+          const member = await guild.members.fetch(String(order.userId));
+          if (!member.roles.cache.has(planRoleId)) await member.roles.add(planRoleId, "Plano VIP confirmado via Wyvi Pay");
+          order.roleDeliveryStatus = "assigned";
+          order.roleAssignedAt = new Date().toISOString();
+        } catch (roleError) {
+          order.roleDeliveryStatus = "pending";
+          order.roleDeliveryError = String(roleError.message || roleError).slice(0, 300);
+          console.error("[GOJO VIP ROLE]", order.guildId, order.userId, roleError.message);
+        }
+      } else if (!planRoleId) {
+        order.roleDeliveryStatus = "not_configured";
       }
 
       order.deliveryStatus = "delivered";
