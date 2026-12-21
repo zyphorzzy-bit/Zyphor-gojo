@@ -9,13 +9,14 @@ const {
 
 const storage = require("./storage");
 const logs = require("./logs");
+const messageFormat = require("./message_format");
 
 function getWelcomeConfig(guildId) {
   const server = storage.getServer(guildId);
 
   if (!server.welcome) {
     server.welcome = {
-      enabled: false,
+      enabled: false,\n      format: "v2",\n      goodbyeFormat: "v2",
       channelId: null,
       message: "Seja bem-vindo(a), {user}! Você é o membro {memberCount} de {server}!",
       image: null,
@@ -26,7 +27,7 @@ function getWelcomeConfig(guildId) {
     };
   }
 
-  return server.welcome;
+  server.welcome.format ??= "v2";\n  server.welcome.goodbyeFormat ??= server.welcome.format;\n  return server.welcome;
 }
 
 function formatMessage(template, member) {
@@ -155,7 +156,7 @@ async function sendGoodbye(member) {
     );
 
     await channel.send(
-      createWelcomeMessage(text, config.goodbyeImage)
+      createWelcomeMessage(text, config.goodbyeImage, config.goodbyeFormat)
     );
 
     await logs.createServerLog(
@@ -199,7 +200,7 @@ async function updateWelcomeConfig(guildId, changes) {
   ];
 
   for (const [key, value] of Object.entries(changes)) {
-    if (!allowedFields.includes(key)) continue;
+    if (!allowedFields.includes(key)) continue;\n    if (key === "format" || key === "goodbyeFormat") { config[key] = messageFormat.normalizeFormat(value); continue; }
 
     if (
       ["enabled", "goodbyeEnabled"].includes(key) &&
