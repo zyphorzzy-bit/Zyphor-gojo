@@ -2,6 +2,7 @@
 
 const { ChannelType, PermissionFlagsBits } = require("discord.js");
 const storage = require("./storage");
+const plans = require("./plans");
 
 function getConfig(guildId) {
   const server = storage.getServer(guildId);
@@ -10,6 +11,7 @@ function getConfig(guildId) {
 }
 
 async function enable(guild) {
+  if (guild?.id && !plans.hasFeature(guild.id, "username_sniper")) throw new Error("Username Sniper exige VIP ativo.");
   if (!guild?.channels) throw new Error("Servidor inválido.");
   const config = getConfig(guild.id);
   let forum = config.forumId ? guild.channels.cache.get(config.forumId) : null;
@@ -43,6 +45,11 @@ async function handleUserUpdate(oldUser, newUser, client) {
   if (oldUser.username === newUser.username && oldUser.globalName === newUser.globalName) return;
   for (const guild of client.guilds.cache.values()) {
     const config = getConfig(guild.id);
+    if (config.enabled && !plans.hasFeature(guild.id, "username_sniper")) {
+      config.enabled = false;
+      await storage.save();
+      continue;
+    }
     if (!config.enabled || !config.forumId) continue;
     const member = guild.members.cache.get(newUser.id);
     if (!member) continue;
