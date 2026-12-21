@@ -80,12 +80,29 @@ async function createPost(guildId, userId, data = {}) {
     }
   }
 
+  const mediaUrls = Array.isArray(data.mediaUrls)
+    ? [...new Set(data.mediaUrls.map(value => String(value || "").trim()).filter(Boolean))].slice(0, 4)
+    : (mediaUrl ? [mediaUrl] : []);
+
+  for (const value of mediaUrls) {
+    let parsed;
+    try {
+      parsed = new URL(value);
+    } catch {
+      throw new Error("Um dos links de mídia é inválido.");
+    }
+    if (!["https:", "http:"].includes(parsed.protocol)) {
+      throw new Error("Protocolo de mídia inválido.");
+    }
+  }
+
   const post = {
     id: `${Date.now()}-${require("crypto").randomBytes(4).toString("hex")}`,
     guildId: String(guildId),
     authorId: String(userId),
     caption,
-    mediaUrl: mediaUrl || null,
+    mediaUrl: mediaUrls[0] || null,
+    mediaUrls,
     likes: [],
     comments: [],
     status: db.approvalRequired ? "pending" : "approved",
