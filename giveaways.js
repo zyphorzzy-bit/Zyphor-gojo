@@ -140,7 +140,7 @@ async function publishGiveaway(guild, channelId, options) {
     participants: [],
     winners: [],
     status: "active",
-    format: config.format || "v2",\n    format: config.format || "v2"
+    format: config.format || "v2"
   };
 
   config.counter++;
