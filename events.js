@@ -160,7 +160,8 @@ function registerEvents(client) {
           const caption = String(message.content || "").trim().slice(0, 1200);
           const savedPost = await instagram.createPost(message.guild.id, message.author.id, {
             caption,
-            mediaUrl: media[0].url
+            mediaUrl: media[0].url,
+            mediaUrls: media.map(item => item.url)
           }).catch(error => {
             console.error("[GOJO INSTAGRAM POST]", error);
             return null;
@@ -169,7 +170,7 @@ function registerEvents(client) {
           const feedChannel = await message.guild.channels.fetch(instagramConfig.feedChannelId).catch(() => null);
           if (feedChannel?.isTextBased()) {
             const posted = await feedChannel.send({
-              content: (instagramConfig.emojis?.instagram || "📸") + " **Nova publicação da comunidade**\n**" + message.member?.displayName + "**" + (caption ? "\n" + caption : "") + "\n" + media.map(item => item.url).join("\n"),
+              content: (instagramConfig.emojis?.instagram || "📸") + " **Nova publicação da comunidade**\n**" + message.member?.displayName + "**" + (caption ? "\n" + caption : "") + "\n" + (savedPost.mediaUrls || media.map(item => item.url)).join("\n"),
               allowedMentions: { parse: [] }
             }).catch(error => {
               console.error("[GOJO INSTAGRAM FEED]", error);
