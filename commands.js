@@ -312,7 +312,7 @@ function configMenu() {
       { label: "Painéis — Components V2", value: "panels:v2" }
     );
   container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent("\\n**Formato de cada módulo**\\nEscolha abaixo sem alterar os outros módulos.")
+    new TextDisplayBuilder().setContent("\n**Formato de cada módulo**\nEscolha abaixo sem alterar os outros módulos.")
   );
   container.addActionRowComponents(new ActionRowBuilder().addComponents(formatMenu));
 
