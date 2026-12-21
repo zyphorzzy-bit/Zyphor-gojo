@@ -9,6 +9,8 @@ const automation = require("./automation");
 const prefixes = require("./prefixes");
 const moderation = require("./moderation");
 const usernameSniper = require("./username_sniper");
+const ai = require("./ai");
+const moderation = require("./moderation");
 
 function registerEvents(client) {
   client.on(Events.GuildMemberAdd, async member => {
@@ -17,6 +19,26 @@ function registerEvents(client) {
       await logs.publish(member.guild, "member_join", "Entrada: " + member.user.tag + " (" + member.id + ")", { userId: member.id }).catch(() => null);
     } catch (error) {
       console.error("[GOJO] Erro nas boas-vindas:", error);
+    }
+  });
+
+  client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
+    try {
+      const config = moderation.getAntiBanConfig(newMember.guild.id);
+      if (!config.enabled || !config.protectedRoleId) return;
+      const hadProtected = oldMember.roles.cache.has(config.protectedRoleId);
+      const hasProtected = newMember.roles.cache.has(config.protectedRoleId);
+      if (hadProtected && !hasProtected) {
+        const me = newMember.guild.members.me || await newMember.guild.members.fetchMe();
+        const role = await newMember.guild.roles.fetch(config.protectedRoleId).catch(() => null);
+        if (!role || !me.permissions.has("ManageRoles") || role.position >= me.roles.highest.position) {
+          throw new Error("Gojo não possui hierarquia/permissão para restaurar o cargo protegido.");
+        }
+        await newMember.roles.add(role, "Proteção anti-ban: restauração automática do cargo protegido");
+        await logs.publish(newMember.guild, "security_role_restored", "Cargo protegido restaurado para " + newMember.user.tag, { userId: newMember.id, roleId: role.id }).catch(() => null);
+      }
+    } catch (error) {
+      console.error("[GOJO ANTI-BAN ROLE]", error);
     }
   });
 
@@ -125,6 +147,31 @@ function registerEvents(client) {
           break;
         }
 
+        return;
+      }
+
+      const aiConfig = ai.getGuildConfig(message.guild.id);
+      if (aiConfig.enabled && aiConfig.channelId === message.channel.id) {
+        try {
+          await message.channel.sendTyping().catch(() => null);
+          const answer = await ai.chat({
+            userId: message.author.id,
+            guildId: message.guild.id,
+            channelId: message.channel.id,
+            username: message.member?.displayName || message.author.username,
+            message: message.content
+          });
+          await message.reply({
+            content: answer.slice(0, 1900),
+            allowedMentions: { repliedUser: false, parse: [] }
+          });
+        } catch (error) {
+          console.error("[GOJO AI]", error);
+          await message.reply({
+            content: "Não consegui responder agora. A equipe já pode verificar a configuração da IA.",
+            allowedMentions: { repliedUser: false, parse: [] }
+          }).catch(() => null);
+        }
         return;
       }
 
