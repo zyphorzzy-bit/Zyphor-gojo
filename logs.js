@@ -47,6 +47,12 @@ function getConfig(guildId) {
 async function configure(guildId, changes = {}) {
   const config = getConfig(guildId);
   if (typeof changes.enabled === "boolean") config.enabled = changes.enabled;
+  if (changes.channels && typeof changes.channels === "object") {
+    for (const [key, id] of Object.entries(changes.channels)) {
+      if (!Object.prototype.hasOwnProperty.call(CHANNELS, key) || typeof id !== "string") throw new Error("Canal de log inválido.");
+      config.channels[key] = id;
+    }
+  }
   if (changes.enabledTypes && typeof changes.enabledTypes === "object") {
     for (const [key, value] of Object.entries(changes.enabledTypes)) {
       if (!Object.prototype.hasOwnProperty.call(DEFAULT_TYPES, key) || typeof value !== "boolean") {
