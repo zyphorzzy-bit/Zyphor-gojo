@@ -1508,7 +1508,19 @@ const slashCommands = [
     .setDescription("Verificar a latência do Gojo"),
   new SlashCommandBuilder()
     .setName("ajuda")
-    .setDescription("Mostrar os comandos e recursos do Gojo")
+    .setDescription("Mostrar os comandos e recursos do Gojo"),
+  new SlashCommandBuilder()
+    .setName("userinfo")
+    .setDescription("Consultar informações de um usuário")
+    .addUserOption(option => option.setName("usuario").setDescription("Usuário para consultar").setRequired(false)),
+  new SlashCommandBuilder()
+    .setName("avatar")
+    .setDescription("Ver o avatar de um usuário")
+    .addUserOption(option => option.setName("usuario").setDescription("Usuário").setRequired(false)),
+  new SlashCommandBuilder()
+    .setName("serverinfo")
+    .setDescription("Consultar informações deste servidor")
+    .setDMPermission(false)
 ].map(command => command.toJSON());
 
 async function handleSlashInteraction(interaction) {
@@ -1526,6 +1538,30 @@ async function handleSlashInteraction(interaction) {
 
   if (interaction.commandName === "ajuda") {
     await interaction.reply(helpMessage());
+    return true;
+  }
+
+  if (interaction.commandName === "avatar" || interaction.commandName === "userinfo") {
+    const user = interaction.options.getUser("usuario") || interaction.user;
+    const member = interaction.guild ? await interaction.guild.members.fetch(user.id).catch(() => null) : null;
+    if (interaction.commandName === "avatar") {
+      await replyV2(interaction, `## Avatar — ${user.tag}\\n${user.displayAvatarURL({ size: 1024 })}`);
+    } else {
+      const joined = member?.joinedTimestamp ? `\\n**Entrou no servidor:** <t:${Math.floor(member.joinedTimestamp / 1000)}:R>` : "";
+      const roles = member ? member.roles.cache.filter(role => role.id !== interaction.guild.id).size : 0;
+      await replyV2(interaction, `## Usuário — ${user.tag}\\n**ID:** ${user.id}\\n**Conta criada:** <t:${Math.floor(user.createdTimestamp / 1000)}:F>${joined}\\n**Cargos:** ${roles}\\n**Bot:** ${user.bot ? "Sim" : "Não"}\\n**Avatar:** ${user.displayAvatarURL({ size: 1024 })}`);
+    }
+    return true;
+  }
+
+  if (interaction.commandName === "serverinfo") {
+    if (!interaction.guild) {
+      await replyV2(interaction, "Este comando só funciona em servidores.");
+      return true;
+    }
+    const guild = interaction.guild;
+    const owner = await guild.fetchOwner().catch(() => null);
+    await replyV2(interaction, `## ${guild.name}\\n**ID:** ${guild.id}\\n**Dono:** ${owner?.user?.tag || "Não disponível"}\\n**Membros:** ${guild.memberCount}\\n**Canais:** ${guild.channels.cache.size}\\n**Criado:** <t:${Math.floor(guild.createdTimestamp / 1000)}:F>`);
     return true;
   }
 
