@@ -774,6 +774,14 @@ router.put(
         if (!body.enabledTypes || typeof body.enabledTypes !== "object" || Array.isArray(body.enabledTypes)) throw new Error("Tipos de log inválidos.");
         updates.enabledTypes = body.enabledTypes;
       }
+      if (body.channels !== undefined) {
+        if (!body.channels || typeof body.channels !== "object" || Array.isArray(body.channels)) throw new Error("Canais de log inválidos.");
+        for (const [key, id] of Object.entries(body.channels)) {
+          const channel = typeof id === "string" ? req.guild.channels.cache.get(id) : null;
+          if (!["messages", "members", "moderation", "server", "voice", "security"].includes(key) || !channel?.isTextBased?.() || channel.isThread?.()) throw new Error("Um canal de log selecionado é inválido.");
+        }
+        updates.channels = body.channels;
+      }
       if (body.accessRoleIds !== undefined) {
         if (!Array.isArray(body.accessRoleIds) || body.accessRoleIds.length > 50 || body.accessRoleIds.some(id => typeof id !== "string" || !req.guild.roles.cache.has(id))) throw new Error("Selecione cargos válidos deste servidor.");
         updates.accessRoleIds = body.accessRoleIds;
