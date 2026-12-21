@@ -403,7 +403,7 @@ router.use(rateLimit);
 router.use(authenticate);
 
 /* STATUS DO PAGAMENTO VIP — somente o comprador do pedido pode consultar */
-router.get("/orders/:orderId/status", (req, res) => {
+router.get("/orders/:orderId/status", async (req, res) => {
   try {
     const orderId = String(req.params.orderId || "");
     if (!/^[a-f0-9-]{36}$/i.test(orderId)) {
