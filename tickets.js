@@ -602,7 +602,7 @@ async function createTicket(interaction, panelId, menuId) {
       });
     }
 
-    const ticketName = `ticket-${slug(user.username || user.globalName || user.id)}-${String(number).padStart(4, "0")}`;
+    const ticketName = `ticket-${slug(interaction.member?.displayName || user.globalName || user.username || user.id)}-${String(number).padStart(4, "0")}`;
     let channel;
     if (config.creationMode === "thread") {
       const parent = config.parentChannelId
@@ -621,7 +621,8 @@ async function createTicket(interaction, panelId, menuId) {
       await channel.members.add(user.id);
       if (record.supportRoleId) {
         const supportRole = await guild.roles.fetch(record.supportRoleId).catch(() => null);
-        for (const member of supportRole?.members?.values?.() || []) {
+        const supportMembers = await guild.members.fetch({ role: record.supportRoleId }).catch(() => supportRole?.members || new Map());
+        for (const member of supportMembers.values()) {
           await channel.members.add(member.id).catch(() => null);
         }
       }
