@@ -402,6 +402,32 @@ router.get("/health", (req, res) => {
 router.use(rateLimit);
 router.use(authenticate);
 
+/* STATUS DO PAGAMENTO VIP — somente o comprador do pedido pode consultar */
+router.get("/orders/:orderId/status", (req, res) => {
+  try {
+    const orderId = String(req.params.orderId || "");
+    if (!/^[a-f0-9-]{36}$/i.test(orderId)) {
+      return res.status(400).json({ success: false, error: "Pedido inválido." });
+    }
+    const order = storage.getOrder(orderId);
+    if (!order || String(order.userId) !== String(req.discordUserId)) {
+      return res.status(404).json({ success: false, error: "Pedido não encontrado." });
+    }
+    return res.json({
+      success: true,
+      orderId: order.id,
+      paymentStatus: order.paymentStatus || order.status || "pending",
+      deliveryStatus: order.deliveryStatus || "pending",
+      vipActivated: order.vipActivated === true,
+      amount: Number(order.totalCents || 0) / 100,
+      paidAt: order.paidAt || null
+    });
+  } catch (error) {
+    console.error("[ORDER STATUS]", error);
+    return res.status(500).json({ success: false, error: "Não foi possível consultar o pagamento." });
+  }
+});
+
 /* SERVIDORES */
 
 router.get("/servers", async (req, res) => {
@@ -878,7 +904,9 @@ router.post(
           plan: "vip",
           duration,
           amount,
+          totalCents,
           pixCode: pix.pixCode,
+          qrCode: pix.qrCode,
           expiresAt: pix.expiresAt
         });
       } catch (error) {
