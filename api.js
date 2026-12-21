@@ -525,6 +525,9 @@ router.get("/orders/:orderId/status", async (req, res) => {
     if (!order || String(order.userId) !== String(req.discordUserId)) {
       return res.status(404).json({ success: false, error: "Pedido não encontrado." });
     }
+    if (order.paymentStatus === "paid" && order.type === "vip" && order.vipActivated && order.roleDeliveryStatus === "pending") {
+      await payments.assignVipRole(order, getDiscordClient(req));
+    }
     if (order.paymentStatus === "pending" && order.wyvi?.createdAt) {
       const createdAt = new Date(order.wyvi.createdAt).getTime();
       if (Number.isFinite(createdAt) && Date.now() >= createdAt + 300000) {
