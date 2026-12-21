@@ -334,12 +334,37 @@ async function configureEconomy(guildId, changes = {}) {
   const economy = getEconomy(guildId);
   const settings = economy.settings;
 
-  if (typeof changes.enabled === "boolean") {
+  if (!changes || typeof changes !== "object" || Array.isArray(changes)) {
+    throw new Error("Configuração da economia inválida.");
+  }
+
+  const allowed = new Set([
+    "enabled", "transferEnabled", "currencyName",
+    "dailyAmount", "startingBalance", "maxBalance"
+  ]);
+
+  for (const key of Object.keys(changes)) {
+    if (!allowed.has(key)) {
+      throw new Error("Configuração não permitida: " + key);
+    }
+  }
+
+  for (const key of ["enabled", "transferEnabled"]) {
+    if (changes[key] !== undefined && typeof changes[key] !== "boolean") {
+      throw new Error("Estado inválido para " + key + ".");
+    }
+  }
+
+  if (changes.enabled !== undefined) {
     settings.enabled = changes.enabled;
   }
 
-  if (typeof changes.transferEnabled === "boolean") {
+  if (changes.transferEnabled !== undefined) {
     settings.transferEnabled = changes.transferEnabled;
+  }
+
+  if (changes.currencyName !== undefined && typeof changes.currencyName !== "string") {
+    throw new Error("Nome da moeda inválido.");
   }
 
   if (typeof changes.currencyName === "string") {
