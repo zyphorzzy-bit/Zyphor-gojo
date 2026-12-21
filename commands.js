@@ -27,6 +27,7 @@ const welcome = require("./welcome");
 const giveaways = require("./giveaways");
 const shop = require("./shop");
 const economy = require("./economy");
+const messageFormat = require("./message_format");
 
 const PREFIX = "z.";
 
@@ -1234,30 +1235,57 @@ async function handleConfigModal(interaction) {
 async function handleUtilityCommand(message, command) {
   const target = message.mentions.members.first() || message.member;
   const user = message.mentions.users.first() || message.author;
+  const avatar = user.displayAvatarURL({ extension: "png", size: 2048, forceStatic: false });
+
   if (command === "serverinfo") {
     if (!message.guild) return send(message, v2("Este comando só funciona em servidores."));
     const guild = message.guild;
     const owner = await guild.fetchOwner().catch(() => null);
-    return send(message, v2(
-      `## ${guild.name}\\n**ID:** ${guild.id}\\n**Dono:** ${owner?.user?.tag || "Não disponível"}\\n**Membros:** ${guild.memberCount}\\n**Canais:** ${guild.channels.cache.size}\\n**Criado:** <t:${Math.floor(guild.createdTimestamp / 1000)}:F>`
-    ));
+    const icon = guild.iconURL({ extension: "png", size: 1024, forceStatic: false });
+    return send(message, messageFormat.buildMessage({
+      title: guild.name,
+      description:
+        `**ID:** ${guild.id}\n` +
+        `**Dono:** ${owner?.user?.tag || "Não disponível"}\n` +
+        `**Membros:** ${guild.memberCount}\n` +
+        `**Canais:** ${guild.channels.cache.size}\n` +
+        `**Criado:** <t:${Math.floor(guild.createdTimestamp / 1000)}:F>`,
+      thumbnail: icon || undefined,
+      color: 0x22d3ee
+    }));
   }
+
   if (command === "userinfo") {
     const joined = target?.joinedTimestamp ? Math.floor(target.joinedTimestamp / 1000) : null;
     const roles = target ? target.roles.cache.filter(role => role.id !== message.guild?.id).size : 0;
-    return send(message, v2(
-      `## Usuário — ${user.tag}\\n**ID:** ${user.id}\\n**Conta criada:** <t:${Math.floor(user.createdTimestamp / 1000)}:F>\\n` +
-      (joined ? `**Entrou no servidor:** <t:${joined}:R>\\n` : "") +
-      (message.guild ? `**Cargos:** ${roles}\\n` : "") +
-      `**Bot:** ${user.bot ? "Sim" : "Não"}\\n**Avatar:** ${user.displayAvatarURL({ size: 1024 })}`
-    ));
+    return send(message, messageFormat.buildMessage({
+      title: `Perfil de ${user.globalName || user.username}`,
+      description:
+        `**Usuário:** ${user}\n` +
+        `**ID:** ${user.id}\n` +
+        `**Conta criada:** <t:${Math.floor(user.createdTimestamp / 1000)}:F>\n` +
+        (joined ? `**Entrou no servidor:** <t:${joined}:R>\n` : "") +
+        (message.guild ? `**Cargos:** ${roles}\n` : "") +
+        `**Bot:** ${user.bot ? "Sim" : "Não"}`,
+      thumbnail: avatar,
+      color: 0x22d3ee
+    }));
   }
-  if (command === "avatar") return send(message, v2(`## Avatar — ${user.tag}\\n${user.displayAvatarURL({ size: 1024 })}`));
+
+  if (command === "avatar") {
+    return send(message, messageFormat.buildMessage({
+      title: `Avatar de ${user.globalName || user.username}`,
+      description: `[Abrir imagem original](${avatar})`,
+      image: avatar,
+      color: 0x22d3ee
+    }));
+  }
+
   if (command === "warns") {
     if (!message.guild || !canManage(message.guild, message.member)) return send(message, v2(`${EMOJIS.alerta} Você não tem permissão para consultar avisos.`));
     const warnings = moderation.getWarnings(message.guild.id, user.id);
-    const body = warnings.length ? warnings.slice(-15).reverse().map((item, index) => `**${index + 1}.** ${item.reason} — <t:${Math.floor(item.createdAt / 1000)}:R>`).join("\\n") : "Este membro não possui avisos registrados.";
-    return send(message, v2(`## Avisos — ${user.tag}\\n${body}`));
+    const body = warnings.length ? warnings.slice(-15).reverse().map((item, index) => `**${index + 1}.** ${item.reason} — <t:${Math.floor(item.createdAt / 1000)}:R>`).join("\n") : "Este membro não possui avisos registrados.";
+    return send(message, v2(`## Avisos — ${user.tag}\n${body}`));
   }
   if (command === "clearwarns") {
     if (!message.guild || !canManage(message.guild, message.member)) return send(message, v2(`${EMOJIS.alerta} Você não tem permissão para limpar avisos.`));
@@ -1681,12 +1709,27 @@ async function handleSlashInteraction(interaction) {
   if (interaction.commandName === "avatar" || interaction.commandName === "userinfo") {
     const user = interaction.options.getUser("usuario") || interaction.user;
     const member = interaction.guild ? await interaction.guild.members.fetch(user.id).catch(() => null) : null;
+    const avatar = user.displayAvatarURL({ extension: "png", size: 2048, forceStatic: false });
+
     if (interaction.commandName === "avatar") {
-      await replyV2(interaction, `## Avatar — ${user.tag}\\n${user.displayAvatarURL({ size: 1024 })}`);
+      await interaction.reply(messageFormat.buildMessage({
+        title: `Avatar de ${user.globalName || user.username}`,
+        description: `[Abrir imagem original](${avatar})`,
+        image: avatar,
+        color: 0x22d3ee
+      }));
     } else {
-      const joined = member?.joinedTimestamp ? `\\n**Entrou no servidor:** <t:${Math.floor(member.joinedTimestamp / 1000)}:R>` : "";
+      const joined = member?.joinedTimestamp ? `\n**Entrou no servidor:** <t:${Math.floor(member.joinedTimestamp / 1000)}:R>` : "";
       const roles = member ? member.roles.cache.filter(role => role.id !== interaction.guild.id).size : 0;
-      await replyV2(interaction, `## Usuário — ${user.tag}\\n**ID:** ${user.id}\\n**Conta criada:** <t:${Math.floor(user.createdTimestamp / 1000)}:F>${joined}\\n**Cargos:** ${roles}\\n**Bot:** ${user.bot ? "Sim" : "Não"}\\n**Avatar:** ${user.displayAvatarURL({ size: 1024 })}`);
+      await interaction.reply(messageFormat.buildMessage({
+        title: `Perfil de ${user.globalName || user.username}`,
+        description:
+          `**Usuário:** ${user}\n**ID:** ${user.id}\n**Conta criada:** <t:${Math.floor(user.createdTimestamp / 1000)}:F>` +
+          joined + (interaction.guild ? `\n**Cargos:** ${roles}` : "") +
+          `\n**Bot:** ${user.bot ? "Sim" : "Não"}`,
+        thumbnail: avatar,
+        color: 0x22d3ee
+      }));
     }
     return true;
   }
@@ -1698,7 +1741,13 @@ async function handleSlashInteraction(interaction) {
     }
     const guild = interaction.guild;
     const owner = await guild.fetchOwner().catch(() => null);
-    await replyV2(interaction, `## ${guild.name}\\n**ID:** ${guild.id}\\n**Dono:** ${owner?.user?.tag || "Não disponível"}\\n**Membros:** ${guild.memberCount}\\n**Canais:** ${guild.channels.cache.size}\\n**Criado:** <t:${Math.floor(guild.createdTimestamp / 1000)}:F>`);
+    await interaction.reply(messageFormat.buildMessage({
+      title: guild.name,
+      description:
+        `**ID:** ${guild.id}\n**Dono:** ${owner?.user?.tag || "Não disponível"}\n**Membros:** ${guild.memberCount}\n**Canais:** ${guild.channels.cache.size}\n**Criado:** <t:${Math.floor(guild.createdTimestamp / 1000)}:F>`,
+      thumbnail: guild.iconURL({ extension: "png", size: 1024, forceStatic: false }) || undefined,
+      color: 0x22d3ee
+    }));
     return true;
   }
 
