@@ -163,31 +163,36 @@ async function record(guildId, type, details = {}) {
   config.history.unshift(entry);
   config.history = config.history.slice(0, 3000);
   await storage.save();
+
+  // Todo registro interno também é publicado no canal correspondente.
+  const guild = global.client?.guilds?.cache?.get(String(guildId));
+  const channelId = config.channels[group];
+  const channel = guild && channelId && !config.ignoredChannels.includes(channelId)
+    ? guild.channels.cache.get(channelId)
+    : null;
+  if (channel?.isTextBased()) {
+    const label = EVENT_LABELS[type] || String(type).replace(/[_-]+/g, " ").replace(/\\b\\w/g, letter => letter.toUpperCase());
+    const supplied = details && typeof details._content === "string" ? details._content : "";
+    const safeDetails = Object.entries(details || {})
+      .filter(([key, value]) => key !== "_content" && value !== undefined && value !== null && typeof value !== "object")
+      .slice(0, 12)
+      .map(([key, value]) => `**${key}:** ${String(value).slice(0, 300)}`)
+      .join("\\n");
+    const embed = new EmbedBuilder()
+      .setColor(String(type).startsWith("moderation_") ? 0xE05D5D : String(type).startsWith("security") ? 0xE5A63B : 0x22C7D8)
+      .setAuthor({ name: "ZYPhor • Central de Registros", iconURL: guild.iconURL?.({ size: 128 }) || undefined })
+      .setTitle(label)
+      .setDescription((supplied || safeDetails || "Evento registrado.").slice(0, 3800))
+      .setFooter({ text: `Gojo Logs • ${guild.name}` })
+      .setTimestamp(new Date(entry.timestamp));
+    await channel.send({ embeds: [embed], allowedMentions: { parse: [] } })
+      .catch(error => console.error("[GOJO LOGS]", error));
+  }
   return entry;
 }
 
 async function publish(guild, type, content, details = {}) {
-  const entry = await record(guild.id, type, details);
-  if (!entry) return null;
-  const config = getConfig(guild.id);
-  const key = typeForEvent(type);
-  const channelId = config.channels[key];
-  if (!channelId || config.ignoredChannels.includes(channelId)) return entry;
-  const channel = guild.channels.cache.get(channelId);
-  if (!channel?.isTextBased()) return entry;
-  const label = EVENT_LABELS[type] || String(type).replace(/[_-]+/g, " ").replace(/\\b\\w/g, letter => letter.toUpperCase());
-  const embed = new EmbedBuilder()
-    .setColor(type.startsWith("moderation_") ? 0xE05D5D : type.startsWith("security") ? 0xE5A63B : 0x22C7D8)
-    .setAuthor({ name: "ZYPhor • Central de Registros", iconURL: guild.iconURL?.({ size: 128 }) || undefined })
-    .setTitle(label)
-    .setDescription(String(content).slice(0, 3800) || "Evento registrado.")
-    .setFooter({ text: `Gojo Logs • ${guild.name}` })
-    .setTimestamp(new Date(entry.timestamp));
-  await channel.send({
-    embeds: [embed],
-    allowedMentions: { parse: [] }
-  }).catch(error => console.error("[GOJO LOGS]", error));
-  return entry;
+  return record(guild.id, type, { ...details, _content: String(content).slice(0, 3800) });
 }
 
 function getHistory(guildId, options = {}) {
