@@ -1131,8 +1131,6 @@ async function handleTicketInteraction(interaction) {
   }
   if (!interaction.guild) return false;
 
-  const id = interaction.customId || "";
-
   try {
     if (interaction.isStringSelectMenu()) {
       if (id.startsWith("gojo_ticket_select:")) {
