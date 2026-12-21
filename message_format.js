@@ -24,6 +24,7 @@ function buildMessage(options = {}) {
 
     if (options.title) embed.setTitle(String(options.title).slice(0, 256));
     if (options.description) embed.setDescription(String(options.description).slice(0, 4096));
+    if (options.author) embed.setAuthor({ name: String(options.author).slice(0, 256) });
     if (options.image) embed.setImage(options.image);
     if (options.thumbnail) embed.setThumbnail(options.thumbnail);
     if (Array.isArray(options.fields) && options.fields.length) {
@@ -48,7 +49,9 @@ function buildMessage(options = {}) {
     options.description || ""
   ].filter(Boolean).join("\n");
 
+  if (options.author) container.addTextDisplayComponents(new TextDisplayBuilder().setContent("**" + String(options.author).slice(0, 256) + "**"));
   if (text) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(text));
+  if (options.footer) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(String(options.footer).slice(0, 2048)));
   if (options.image) {
     const { MediaGalleryBuilder, MediaGalleryItemBuilder } = require("discord.js");
     container.addMediaGalleryComponents(
