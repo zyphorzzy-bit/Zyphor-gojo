@@ -34,8 +34,7 @@ async function configureAntiBan(guildId, changes = {}) {
   // Com a proteção desligada, não é permitido alterar cargos ou opções.
   // Primeiro é necessário reativar o módulo.
   if (config.enabled === false) {
-    const onlyEnable = Object.keys(changes).length === 1 &&
-      changes.enabled === true;
+    const onlyEnable = changes.enabled === true;
     if (!onlyEnable) {
       throw new Error("O anti-ban está desativado. Reative a proteção antes de alterar suas configurações.");
     }
