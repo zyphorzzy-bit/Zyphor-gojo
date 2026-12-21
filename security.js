@@ -300,7 +300,7 @@ async function configure(guildId, changes) {
           if (!Array.isArray(item) || item.length > 100 || item.some(domain => typeof domain !== "string")) {
             throw new Error("Domínios permitidos inválidos.");
           }
-          next[field] = item.map(domain => domain.trim().toLowerCase().replace(/^www\\./, ""));
+          next[field] = item.map(domain => domain.trim().toLowerCase().replace(/^www\./, ""));
         } else {
           throw new Error("Campo não permitido: " + field);
         }
