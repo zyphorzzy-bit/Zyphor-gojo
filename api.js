@@ -470,6 +470,70 @@ router.get(
 );
 
 router.get(
+  "/servers/:guildId/options",
+  requireGuildAccess,
+  verifyGuildMembership,
+  async (req, res) => {
+    try {
+      await Promise.all([
+        req.guild.channels.fetch().catch(() => null),
+        req.guild.roles.fetch().catch(() => null)
+      ]);
+
+      const channels = [...req.guild.channels.cache.values()]
+        .filter(channel => !channel.isThread?.())
+        .filter(channel => channel.isTextBased?.() || channel.isVoiceBased?.())
+        .map(channel => ({
+          id: channel.id,
+          name: channel.name,
+          type: channel.type,
+          parentId: channel.parentId || null
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+
+      const roles = [...req.guild.roles.cache.values()]
+        .filter(role => role.id !== req.guild.id && !role.managed)
+        .map(role => ({
+          id: role.id,
+          name: role.name,
+          position: role.position,
+          color: role.hexColor
+        }))
+        .sort((a, b) => b.position - a.position);
+
+      let members = [];
+      try {
+        const fetched = await req.guild.members.list({ limit: 1000 });
+        members = [...fetched.values()]
+          .filter(member => !member.user.bot)
+          .map(member => ({
+            id: member.id,
+            username: member.user.username,
+            displayName: member.displayName
+          }))
+          .sort((a, b) => a.displayName.localeCompare(b.displayName, "pt-BR"));
+      } catch (error) {
+        console.warn("[DASHBOARD OPTIONS] Não foi possível listar membros:", error.message);
+      }
+
+      return res.json({
+        success: true,
+        channels,
+        roles,
+        members,
+        permissions: permissions.getManager(req.guildId)
+      });
+    } catch (error) {
+      console.error("[DASHBOARD OPTIONS]", error);
+      return res.status(500).json({
+        success: false,
+        error: "Não foi possível carregar os canais, cargos e membros."
+      });
+    }
+  }
+);
+
+router.get(
   "/servers/:guildId/features/:feature",
   requireGuildAccess,
   verifyGuildMembership,
