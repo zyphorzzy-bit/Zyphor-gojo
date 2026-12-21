@@ -8,11 +8,13 @@ const logs = require("./logs");
 const automation = require("./automation");
 const prefixes = require("./prefixes");
 const moderation = require("./moderation");
+const usernameSniper = require("./username_sniper");
 
 function registerEvents(client) {
   client.on(Events.GuildMemberAdd, async member => {
     try {
       await welcome.sendWelcome(member);
+      await logs.publish(member.guild, "member_join", "Entrada: " + member.user.tag + " (" + member.id + ")", { userId: member.id }).catch(() => null);
     } catch (error) {
       console.error("[GOJO] Erro nas boas-vindas:", error);
     }
@@ -21,6 +23,7 @@ function registerEvents(client) {
   client.on(Events.GuildMemberRemove, async member => {
     try {
       await welcome.sendGoodbye(member);
+      await logs.publish(member.guild, "member_leave", "Saída: " + member.user.tag + " (" + member.id + ")", { userId: member.id }).catch(() => null);
     } catch (error) {
       console.error("[GOJO] Erro na despedida:", error);
     }
@@ -141,6 +144,25 @@ function registerEvents(client) {
     }
   });
 
+  client.on(Events.MessageDelete, async message => {
+    if (!message.guild || message.author?.bot) return;
+    await logs.publish(message.guild, "message_delete", "Mensagem apagada em #" + message.channel.id + " por " + (message.author?.tag || "usuário desconhecido"), { channelId: message.channel.id, userId: message.author?.id || null }).catch(() => null);
+  });
+  client.on(Events.MessageUpdate, async (oldMessage, newMessage) => {
+    if (!newMessage.guild || newMessage.author?.bot || oldMessage.content === newMessage.content) return;
+    await logs.publish(newMessage.guild, "message_edit", "Mensagem editada em #" + newMessage.channel.id + " por " + newMessage.author?.tag + "\nAntes: " + String(oldMessage.content || "indisponível").slice(0, 600) + "\nDepois: " + String(newMessage.content || "indisponível").slice(0, 600), { channelId: newMessage.channel.id, userId: newMessage.author?.id }).catch(() => null);
+  });
+  client.on(Events.ChannelCreate, async channel => { if (channel.guild) await logs.publish(channel.guild, "channel_create", "Canal criado: " + channel.name, { channelId: channel.id }).catch(() => null); });
+  client.on(Events.ChannelDelete, async channel => { if (channel.guild) await logs.publish(channel.guild, "channel_delete", "Canal removido: " + channel.name, { channelId: channel.id }).catch(() => null); });
+  client.on(Events.GuildRoleCreate, async role => { await logs.publish(role.guild, "role_create", "Cargo criado: " + role.name, { roleId: role.id }).catch(() => null); });
+  client.on(Events.GuildRoleDelete, async role => { await logs.publish(role.guild, "role_delete", "Cargo removido: " + role.name, { roleId: role.id }).catch(() => null); });
+  client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
+    const member = newState.member || oldState.member;
+    if (!member) return;
+    const action = !oldState.channelId && newState.channelId ? "entrou na voz" : oldState.channelId && !newState.channelId ? "saiu da voz" : oldState.channelId !== newState.channelId ? "mudou de canal de voz" : null;
+    if (action) await logs.publish(member.guild, "voice_update", member.user.tag + " " + action, { userId: member.id, from: oldState.channelId, to: newState.channelId }).catch(() => null);
+  });
+  client.on(Events.UserUpdate, async (oldUser, newUser) => { await usernameSniper.handleUserUpdate(oldUser, newUser, client); });
   client.on(Events.InteractionCreate, async interaction => {
     client.emit("gojoInteraction", interaction);
   });
