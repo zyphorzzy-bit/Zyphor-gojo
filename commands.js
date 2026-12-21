@@ -1431,7 +1431,7 @@ async function handleEconomyCommand(message, command, args) {
   }
 
   const mention = message.mentions.users.first();
-  const amountArg = args.find(value => /^\\d+$/.test(value));
+  const amountArg = args.find(value => /^\d+$/.test(value));
   const amount = Number(amountArg);
 
   try {
@@ -1439,8 +1439,8 @@ async function handleEconomyCommand(message, command, args) {
       const target = mention || message.author;
       const balance = economy.getBalance(guildId, target.id);
       await send(message, v2(
-        `## ${EMOJIS.online} Carteira de ${target.username}\\n` +
-        `**Saldo:** ${balance.toLocaleString("pt-BR")} ${status.currencyName}\\n` +
+        `## ${EMOJIS.online} Carteira de ${target.username}\n` +
+        `**Saldo:** ${balance.toLocaleString("pt-BR")} ${status.currencyName}\n` +
         `**Transferências:** ${status.transferEnabled ? "Ativadas" : "Desativadas"}`
       ));
       return true;
@@ -1450,10 +1450,10 @@ async function handleEconomyCommand(message, command, args) {
       const result = await economy.claimDaily(guildId, userId);
       if (!result.claimed) {
         const next = Math.floor((Date.now() + result.remainingMs) / 1000);
-        await send(message, v2(`${EMOJIS.alerta} Você já resgatou sua recompensa diária. Volte <t:${next}:R>.\\n**Saldo:** ${result.balance.toLocaleString("pt-BR")} ${status.currencyName}`));
+        await send(message, v2(`${EMOJIS.alerta} Você já resgatou sua recompensa diária. Volte <t:${next}:R>.\n**Saldo:** ${result.balance.toLocaleString("pt-BR")} ${status.currencyName}`));
         return true;
       }
-      await send(message, v2(`${EMOJIS.online} Recompensa diária resgatada!\\n**+ ${result.amount.toLocaleString("pt-BR")} ${status.currencyName}**\\n**Novo saldo:** ${result.balance.toLocaleString("pt-BR")}`));
+      await send(message, v2(`${EMOJIS.online} Recompensa diária resgatada!\n**+ ${result.amount.toLocaleString("pt-BR")} ${status.currencyName}**\n**Novo saldo:** ${result.balance.toLocaleString("pt-BR")}`));
       return true;
     }
 
@@ -1464,16 +1464,16 @@ async function handleEconomyCommand(message, command, args) {
       }
       if (mention.bot) throw new Error("Não é possível transferir moedas para bots.");
       const result = await economy.transfer(guildId, userId, mention.id, amount);
-      await send(message, v2(`${EMOJIS.online} Transferência realizada!\\n**Destinatário:** ${mention}\\n**Valor:** ${amount.toLocaleString("pt-BR")} ${status.currencyName}\\n**Seu saldo:** ${result.senderBalance.toLocaleString("pt-BR")}`));
+      await send(message, v2(`${EMOJIS.online} Transferência realizada!\n**Destinatário:** ${mention}\n**Valor:** ${amount.toLocaleString("pt-BR")} ${status.currencyName}\n**Seu saldo:** ${result.senderBalance.toLocaleString("pt-BR")}`));
       return true;
     }
 
     if (command === "ranking" || command === "topzcoins") {
       const top = economy.getLeaderboard(guildId, 10);
       const rows = top.length
-        ? top.map((entry, index) => `**${index + 1}.** <@${entry.userId}> — ${entry.balance.toLocaleString("pt-BR")} ${status.currencyName}`).join("\\n")
+        ? top.map((entry, index) => `**${index + 1}.** <@${entry.userId}> — ${entry.balance.toLocaleString("pt-BR")} ${status.currencyName}`).join("\n")
         : "Ainda não existem carteiras no ranking.";
-      await send(message, v2(`## ${EMOJIS.online} Ranking de ZCoins\\n${rows}`));
+      await send(message, v2(`## ${EMOJIS.online} Ranking de ZCoins\n${rows}`));
       return true;
     }
 
@@ -1484,9 +1484,9 @@ async function handleEconomyCommand(message, command, args) {
             const sign = item.type === "debit" || (item.type === "transfer" && item.senderId === userId) ? "−" : "+";
             const date = Math.floor(new Date(item.createdAt).getTime() / 1000);
             return `**${sign}${item.amount.toLocaleString("pt-BR")}** — ${item.reason || item.type} · <t:${date}:R>`;
-          }).join("\\n")
+          }).join("\n")
         : "Nenhuma movimentação registrada.";
-      await send(message, v2(`## Extrato de ZCoins\\n${rows}`));
+      await send(message, v2(`## Extrato de ZCoins\n${rows}`));
       return true;
     }
 
@@ -1505,7 +1505,7 @@ async function handleEconomyCommand(message, command, args) {
       const result = ["add", "adicionar"].includes(operation)
         ? await economy.addCoins(guildId, mention.id, amount, reason)
         : await economy.removeCoins(guildId, mention.id, amount, reason);
-      await send(message, v2(`${EMOJIS.online} Carteira atualizada.\\n**Membro:** ${mention}\\n**Saldo atual:** ${result.balance.toLocaleString("pt-BR")} ${status.currencyName}\\n**Motivo:** ${reason}`));
+      await send(message, v2(`${EMOJIS.online} Carteira atualizada.\n**Membro:** ${mention}\n**Saldo atual:** ${result.balance.toLocaleString("pt-BR")} ${status.currencyName}\n**Motivo:** ${reason}`));
       return true;
     }
   } catch (error) {
