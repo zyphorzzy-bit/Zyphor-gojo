@@ -14,6 +14,7 @@ const {
 } = require("discord.js");
 
 const storage = require("./storage");
+const messageFormat = require("./message_format");
 
 const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL = MessageFlags.Ephemeral;
@@ -137,6 +138,7 @@ function createDefaultPanel(options = {}) {
     ),
     image: options.image || null,
     color: options.color || "default",
+    format: messageFormat.normalizeFormat(options.format),
     pages: [
       {
         id: "inicio",
@@ -184,6 +186,7 @@ async function updatePanel(guildId, panelId, changes = {}) {
     "description",
     "image",
     "color",
+    "format",
     "pages"
   ];
 
