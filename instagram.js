@@ -9,15 +9,37 @@ function getDatabase(guildId) {
       enabled: true,
       feedChannelId: null,
       approvalRequired: false,
+      emojis: { like: "❤️", trash: "🗑️", instagram: "📸", heart: "💗", link: "🔗" },
       posts: []
     };
   }
+
+  server.instagram.emojis ||= { like: "❤️", trash: "🗑️", instagram: "📸", heart: "💗", link: "🔗" };
 
   if (!Array.isArray(server.instagram.posts)) {
     server.instagram.posts = [];
   }
 
   return server.instagram;
+}
+
+const EMOJI_KEYS = ["like", "trash", "instagram", "heart", "link"];
+
+function getEmojiSettings(guildId) {
+  const db = getDatabase(guildId);
+  return { like: "❤️", trash: "🗑️", instagram: "📸", heart: "💗", link: "🔗", ...(db.emojis || {}) };
+}
+
+async function configureEmojiSettings(guildId, changes = {}) {
+  const db = getDatabase(guildId);
+  for (const [key, value] of Object.entries(changes)) {
+    if (!EMOJI_KEYS.includes(key)) continue;
+    const emoji = String(value || "").trim();
+    if (!emoji || emoji.length > 100) throw new Error("Emoji inválido para " + key + ".");
+    db.emojis[key] = emoji;
+  }
+  await storage.save();
+  return getEmojiSettings(guildId);
 }
 
 function getPost(guildId, postId) {
@@ -272,6 +294,8 @@ function getInstagramStatus(guildId) {
 
 module.exports = {
   getDatabase,
+  getEmojiSettings,
+  configureEmojiSettings,
   getPost,
   createPost,
   approvePost,
