@@ -856,9 +856,19 @@ router.get("/servers/:guildId/anti-ban", requireGuildAccess, verifyGuildMembersh
 router.put("/servers/:guildId/anti-ban", requireGuildAccess, verifyGuildMembership, async (req, res) => {
   try {
     const body = req.body || {};
+    if (body.enabled !== undefined && typeof body.enabled !== "boolean") throw new Error("Estado da proteção inválido.");
     await req.guild.roles.fetch().catch(() => null);
     for (const key of ["protectedRoleId", "authorizedRoleId"]) {
       if (body[key] !== undefined && body[key] !== null && !req.guild.roles.cache.has(body[key])) throw new Error("Um dos cargos selecionados não pertence ao servidor.");
+    }
+    const protectedRoleId = body.protectedRoleId !== undefined ? body.protectedRoleId : moderation.getAntiBanConfig(req.guildId).protectedRoleId;
+    const authorizedRoleId = body.authorizedRoleId !== undefined ? body.authorizedRoleId : moderation.getAntiBanConfig(req.guildId).authorizedRoleId;
+    if ((body.enabled === true || moderation.getAntiBanConfig(req.guildId).enabled) && protectedRoleId && authorizedRoleId) {
+      const me = req.guild.members.me || await req.guild.members.fetchMe();
+      const protectedRole = req.guild.roles.cache.get(protectedRoleId);
+      if (!me.permissions.has("ManageRoles")) throw new Error("O Gojo precisa da permissão Gerenciar Cargos.");
+      if (protectedRole && protectedRole.position >= me.roles.highest.position) throw new Error("O cargo protegido precisa ficar abaixo do cargo mais alto do Gojo.");
+      if (protectedRoleId === authorizedRoleId) throw new Error("Escolha cargos diferentes para proteção e autorização.");
     }
     const saved = await moderation.configureAntiBan(req.guildId, body);
     return res.json({ success: true, antiBan: sanitizeValue(saved) });
