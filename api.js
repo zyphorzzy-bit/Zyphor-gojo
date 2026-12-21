@@ -8,6 +8,7 @@ const storage = require("./storage");
 const plans = require("./plans");
 const permissions = require("./permissions");
 const payments = require("./payments");
+const security = require("./security");
 
 const router = express.Router();
 
@@ -553,6 +554,121 @@ router.get(
       feature,
       enabled: plans.hasFeature(req.guildId, feature)
     });
+  }
+);
+
+
+/* SEGURANÇA / ANTI */
+
+router.get(
+  "/servers/:guildId/security",
+  requireGuildAccess,
+  verifyGuildMembership,
+  (req, res) => {
+    try {
+      return res.json({
+        success: true,
+        security: sanitizeValue(security.getConfig(req.guildId))
+      });
+    } catch (error) {
+      return res.status(500).json({
+        success: false,
+        error: "Não foi possível carregar a segurança."
+      });
+    }
+  }
+);
+
+router.put(
+  "/servers/:guildId/security",
+  requireGuildAccess,
+  verifyGuildMembership,
+  async (req, res) => {
+    try {
+      const body = req.body;
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        throw new Error("Configuração inválida.");
+      }
+
+      const allowedSections = ["antiSpam", "antiFlood", "antiLinks", "antiMentions"];
+      const allowedRoot = ["enabled", "logChannelId", "ignoredChannels", "ignoredRoles", "whitelist"];
+      const updates = {};
+
+      for (const [key, value] of Object.entries(body)) {
+        if (allowedRoot.includes(key)) {
+          updates[key] = value;
+          continue;
+        }
+        if (!allowedSections.includes(key) || !value || typeof value !== "object" || Array.isArray(value)) {
+          throw new Error("Campo de segurança não permitido: " + key);
+        }
+        updates[key] = value;
+      }
+
+      if (!Object.keys(updates).length) throw new Error("Nenhuma alteração enviada.");
+
+      const actions = new Set(["delete", "warn", "timeout", "kick", "ban", "log"]);
+      for (const section of allowedSections) {
+        const value = updates[section];
+        if (!value) continue;
+        const defaults = {
+          antiSpam: ["enabled", "maxMessages", "intervalMs", "action"],
+          antiFlood: ["enabled", "maxDuplicates", "intervalMs", "action"],
+          antiLinks: ["enabled", "blockInvites", "blockExternalLinks", "allowedDomains", "action"],
+          antiMentions: ["enabled", "maxMentions", "action"]
+        }[section];
+        for (const field of Object.keys(value)) {
+          if (!defaults.includes(field)) throw new Error("Campo inválido em " + section + ": " + field);
+        }
+        if (value.enabled !== undefined && typeof value.enabled !== "boolean") throw new Error("Ativação inválida.");
+        if (value.action !== undefined && !actions.has(value.action)) throw new Error("Ação automática inválida.");
+        for (const field of ["maxMessages", "maxDuplicates", "maxMentions"]) {
+          if (value[field] !== undefined && (!Number.isInteger(value[field]) || value[field] < 2 || value[field] > 100)) {
+            throw new Error("Limite inválido: " + field);
+          }
+        }
+        if (value.intervalMs !== undefined && (!Number.isInteger(value.intervalMs) || value.intervalMs < 1000 || value.intervalMs > 60000)) {
+          throw new Error("Intervalo deve ficar entre 1 e 60 segundos.");
+        }
+        for (const field of ["blockInvites", "blockExternalLinks"]) {
+          if (value[field] !== undefined && typeof value[field] !== "boolean") throw new Error("Opção de links inválida.");
+        }
+        if (value.allowedDomains !== undefined && (!Array.isArray(value.allowedDomains) || value.allowedDomains.length > 100 || value.allowedDomains.some(domain => typeof domain !== "string" || domain.length > 253 || !/^[a-z0-9.-]+$/i.test(domain)))) {
+          throw new Error("Lista de domínios permitidos inválida.");
+        }
+      }
+
+      for (const field of ["ignoredChannels", "ignoredRoles", "whitelist"]) {
+        if (updates[field] !== undefined && (!Array.isArray(updates[field]) || updates[field].length > 500 || updates[field].some(id => typeof id !== "string" || !/^\\d{17,20}$/.test(id)))) {
+          throw new Error("Lista inválida: " + field);
+        }
+      }
+
+      if (updates.logChannelId !== undefined && updates.logChannelId !== null && updates.logChannelId !== "" && (typeof updates.logChannelId !== "string" || !/^\\d{17,20}$/.test(updates.logChannelId))) {
+        throw new Error("Canal de logs inválido.");
+      }
+
+      for (const id of [...(updates.ignoredChannels || []), ...(updates.logChannelId ? [updates.logChannelId] : [])]) {
+        if (!req.guild.channels.cache.has(id)) throw new Error("Um dos canais selecionados não pertence ao servidor.");
+      }
+      for (const id of updates.ignoredRoles || []) {
+        if (!req.guild.roles.cache.has(id)) throw new Error("Um dos cargos selecionados não pertence ao servidor.");
+      }
+      for (const id of updates.whitelist || []) {
+        if (!req.guild.members.cache.has(id)) {
+          const member = await req.guild.members.fetch(id).catch(() => null);
+          if (!member) throw new Error("Um dos usuários da lista não pertence ao servidor.");
+        }
+      }
+
+      const saved = await security.configure(req.guildId, updates);
+      return res.json({ success: true, message: "Segurança salva.", security: sanitizeValue(saved) });
+    } catch (error) {
+      return res.status(400).json({
+        success: false,
+        error: error.message || "Configuração de segurança inválida."
+      });
+    }
   }
 );
 
