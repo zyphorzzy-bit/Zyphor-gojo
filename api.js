@@ -11,6 +11,9 @@ const payments = require("./payments");
 const security = require("./security");
 const logs = require("./logs");
 const usernameSniper = require("./username_sniper");
+const ai = require("./ai");
+const instagram = require("./instagram");
+const moderation = require("./moderation");
 const prefixes = require("./prefixes");
 
 const router = express.Router();
@@ -735,6 +738,109 @@ router.put(
     }
   }
 );
+
+/* CONFIGURAÇÃO DE IA, INSTAGRAM E ANTI-BAN */
+
+router.get("/servers/:guildId/ai", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    await Promise.all([req.guild.channels.fetch().catch(() => null), req.guild.roles.fetch().catch(() => null)]);
+    const config = ai.getGuildConfig(req.guildId);
+    return res.json({
+      success: true,
+      configured: ai.getAIStatus().configured,
+      ai: sanitizeValue(config),
+      channels: [...req.guild.channels.cache.values()].filter(ch => ch.isTextBased?.() && !ch.isThread?.()).map(ch => ({ id: ch.id, name: ch.name }))
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: "Não foi possível carregar a configuração da IA." });
+  }
+});
+
+router.put("/servers/:guildId/ai", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const changes = {};
+    for (const key of ["enabled", "ticketEnabled"]) {
+      if (body[key] !== undefined) {
+        if (typeof body[key] !== "boolean") throw new Error("Configuração inválida.");
+        changes[key] = body[key];
+      }
+    }
+    for (const key of ["channelId", "staffChannelId"]) {
+      if (body[key] !== undefined) {
+        if (body[key] !== null && (typeof body[key] !== "string" || !req.guild.channels.cache.get(body[key])?.isTextBased?.())) {
+          await req.guild.channels.fetch().catch(() => null);
+          if (body[key] !== null && !req.guild.channels.cache.get(body[key])?.isTextBased?.()) throw new Error("Selecione um canal de texto deste servidor.");
+        }
+        changes[key] = body[key];
+      }
+    }
+    const saved = await ai.configureGuild(req.guildId, changes);
+    return res.json({ success: true, ai: sanitizeValue(saved) });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar a IA." });
+  }
+});
+
+router.get("/servers/:guildId/instagram", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    await req.guild.channels.fetch().catch(() => null);
+    return res.json({
+      success: true,
+      instagram: sanitizeValue(instagram.getInstagramStatus(req.guildId)),
+      emojiSettings: sanitizeValue(instagram.getEmojiSettings(req.guildId)),
+      channels: [...req.guild.channels.cache.values()].filter(ch => ch.isTextBased?.() && !ch.isThread?.()).map(ch => ({ id: ch.id, name: ch.name }))
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: "Não foi possível carregar o Instagram." });
+  }
+});
+
+router.put("/servers/:guildId/instagram", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    const body = req.body || {};
+    if (body.feedChannelId !== undefined && body.feedChannelId !== null) {
+      await req.guild.channels.fetch().catch(() => null);
+      if (!req.guild.channels.cache.get(body.feedChannelId)?.isTextBased?.()) throw new Error("Selecione um canal de texto válido.");
+    }
+    const config = await instagram.configureInstagram(req.guildId, {
+      ...(typeof body.enabled === "boolean" ? { enabled: body.enabled } : {}),
+      ...(typeof body.approvalRequired === "boolean" ? { approvalRequired: body.approvalRequired } : {}),
+      ...(body.feedChannelId !== undefined ? { feedChannelId: body.feedChannelId } : {})
+    });
+    const emojis = body.emojis && typeof body.emojis === "object" ? await instagram.configureEmojiSettings(req.guildId, body.emojis) : instagram.getEmojiSettings(req.guildId);
+    return res.json({ success: true, instagram: sanitizeValue(instagram.getInstagramStatus(req.guildId)), emojiSettings: sanitizeValue(emojis) });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar o Instagram." });
+  }
+});
+
+router.get("/servers/:guildId/anti-ban", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    await req.guild.roles.fetch().catch(() => null);
+    return res.json({
+      success: true,
+      antiBan: sanitizeValue(moderation.getAntiBanConfig(req.guildId)),
+      roles: [...req.guild.roles.cache.values()].filter(role => role.id !== req.guild.id && !role.managed).map(role => ({ id: role.id, name: role.name, position: role.position }))
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: "Não foi possível carregar o anti-ban." });
+  }
+});
+
+router.put("/servers/:guildId/anti-ban", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    const body = req.body || {};
+    await req.guild.roles.fetch().catch(() => null);
+    for (const key of ["protectedRoleId", "authorizedRoleId"]) {
+      if (body[key] !== undefined && body[key] !== null && !req.guild.roles.cache.has(body[key])) throw new Error("Um dos cargos selecionados não pertence ao servidor.");
+    }
+    const saved = await moderation.configureAntiBan(req.guildId, body);
+    return res.json({ success: true, antiBan: sanitizeValue(saved) });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar o anti-ban." });
+  }
+});
 
 /* LOGS AUTOMÁTICOS E USERNAME SNIPER */
 
