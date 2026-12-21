@@ -89,6 +89,8 @@ function getTicketConfig(guildId) {
   config.enabled ??= false;
   config.format ??= "v2";
   config.categoryId ??= null;
+  config.creationMode ??= "channel";
+  config.parentChannelId ??= null;
   config.supportRoleId ??= null;
   config.logChannelId ??= null;
   config.openTickets ??= {};
@@ -345,6 +347,8 @@ async function configureTickets(guildId, changes) {
     "enabled",
     "format",
     "categoryId",
+    "creationMode",
+    "parentChannelId",
     "supportRoleId",
     "logChannelId",
     "managerUserId",
@@ -598,14 +602,39 @@ async function createTicket(interaction, panelId, menuId) {
       });
     }
 
-    const channel = await guild.channels.create({
-      name: `ticket-${slug(selected.value)}-${String(number).padStart(4, "0")}`,
-      type: ChannelType.GuildText,
-      parent: config.categoryId || undefined,
-      topic: `Gojo Ticket ${id} | Usuário ${user.id}`,
-      permissionOverwrites: overwrites,
-      reason: `Ticket aberto por ${user.tag}`
-    });
+    const ticketName = `ticket-${slug(user.username || user.globalName || user.id)}-${String(number).padStart(4, "0")}`;
+    let channel;
+    if (config.creationMode === "thread") {
+      const parent = config.parentChannelId
+        ? await guild.channels.fetch(config.parentChannelId).catch(() => null)
+        : null;
+      if (!parent || parent.type !== ChannelType.GuildText) {
+        throw new Error("Configure um canal de texto válido como base dos tópicos privados de ticket.");
+      }
+      channel = await parent.threads.create({
+        name: ticketName,
+        type: ChannelType.PrivateThread,
+        invitable: false,
+        autoArchiveDuration: 10080,
+        reason: `Ticket aberto por ${user.tag}`
+      });
+      await channel.members.add(user.id);
+      if (record.supportRoleId) {
+        const supportRole = await guild.roles.fetch(record.supportRoleId).catch(() => null);
+        for (const member of supportRole?.members?.values?.() || []) {
+          await channel.members.add(member.id).catch(() => null);
+        }
+      }
+    } else {
+      channel = await guild.channels.create({
+        name: ticketName,
+        type: ChannelType.GuildText,
+        parent: config.categoryId || undefined,
+        topic: `Gojo Ticket ${id} | Usuário ${user.id}`,
+        permissionOverwrites: overwrites,
+        reason: `Ticket aberto por ${user.tag}`
+      });
+    }
 
     record.channelId = channel.id;
     record.status = "open";
