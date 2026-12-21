@@ -294,104 +294,31 @@ function buildButtons(page, panelId) {
 
 function buildPanelMessage(panel, pageIndex = 0) {
   const page = panel.pages[pageIndex];
-
-  if (!page) {
-    throw new Error("Página não encontrada.");
-  }
-
-  const container = new ContainerBuilder()
-    .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(
-        `## ${page.title}\n` +
-        `${page.description || panel.description || ""}`
-      )
-    );
-
-  if (panel.image && validImage(panel.image)) {
-    container.addMediaGalleryComponents(
-      new MediaGalleryBuilder().addItems(
-        new MediaGalleryItemBuilder().setURL(panel.image)
-      )
-    );
-  }
-
-  for (const menu of page.menus) {
-    container.addActionRowComponents(
-      buildMenu(menu, panel.id, page.id)
-    );
-  }
-
+  if (!page) throw new Error("Página não encontrada.");
+  const rows = [];
+  for (const menu of page.menus) rows.push(buildMenu(menu, panel.id, page.id));
   const buttons = buildButtons(page, panel.id);
-
-  if (buttons.length) {
-    for (let i = 0; i < buttons.length; i += 5) {
-      container.addActionRowComponents(
-        new ActionRowBuilder().addComponents(
-          buttons.slice(i, i + 5)
-        )
-      );
-    }
-  }
-
-  const navigation = [];
-
-  if (pageIndex > 0) {
-    navigation.push(
-      new ButtonBuilder()
-        .setCustomId(`gojo_panel_page:${panel.id}:${pageIndex - 1}`)
-        .setEmoji("1580339789218189434")
-        .setStyle(ButtonStyle.Secondary)
-      );
-  }
-
-  if (pageIndex < panel.pages.length - 1) {
-    navigation.push(
-      new ButtonBuilder()
-        .setCustomId(`gojo_panel_page:${panel.id}:${pageIndex + 1}`)
-        .setEmoji("1580339787485679676")
-        .setStyle(ButtonStyle.Secondary)
-    );
-  }
-
-  if (navigation.length) {
-    container.addActionRowComponents(
-      new ActionRowBuilder().addComponents(navigation)
-    );
-  }
-
-  return {
-    flags: V2,
-    components: [container],
-    allowedMentions: { parse: [] }
-  };
-}
-
-async  function publishPanel(guild, panelId, channelId) {
-  const config = getPanelConfig(guild.id);
-  const panel = config.items[panelId];
-
-  if (!panel) {
-    throw new Error("Painel não encontrado.");
-  }
-
-  const channel = await guild.channels.fetch(channelId);
-
-  if (!channel || !channel.isTextBased()) {
-    throw new Error("Canal inválido.");
-  }
-
-  const message = await channel.send(
-    buildPanelMessage(panel, 0)
+  for (let i = 0; i < buttons.length; i += 5) rows.push(
+    new ActionRowBuilder().addComponents(buttons.slice(i, i + 5))
   );
-
-  panel.channelId = channel.id;
-  panel.messageId = message.id;
-  panel.currentPage = 0;
-  panel.updatedAt = new Date().toISOString();
-
-  await save();
-
-  return message;
+  const navigation = [];
+  if (pageIndex > 0) navigation.push(
+    new ButtonBuilder().setCustomId(`gojo_panel_page:${panel.id}:${pageIndex - 1}`)
+      .setEmoji("1580339789218189434").setStyle(ButtonStyle.Secondary)
+  );
+  if (pageIndex < panel.pages.length - 1) navigation.push(
+    new ButtonBuilder().setCustomId(`gojo_panel_page:${panel.id}:${pageIndex + 1}`)
+      .setEmoji("1580339787485679676").setStyle(ButtonStyle.Secondary)
+  );
+  if (navigation.length) rows.push(new ActionRowBuilder().addComponents(navigation));
+  return messageFormat.buildMessage({
+    format: panel.format || "v2",
+    title: page.title,
+    description: page.description || panel.description || "",
+    image: panel.image && validImage(panel.image) ? panel.image : null,
+    components: rows,
+    allowedMentions: { parse: [] }
+  });
 }
 
 async function refreshPanel(guildId, panelId) {
