@@ -848,7 +848,7 @@ router.put("/servers/:guildId/ai", requireGuildAccess, verifyGuildMembership, as
     await req.guild.channels.fetch().catch(() => null);
     const body = req.body || {};
     const changes = {};
-    for (const key of ["enabled", "ticketEnabled", "allowConfigurationActions"]) {
+    for (const key of ["enabled", "mentionEnabled", "ticketEnabled", "allowConfigurationActions"]) {
       if (body[key] !== undefined) {
         if (typeof body[key] !== "boolean") throw new Error("Configuração inválida.");
         changes[key] = body[key];
