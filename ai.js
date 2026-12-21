@@ -1,6 +1,11 @@
 "use strict";
 
 const storage = require("./storage");
+const permissions = require("./permissions");
+const prefixes = require("./prefixes");
+const welcome = require("./welcome");
+const logs = require("./logs");
+const tickets = require("./tickets");
 
 const API_URL = "https://api.groq.com/openai/v1/chat/completions";
 
@@ -71,6 +76,7 @@ function getGuildConfig(guildId) {
       channelId: null,
       staffChannelId: null,
       ticketEnabled: false,
+      allowConfigurationActions: false,
       voiceEnabled: false,
       voiceChannelId: null,
       allowConfigurationActions: false
@@ -80,6 +86,7 @@ function getGuildConfig(guildId) {
   server.ai.channelId ??= null;
   server.ai.staffChannelId ??= null;
   server.ai.ticketEnabled ??= false;
+  server.ai.allowConfigurationActions ??= false;
   server.ai.voiceEnabled ??= false;
   server.ai.voiceChannelId ??= null;
   server.ai.allowConfigurationActions ??= false;
@@ -88,7 +95,7 @@ function getGuildConfig(guildId) {
 
 async function configureGuild(guildId, changes = {}) {
   const config = getGuildConfig(guildId);
-  for (const key of ["enabled", "ticketEnabled", "voiceEnabled", "allowConfigurationActions"]) {
+  for (const key of ["enabled", "ticketEnabled", "allowConfigurationActions", "voiceEnabled"]) {
     if (changes[key] !== undefined) {
       if (typeof changes[key] !== "boolean") throw new Error("Configuração inválida: " + key);
       config[key] = changes[key];
@@ -305,6 +312,47 @@ async function chat({
   return answer;
 }
 
+async function executeConfigurationRequest({ guild, member, message }) {
+  if (!guild || !member || typeof message !== "string") return null;
+  const config = getGuildConfig(guild.id);
+  if (!config.enabled || !config.allowConfigurationActions) return null;
+  const text = message.trim();
+  const prefixMatch = text.match(/\b(?:mude|altere|troque|defina)\s+(?:o\s+)?prefixo\s+(?:para|como)\s+([^\s]+)/i);
+  const welcomeMatch = text.match(/\b(?:defina|mude|configure|troque)\s+(?:o\s+)?canal\s+(?:de\s+)?boas-?vindas\s+(?:para|como)\s*(<#\d{17,20}>)/i);
+  const logsSetup = /\b(?:crie|configure|ative|ativar)\s+(?:todos\s+os\s+)?logs\b/i.test(text);
+  const ticketRoleMatch = text.match(/\b(?:defina|configure|troque)\s+(?:o\s+)?cargo\s+(?:da\s+)?(?:staff|suporte)\s+(?:para|como)\s+(<@&\d{17,20}>)/i);
+  if (!prefixMatch && !welcomeMatch && !logsSetup && !ticketRoleMatch) return null;
+  if (!permissions.canManageServer(guild, member)) {
+    return { handled: true, response: "Posso conversar normalmente, mas só o dono, administrador ou responsável configurado pode pedir mudanças no servidor." };
+  }
+  try {
+    if (prefixMatch) {
+      const prefix = prefixMatch[1].slice(0, 10);
+      const saved = await prefixes.setPrefixes(guild.id, [prefix]);
+      return { handled: true, response: "Prefixo atualizado para **" + saved[0] + "**." };
+    }
+    if (welcomeMatch) {
+      const channelId = welcomeMatch[1].replace(/[<#>]/g, "");
+      const channel = await guild.channels.fetch(channelId).catch(() => null);
+      if (!channel?.isTextBased?.()) throw new Error("Esse canal não é um canal de texto deste servidor.");
+      await welcome.updateWelcomeConfig(guild.id, { enabled: true, channelId });
+      return { handled: true, response: "Canal de boas-vindas definido para <#" + channelId + ">." };
+    }
+    if (logsSetup) {
+      await logs.setupGuild(guild);
+      return { handled: true, response: "Estrutura de logs criada e sincronizada. Você pode ajustar cada categoria no Dashboard." };
+    }
+    if (ticketRoleMatch) {
+      const roleId = ticketRoleMatch[1].replace(/[<@&>]/g, "");
+      if (!guild.roles.cache.has(roleId)) throw new Error("Esse cargo não existe neste servidor.");
+      await tickets.configureTickets(guild.id, { supportRoleId: roleId });
+      return { handled: true, response: "Cargo da equipe de suporte atualizado para <@&" + roleId + ">." };
+    }
+  } catch (error) {
+    return { handled: true, response: "Não consegui aplicar a configuração: " + String(error.message || "erro desconhecido").slice(0, 400) };
+  }
+  return null;
+}
 function clearOldConversations(maxAge = 7 * 24 * 60 * 60 * 1000) {
   const database = getDatabase();
   const cutoff = Date.now() - maxAge;
@@ -342,5 +390,6 @@ module.exports = {
   clearOldConversations,
   getAIStatus,
   getGuildConfig,
-  configureGuild
+  configureGuild,
+  executeConfigurationRequest
 };
