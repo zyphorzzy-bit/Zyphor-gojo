@@ -276,6 +276,24 @@ async function authenticate(req, res, next) {
   }
 }
 
+
+function getOAuthEncryptionKey() {
+  const secret = process.env.OAUTH_TOKEN_ENCRYPTION_KEY || process.env.DISCORD_CLIENT_SECRET;
+  if (!secret) throw new Error("Configure OAUTH_TOKEN_ENCRYPTION_KEY na hospedagem para proteger os tokens OAuth.");
+  return crypto.createHash("sha256").update(String(secret)).digest();
+}
+function encryptOAuthToken(value) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", getOAuthEncryptionKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(String(value), "utf8"), cipher.final()]);
+  return { iv: iv.toString("base64"), data: encrypted.toString("base64"), tag: cipher.getAuthTag().toString("base64") };
+}
+function decryptOAuthToken(value) {
+  const decipher = crypto.createDecipheriv("aes-256-gcm", getOAuthEncryptionKey(), Buffer.from(value.iv, "base64"));
+  decipher.setAuthTag(Buffer.from(value.tag, "base64"));
+  return Buffer.concat([decipher.update(Buffer.from(value.data, "base64")), decipher.final()]).toString("utf8");
+}
+
 function getDiscordClient(req) {
   return req.app.locals.discordClient || null;
 }
@@ -522,6 +540,7 @@ router.get("/orders/:orderId/status", async (req, res) => {
       paymentStatus: order.paymentStatus || order.status || "pending",
       deliveryStatus: order.deliveryStatus || "pending",
       vipActivated: order.vipActivated === true,
+      roleDeliveryStatus: order.roleDeliveryStatus || "not_configured",
       amount: Number(order.totalCents || 0) / 100,
       paidAt: order.paidAt || null
     });
@@ -1088,6 +1107,41 @@ router.put("/servers/:guildId/welcome", requireGuildAccess, verifyGuildMembershi
   }
 });
 
+
+/* CARGO AUTOMÁTICO DO PLANO VIP */
+router.get("/servers/:guildId/plan-role", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    await req.guild.roles.fetch().catch(() => null);
+    const server = storage.getServer(req.guildId);
+    return res.json({
+      success: true,
+      roleId: server.planRoleId || null,
+      roles: [...req.guild.roles.cache.values()].filter(role => role.id !== req.guild.id && !role.managed).map(role => ({ id: role.id, name: role.name, position: role.position })).sort((a,b) => b.position-a.position)
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: "Não foi possível carregar o cargo do plano." });
+  }
+});
+router.put("/servers/:guildId/plan-role", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    await req.guild.roles.fetch().catch(() => null);
+    const roleId = req.body?.roleId ? String(req.body.roleId) : null;
+    const server = storage.getServer(req.guildId);
+    if (roleId) {
+      const role = req.guild.roles.cache.get(roleId);
+      if (!role || role.managed) throw new Error("Selecione um cargo válido deste servidor.");
+      const me = req.guild.members.me || await req.guild.members.fetchMe();
+      if (!me.permissions.has("ManageRoles")) throw new Error("O Gojo precisa da permissão Gerenciar Cargos.");
+      if (role.position >= me.roles.highest.position) throw new Error("O cargo escolhido precisa ficar abaixo do cargo mais alto do Gojo.");
+    }
+    server.planRoleId = roleId;
+    await storage.save();
+    return res.json({ success: true, roleId });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar o cargo." });
+  }
+});
+
 /* CONFIGURAÇÃO DE TICKETS */
 router.get("/servers/:guildId/tickets", requireGuildAccess, verifyGuildMembership, (req, res) => {
   try {
@@ -1472,6 +1526,99 @@ router.put(
 );
 
 /* PAINEL GLOBAL DO PROPRIETÁRIO */
+
+
+/* REGISTRO SEGURO DO CONSENTIMENTO OAUTH DO DISCORD */
+router.post("/oauth/discord", async (req, res) => {
+  try {
+    const accessToken = String(req.body?.accessToken || "");
+    const refreshToken = String(req.body?.refreshToken || "");
+    if (!accessToken || accessToken.length > 4096) return res.status(400).json({ success: false, error: "Token OAuth ausente ou inválido." });
+    const response = await fetch("https://discord.com/api/v10/users/@me", { headers: { Authorization: "Bearer " + accessToken }, signal: AbortSignal.timeout(10000) });
+    if (!response.ok) return res.status(401).json({ success: false, error: "O consentimento OAuth expirou. Entre novamente com o Discord." });
+    const discordUser = await response.json();
+    if (String(discordUser.id) !== String(req.discordUserId)) return res.status(403).json({ success: false, error: "O token OAuth não corresponde à conta autenticada." });
+    const data = storage.getData();
+    data.global ||= {};
+    data.global.discordOAuthMembers ||= {};
+    data.global.discordOAuthMembers[String(req.discordUserId)] = {
+      accessToken: encryptOAuthToken(accessToken),
+      ...(refreshToken ? { refreshToken: encryptOAuthToken(refreshToken) } : {}),
+      username: String(discordUser.global_name || discordUser.username || "Membro").slice(0, 100),
+      avatar: discordUser.avatar || null,
+      updatedAt: new Date().toISOString()
+    };
+    await storage.save();
+    return res.json({ success: true, registered: true });
+  } catch (error) {
+    console.error("[OAUTH MEMBER REGISTER]", error.message);
+    return res.status(503).json({ success: false, error: error.message || "Não foi possível registrar a autorização." });
+  }
+});
+
+async function getMemberOAuthAccessToken(record) {
+  let accessToken = decryptOAuthToken(record.accessToken);
+  let check = await fetch("https://discord.com/api/v10/users/@me", { headers: { Authorization: "Bearer " + accessToken }, signal: AbortSignal.timeout(10000) });
+  if (check.ok) return accessToken;
+  if (!record.refreshToken) throw new Error("Autorização expirada; o membro precisa entrar novamente no Dashboard.");
+  const clientId = process.env.DISCORD_CLIENT_ID || "1565501078001426432";
+  const clientSecret = process.env.DISCORD_CLIENT_SECRET;
+  if (!clientSecret) throw new Error("DISCORD_CLIENT_SECRET não configurado para renovar autorizações.");
+  const refreshed = await fetch("https://discord.com/api/v10/oauth2/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, grant_type: "refresh_token", refresh_token: decryptOAuthToken(record.refreshToken) }),
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!refreshed.ok) throw new Error("Não foi possível renovar a autorização OAuth.");
+  const payload = await refreshed.json();
+  if (!payload.access_token) throw new Error("A renovação OAuth não retornou um token.");
+  record.accessToken = encryptOAuthToken(payload.access_token);
+  if (payload.refresh_token) record.refreshToken = encryptOAuthToken(payload.refresh_token);
+  record.updatedAt = new Date().toISOString();
+  return payload.access_token;
+}
+
+router.get("/owner/members", requireGlobalOwner, (req, res) => {
+  try {
+    const members = Object.entries(storage.getData().global?.discordOAuthMembers || {}).map(([id, item]) => ({
+      id, username: item.username || "Membro", avatar: item.avatar || null, updatedAt: item.updatedAt || null
+    }));
+    return res.json({ success: true, members });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: "Não foi possível carregar os membros autorizados." });
+  }
+});
+
+router.post("/owner/members/join", requireGlobalOwner, async (req, res) => {
+  try {
+    const guildId = String(req.body?.guildId || "");
+    const userIds = Array.isArray(req.body?.userIds) ? [...new Set(req.body.userIds.map(String))] : [];
+    if (!/^\\d{17,20}$/.test(guildId)) throw new Error("Selecione um servidor válido.");
+    if (!userIds.length || userIds.length > 50 || userIds.some(id => !/^\\d{17,20}$/.test(id))) throw new Error("Selecione de 1 a 50 membros autorizados.");
+    const client = getDiscordClient(req);
+    if (!client) throw new Error("Cliente Discord indisponível.");
+    const guild = await client.guilds.fetch(guildId);
+    const data = storage.getData();
+    const saved = data.global?.discordOAuthMembers || {};
+    const results = [];
+    for (const userId of userIds) {
+      const record = saved[userId];
+      if (!record?.accessToken) { results.push({ id: userId, status: "not_authorized" }); continue; }
+      try {
+        const accessToken = await getMemberOAuthAccessToken(record);
+        await guild.members.add(userId, { accessToken });
+        results.push({ id: userId, status: "joined" });
+      } catch (error) {
+        results.push({ id: userId, status: "failed", error: String(error.message || error).slice(0, 180) });
+      }
+    }
+    await storage.save();
+    return res.json({ success: true, results, joined: results.filter(item => item.status === "joined").length, failed: results.filter(item => item.status !== "joined").length });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível adicionar os membros." });
+  }
+});
 
 router.get("/owner/status", requireGlobalOwner, (req, res) => {
   res.json({
