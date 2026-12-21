@@ -440,6 +440,31 @@ router.get("/orders/:orderId/status", async (req, res) => {
   }
 });
 
+/* HISTÓRICO DE COMPRAS DO USUÁRIO AUTENTICADO */
+router.get("/orders", (req, res) => {
+  try {
+    const data = storage.getData();
+    const orders = Object.values(data.orders || {})
+      .filter(order => String(order.userId) === String(req.discordUserId))
+      .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
+      .slice(0, 50)
+      .map(order => ({
+        id: order.id,
+        type: order.type || "store",
+        guildName: order.guildName || "Servidor",
+        amount: Number(order.totalCents || 0) / 100,
+        paymentStatus: order.paymentStatus || order.status || "pending",
+        deliveryStatus: order.deliveryStatus || "pending",
+        createdAt: order.createdAt || null,
+        paidAt: order.paidAt || null
+      }));
+    return res.json({ success: true, orders });
+  } catch (error) {
+    console.error("[ORDER HISTORY]", error);
+    return res.status(500).json({ success: false, error: "Não foi possível carregar o histórico de pagamentos." });
+  }
+});
+
 /* SERVIDORES */
 
 router.get("/servers", async (req, res) => {
