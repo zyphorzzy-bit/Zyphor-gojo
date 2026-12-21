@@ -165,7 +165,7 @@ async function addCoins(guildId, userId, amount, reason = "Adição") {
 async function removeCoins(guildId, userId, amount, reason = "Remoção") {
   const value = validateAmount(amount);
 
-  return withLock(`${guildId}:${userId}`, async () => {
+  return withLock(`${guildId}:economy`, async () => {
     const account = getAccount(guildId, userId);
 
     if (account.balance < value) {
@@ -246,7 +246,7 @@ async function transfer(guildId, senderId, receiverId, amount) {
 }
 
 async function claimDaily(guildId, userId) {
-  return withLock(`${guildId}:${userId}`, async () => {
+  return withLock(`${guildId}:economy`, async () => {
     const economy = getEconomy(guildId);
     const account = getAccount(guildId, userId);
 
