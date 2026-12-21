@@ -2,6 +2,7 @@
 "use strict";
 
 const crypto = require("crypto");
+const QRCode = require("qrcode");
 const storage = require("./storage");
 const shop = require("./shop");
 const plans = require("./plans");
@@ -113,6 +114,7 @@ async function createPixCharge(orderId) {
       orderId: order.id,
       txid: order.wyvi.txid,
       pixCode: order.wyvi.pixCode,
+      qrCode: order.wyvi.qrCode || await QRCode.toDataURL(order.wyvi.pixCode, { errorCorrectionLevel: "M", margin: 2, width: 320 }),
       expiresAt: order.wyvi.expiresAt || null
     };
   }
@@ -161,9 +163,18 @@ async function createPixCharge(orderId) {
     throw new Error("A referência retornada pela Wyvi Pay não corresponde ao pedido.");
   }
 
+  const qrPayload = pix.qr_code || pix.qrcode || pix.qr_code_base64 || charge.qr_code || charge.qrcode || null;
+  let qrCode = null;
+  if (typeof qrPayload === "string" && qrPayload.trim()) {
+    qrCode = qrPayload.startsWith("data:image/") ? qrPayload : `data:image/png;base64,${qrPayload}`;
+  } else {
+    qrCode = await QRCode.toDataURL(pixCode, { errorCorrectionLevel: "M", margin: 2, width: 320 });
+  }
+
   order.wyvi = {
     txid,
     pixCode,
+    qrCode,
     expiresAt: charge.expira_em || charge.expires_at || null,
     createdAt: new Date().toISOString()
   };
@@ -178,6 +189,7 @@ async function createPixCharge(orderId) {
     orderId: order.id,
     txid,
     pixCode,
+    qrCode,
     expiresAt: order.wyvi.expiresAt
   };
 }
