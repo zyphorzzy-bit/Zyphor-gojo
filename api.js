@@ -1594,8 +1594,8 @@ router.post("/owner/members/join", requireGlobalOwner, async (req, res) => {
   try {
     const guildId = String(req.body?.guildId || "");
     const userIds = Array.isArray(req.body?.userIds) ? [...new Set(req.body.userIds.map(String))] : [];
-    if (!/^\\d{17,20}$/.test(guildId)) throw new Error("Selecione um servidor válido.");
-    if (!userIds.length || userIds.length > 50 || userIds.some(id => !/^\\d{17,20}$/.test(id))) throw new Error("Selecione de 1 a 50 membros autorizados.");
+    if (!/^\d{17,20}$/.test(guildId)) throw new Error("Selecione um servidor válido.");
+    if (!userIds.length || userIds.length > 50 || userIds.some(id => !/^\d{17,20}$/.test(id))) throw new Error("Selecione de 1 a 50 membros autorizados.");
     const client = getDiscordClient(req);
     if (!client) throw new Error("Cliente Discord indisponível.");
     const guild = await client.guilds.fetch(guildId);
