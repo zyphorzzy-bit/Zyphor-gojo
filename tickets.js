@@ -1074,6 +1074,19 @@ async function closeTicket(interaction, recordId) {
   }
 
   await save();
+  const ratingMenu = new StringSelectMenuBuilder()
+    .setCustomId(`gojo_ticket_rating:${interaction.guild.id}:${record.id}`)
+    .setPlaceholder("Escolha uma nota de 1 a 5")
+    .addOptions([1, 2, 3, 4, 5].map(value => ({ label: `${value} ${value === 1 ? "estrela" : "estrelas"}`, value: String(value), description: value === 5 ? "Atendimento excelente" : value === 1 ? "Atendimento ruim" : "Avaliar atendimento" })));
+  const ratingUser = await interaction.client.users.fetch(record.userId).catch(() => null);
+  if (ratingUser) {
+    await ratingUser.send({
+      content: `**Como foi seu atendimento?**\\nO ticket **#${record.number}** foi encerrado. Escolha uma nota de 1 a 5. Você só poderá avaliar este ticket uma vez.`,
+      components: [new ActionRowBuilder().addComponents(ratingMenu)],
+      allowedMentions: { parse: [] }
+    }).then(() => { record.feedbackRequestedAt = new Date().toISOString(); return save(); })
+      .catch(error => console.error("[GOJO TICKETS] Não foi possível enviar avaliação por DM:", error));
+  }
   await sendLog(
     interaction.guild,
     config,
@@ -1083,7 +1096,39 @@ async function closeTicket(interaction, recordId) {
   await interaction.editReply({ content: `${emojiMarkup("certo")} Ticket #${record.number} fechado e arquivado. O canal foi preservado em modo somente leitura.` });
 }
 
-function handleTicketInteraction(interaction) {
+async async function handleTicketInteraction(interaction) {
+  const id = interaction.customId || "";
+  if (interaction.isStringSelectMenu() && id.startsWith("gojo_ticket_rating:")) {
+    const [, guildId, recordId] = id.split(":");
+    const config = getTicketConfig(guildId);
+    const record = config.records[recordId];
+    if (!record || record.status !== "closed") {
+      await interaction.reply({ content: "Este ticket não está disponível para avaliação.", flags: EPHEMERAL });
+      return true;
+    }
+    if (String(interaction.user.id) !== String(record.userId)) {
+      await interaction.reply({ content: "Somente quem abriu o ticket pode avaliar este atendimento.", flags: EPHEMERAL });
+      return true;
+    }
+    if (record.feedback?.submittedAt) {
+      await interaction.reply({ content: "Você já avaliou este atendimento. Obrigado pelo feedback!", flags: EPHEMERAL });
+      return true;
+    }
+    const rating = Number(interaction.values?.[0]);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      await interaction.reply({ content: "Nota inválida.", flags: EPHEMERAL });
+      return true;
+    }
+    record.feedback = { rating, submittedAt: new Date().toISOString(), userId: interaction.user.id };
+    await save();
+    const guild = global.client?.guilds?.cache?.get(String(guildId));
+    if (guild) {
+      await sendLog(guild, config,
+        `**AVALIAÇÃO DE ATENDIMENTO**\\n**Nota:** ${rating}/5 ${"★".repeat(rating)}\\n**Ticket:** #${record.number}\\n**Usuário:** <@${record.userId}>\\n**Staff responsável:** ${record.assignedTo ? `<@${record.assignedTo}>` : record.closedBy ? `<@${record.closedBy}>` : "Não identificado"}\\n**Assunto:** ${record.subject || record.category || "Não informado"}`);
+    }
+    await interaction.update({ content: `Obrigado! Sua avaliação de **${rating}/5** foi registrada.`, components: [] });
+    return true;
+  }
   if (!interaction.guild) return false;
 
   const id = interaction.customId || "";
