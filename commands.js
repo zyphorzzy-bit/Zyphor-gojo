@@ -1675,6 +1675,10 @@ const slashCommands = [
     .setName("ajuda")
     .setDescription("Mostrar os comandos e recursos do Gojo"),
   new SlashCommandBuilder()
+    .setName("feedback")
+    .setDescription("Enviar uma avaliação ou sugestão sobre o Gojo")
+    .setDMPermission(false),
+  new SlashCommandBuilder()
     .setName("userinfo")
     .setDescription("Consultar informações de um usuário")
     .addUserOption(option => option.setName("usuario").setDescription("Usuário para consultar").setRequired(false)),
@@ -1698,6 +1702,16 @@ async function handleSlashInteraction(interaction) {
       interaction,
       `## ${EMOJIS.online} Gojo está online\n**Latência:** ${latency}ms\n**API Discord:** ${apiLatency}ms`
     );
+    return true;
+  }
+
+  if (interaction.commandName === "feedback") {
+    if (!interaction.guild) { await replyV2(interaction, "O feedback só pode ser enviado dentro de um servidor."); return true; }
+    await interaction.showModal(makeModal("gojo_feedback_submit", "Enviar feedback", [
+      makeInput("feedback_rating", "Avaliação (1 a 5)", "Ex: 5"),
+      makeInput("feedback_subject", "Assunto", "Sugestão, bug, elogio..."),
+      makeInput("feedback_text", "Seu feedback", "Conte o que podemos melhorar", true, TextInputStyle.Paragraph, 1000)
+    ]));
     return true;
   }
 
@@ -1776,6 +1790,25 @@ async function handleSlashInteraction(interaction) {
 // INTERAÇÕES DO CONFIG
 
 async function handleConfigInteraction(interaction) {
+  if (interaction.isModalSubmit() && interaction.customId === "gojo_feedback_submit") {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    try {
+      const rating = Number(getField(interaction, "feedback_rating"));
+      const subject = getField(interaction, "feedback_subject");
+      const body = getField(interaction, "feedback_text");
+      if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw new Error("A avaliação deve ser um número de 1 a 5.");
+      const logs = require("./logs");
+      const cfg = logs.getConfig(interaction.guildId);
+      const channel = await interaction.guild.channels.fetch(cfg.channels.feedback || cfg.channels.server).catch(() => null);
+      if (!channel?.isTextBased()) throw new Error("Ative os logs do servidor para receber feedbacks.");
+      const { EmbedBuilder } = require("discord.js");
+      const embed = new EmbedBuilder().setColor(0x22C7D8).setAuthor({ name: "ZYPhor • Feedback da comunidade", iconURL: interaction.user.displayAvatarURL() }).setTitle(subject.slice(0, 240)).setDescription(body.slice(0, 3900)).addFields({ name: "Avaliação", value: "⭐".repeat(rating) + " (" + rating + "/5)", inline: true }, { name: "Enviado por", value: "<@" + interaction.user.id + ">", inline: true }).setFooter({ text: "Gojo Feedback • Obrigado por ajudar a melhorar" }).setTimestamp();
+      await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+      await logs.record(interaction.guildId, "feedback_submitted", { userId: interaction.user.id, rating, subject });
+      await interaction.editReply({ content: "Seu feedback foi enviado! Obrigado por ajudar a melhorar o Gojo. 💠" });
+    } catch (error) { await interaction.editReply({ content: String(error.message || "Não foi possível enviar o feedback.") }); }
+    return true;
+  }
   if (await handleOwnerModal(interaction)) return true;
   if (await handleOwnerSelect(interaction)) return true;
   if (await handleConfigModal(interaction)) return true;
