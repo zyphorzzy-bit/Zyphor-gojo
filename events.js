@@ -10,6 +10,7 @@ const prefixes = require("./prefixes");
 const moderation = require("./moderation");
 const usernameSniper = require("./username_sniper");
 const ai = require("./ai");
+const tickets = require("./tickets");
 
 function registerEvents(client) {
   client.on(Events.GuildMemberAdd, async member => {
@@ -150,9 +151,24 @@ function registerEvents(client) {
       }
 
       const aiConfig = ai.getGuildConfig(message.guild.id);
-      if (aiConfig.enabled && aiConfig.channelId === message.channel.id) {
+      const ticketRecord = tickets.getTicketByChannel(message.guild.id, message.channel.id);
+      const isAIChannel = aiConfig.enabled && aiConfig.channelId === message.channel.id;
+      const isAITicket = aiConfig.enabled && aiConfig.ticketEnabled && Boolean(ticketRecord);
+      if (isAIChannel || isAITicket) {
         try {
           await message.channel.sendTyping().catch(() => null);
+          const wantsStaff = /\b(staff|atendente|suporte humano|falar com (uma pessoa|algu[eé]m))\b/i.test(message.content || "");
+          if (wantsStaff && aiConfig.staffChannelId) {
+            const staffChannel = await message.guild.channels.fetch(aiConfig.staffChannelId).catch(() => null);
+            if (staffChannel?.isTextBased()) {
+              await staffChannel.send({
+                content: "Pedido de atendimento humano de <@" + message.author.id + "> em <#" + message.channel.id + ">:\n" + String(message.content || "").slice(0, 1200),
+                allowedMentions: { users: [message.author.id], parse: [] }
+              });
+              await message.reply({ content: "Encaminhei seu pedido para a equipe. Aguarde por aqui!", allowedMentions: { repliedUser: false, parse: [] } });
+              return;
+            }
+          }
           const answer = await ai.chat({
             userId: message.author.id,
             guildId: message.guild.id,
