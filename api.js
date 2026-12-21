@@ -806,11 +806,14 @@ router.get(
   "/servers/:guildId/username-sniper",
   requireGuildAccess,
   verifyGuildMembership,
-  (req, res) => {
+  async (req, res) => {
+    const available = plans.hasFeature(req.guildId, "username_sniper");
+    let config = usernameSniper.getConfig(req.guildId);
+    if (!available && config.enabled) config = await usernameSniper.disable(req.guildId);
     return res.json({
       success: true,
-      available: plans.hasFeature(req.guildId, "username_sniper"),
-      sniper: sanitizeValue(usernameSniper.getConfig(req.guildId))
+      available,
+      sniper: sanitizeValue(config)
     });
   }
 );
