@@ -7,13 +7,15 @@ const DEFAULT_CONFIG = {
     enabled: true,
     maxMessages: 6,
     intervalMs: 5000,
-    action: "delete"
+    deleteMessages: true,
+    action: "timeout"
   },
 
   antiFlood: {
     enabled: true,
     maxDuplicates: 4,
     intervalMs: 10000,
+    deleteMessages: true,
     action: "timeout"
   },
 
@@ -22,13 +24,15 @@ const DEFAULT_CONFIG = {
     blockInvites: true,
     blockExternalLinks: false,
     allowedDomains: [],
-    action: "delete"
+    deleteMessages: true,
+    action: "warn"
   },
 
   antiMentions: {
     enabled: true,
     maxMentions: 5,
-    action: "delete"
+    deleteMessages: true,
+    action: "timeout"
   },
 
   ignoredChannels: [],
@@ -284,7 +288,7 @@ async function configure(guildId, changes) {
       }
       const next = { ...config[key] };
       for (const [field, item] of Object.entries(value)) {
-        if (field === "enabled" || field === "blockInvites" || field === "blockExternalLinks") {
+        if (field === "enabled" || field === "deleteMessages" || field === "blockInvites" || field === "blockExternalLinks") {
           if (typeof item !== "boolean") throw new Error("Opção inválida: " + field);
           next[field] = item;
         } else if (field === "action") {
