@@ -18,6 +18,7 @@ const instagram = require("./instagram");
 const moderation = require("./moderation");
 const prefixes = require("./prefixes");
 const welcome = require("./welcome");
+const tickets = require("./tickets");
 
 const MAX_PROFILE_IMAGE_BYTES = 8 * 1024 * 1024;
 
@@ -1084,6 +1085,63 @@ router.put("/servers/:guildId/welcome", requireGuildAccess, verifyGuildMembershi
     return res.json({ success: true, welcome: sanitizeValue(config), message: "Mensagens atualizadas." });
   } catch (error) {
     return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar as mensagens." });
+  }
+});
+
+/* CONFIGURAÇÃO DE TICKETS */
+router.get("/servers/:guildId/tickets", requireGuildAccess, verifyGuildMembership, (req, res) => {
+  try {
+    const config = tickets.getTicketConfig(req.guildId);
+    return res.json({
+      success: true,
+      tickets: sanitizeValue(config),
+      channels: [...req.guild.channels.cache.values()]
+        .filter(channel => channel.type === 0)
+        .map(channel => ({ id: channel.id, name: channel.name })),
+      categories: [...req.guild.channels.cache.values()]
+        .filter(channel => channel.type === 4)
+        .map(channel => ({ id: channel.id, name: channel.name })),
+      roles: [...req.guild.roles.cache.values()]
+        .filter(role => role.id !== req.guild.id && !role.managed)
+        .map(role => ({ id: role.id, name: role.name }))
+    });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível carregar os tickets." });
+  }
+});
+router.put("/servers/:guildId/tickets", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const changes = {};
+    if (body.enabled !== undefined) {
+      if (typeof body.enabled !== "boolean") throw new Error("Ativação inválida.");
+      changes.enabled = body.enabled;
+    }
+    if (body.creationMode !== undefined) {
+      if (!["channel", "thread"].includes(body.creationMode)) throw new Error("Escolha canal ou tópico privado.");
+      changes.creationMode = body.creationMode;
+    }
+    if (body.categoryId !== undefined) {
+      const category = body.categoryId ? req.guild.channels.cache.get(body.categoryId) : null;
+      if (body.categoryId && category?.type !== 4) throw new Error("Selecione uma categoria válida.");
+      changes.categoryId = body.categoryId || null;
+    }
+    if (body.parentChannelId !== undefined) {
+      const parent = body.parentChannelId ? req.guild.channels.cache.get(body.parentChannelId) : null;
+      if (body.parentChannelId && parent?.type !== 0) throw new Error("Para tópicos, selecione um canal de texto válido.");
+      changes.parentChannelId = body.parentChannelId || null;
+    }
+    for (const key of ["supportRoleId", "logChannelId"]) {
+      if (body[key] !== undefined) {
+        const value = body[key] || null;
+        if (value && (key === "supportRoleId" ? !req.guild.roles.cache.has(value) : !req.guild.channels.cache.get(value)?.isTextBased?.())) throw new Error("Cargo ou canal de logs inválido.");
+        changes[key] = value;
+      }
+    }
+    const saved = await tickets.configureTickets(req.guildId, changes);
+    return res.json({ success: true, tickets: sanitizeValue(saved) });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar os tickets." });
   }
 });
 
