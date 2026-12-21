@@ -15,6 +15,7 @@ const {
 
 const storage = require("./storage");
 const utils = require("./utils");
+const messageFormat = require("./message_format");
 
 const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL = MessageFlags.Ephemeral;
@@ -47,6 +48,7 @@ function getShop(guildId) {
     history: []
   };
 
+  server.shop.format ??= "v2";
   server.shop.products ??= {};
   server.shop.carts ??= {};
   server.shop.history ??= [];
