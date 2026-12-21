@@ -196,6 +196,11 @@ function registerEvents(client) {
               return;
             }
           }
+          const action = await ai.executeConfigurationRequest({ guild: message.guild, member: message.member, message: message.content });
+          if (action?.handled) {
+            await message.reply({ content: action.response, allowedMentions: { repliedUser: false, parse: [] } });
+            return;
+          }
           const answer = await ai.chat({
             userId: message.author.id,
             guildId: message.guild.id,
