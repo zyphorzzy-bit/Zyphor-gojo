@@ -133,7 +133,7 @@ async function createPixCharge(orderId) {
       meio: "pix",
       descricao: `Pedido Gojo ${order.id}`,
       referencia: order.id,
-      expira_em_segundos: 1800
+      expira_em_segundos: 300
     }
   });
 
