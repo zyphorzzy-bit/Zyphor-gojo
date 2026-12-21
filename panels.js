@@ -37,6 +37,7 @@ function getPanelConfig(guildId) {
   const server = storage.getServer(guildId);
 
   server.panels ??= {};
+  server.panels.defaultFormat ??= "v2";
   server.panels.items ??= {};
   server.panels.history ??= [];
 
@@ -158,7 +159,7 @@ function createDefaultPanel(options = {}) {
 
 async function createPanel(guildId, options = {}) {
   const config = getPanelConfig(guildId);
-  const panel = createDefaultPanel(options);
+  const panel = createDefaultPanel({ ...options, format: options.format || config.defaultFormat });
 
   if (config.items[panel.id]) {
     throw new Error("ID de painel já existente.");
