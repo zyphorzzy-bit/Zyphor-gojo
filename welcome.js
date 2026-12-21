@@ -183,7 +183,11 @@ async function updateWelcomeConfig(guildId, changes) {
   ];
 
   for (const [key, value] of Object.entries(changes)) {
-    if (!allowedFields.includes(key)) continue;\n    if (key === "format" || key === "goodbyeFormat") { config[key] = messageFormat.normalizeFormat(value); continue; }
+    if (!allowedFields.includes(key)) continue;
+    if (key === "format" || key === "goodbyeFormat") {
+      config[key] = messageFormat.normalizeFormat(value);
+      continue;
+    }
 
     if (
       ["enabled", "goodbyeEnabled"].includes(key) &&
