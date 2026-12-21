@@ -35,6 +35,7 @@ function getConfig(guildId) {
     counter: 0
   };
 
+  server.giveaways.format ??= "v2";
   server.giveaways.active ??= {};
   server.giveaways.history ??= {};
   server.giveaways.counter ??= 0;
@@ -56,47 +57,29 @@ function validImage(url) {
 }
 
 function buildGiveawayComponents(giveaway) {
-  const container = new ContainerBuilder()
-    .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(
-        `## ${EMOJIS.festa} ${giveaway.title}\n` +
-        `${giveaway.description || "Participe do sorteio!"}\n\n` +
-        `**Prêmio:** ${giveaway.prize}\n` +
-        `**Ganhadores:** ${giveaway.winnerCount}\n` +
-        `**Participantes:** ${giveaway.participants.length}\n` +
-        `**Encerramento:** <t:${Math.floor(giveaway.endsAt / 1000)}:F>\n` +
-        `**Organizador:** <@${giveaway.hostId}>\n\n` +
-        (giveaway.status === "active"
-          ? "Clique no botão abaixo para participar."
-          : "**SORTEIO ENCERRADO**")
-      )
-    );
-
-  if (giveaway.image && validImage(giveaway.image)) {
-    container.addMediaGalleryComponents(
-      new MediaGalleryBuilder().addItems(
-        new MediaGalleryItemBuilder().setURL(giveaway.image)
-      )
-    );
-  }
-
-  if (giveaway.status === "active") {
-    container.addActionRowComponents(
-      new ActionRowBuilder().addComponents(
+  const buttonRows = giveaway.status === "active"
+    ? [new ActionRowBuilder().addComponents(
         new ButtonBuilder()
           .setCustomId(`gojo_giveaway_join:${giveaway.id}`)
           .setLabel("Participar")
           .setStyle(ButtonStyle.Success)
-          .setDisabled(false)
-      )
-    );
-  }
-
-  return {
-    flags: V2,
-    components: [container],
+      )]
+    : [];
+  return messageFormat.buildMessage({
+    format: giveaway.format || "v2",
+    title: `${EMOJIS.festa} ${giveaway.title}`,
+    description:
+      `${giveaway.description || "Participe do sorteio!"}\n\n` +
+      `**Prêmio:** ${giveaway.prize}\n` +
+      `**Ganhadores:** ${giveaway.winnerCount}\n` +
+      `**Participantes:** ${giveaway.participants.length}\n` +
+      `**Encerramento:** <t:${Math.floor(giveaway.endsAt / 1000)}:F>\n` +
+      `**Organizador:** <@${giveaway.hostId}>\n\n` +
+      (giveaway.status === "active" ? "Clique no botão abaixo para participar." : "**SORTEIO ENCERRADO**"),
+    image: giveaway.image && validImage(giveaway.image) ? giveaway.image : null,
+    components: buttonRows,
     allowedMentions: { parse: [] }
-  };
+  });
 }
 
 async function publishGiveaway(guild, channelId, options) {
@@ -156,7 +139,8 @@ async function publishGiveaway(guild, channelId, options) {
     endsAt: Date.now() + duration,
     participants: [],
     winners: [],
-    status: "active",\n    format: config.format || "v2"
+    status: "active",
+    format: config.format || "v2",\n    format: config.format || "v2"
   };
 
   config.counter++;
