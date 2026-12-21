@@ -3,6 +3,8 @@
 
 const express = require("express");
 const crypto = require("crypto");
+const dns = require("node:dns").promises;
+const net = require("node:net");
 
 const storage = require("./storage");
 const plans = require("./plans");
@@ -15,6 +17,90 @@ const ai = require("./ai");
 const instagram = require("./instagram");
 const moderation = require("./moderation");
 const prefixes = require("./prefixes");
+
+const MAX_PROFILE_IMAGE_BYTES = 8 * 1024 * 1024;
+
+function isPrivateAddress(address) {
+  const value = String(address || "").toLowerCase();
+  const version = net.isIP(value);
+  if (version === 4) {
+    const octets = value.split(".").map(Number);
+    const [a, b, c] = octets;
+    return a === 0 || a === 10 || a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 192 && b === 0 && c === 0) ||
+      (a === 192 && b === 0 && c === 2) ||
+      (a === 198 && (b === 18 || b === 19 || b === 51)) ||
+      (a === 203 && b === 0 && c === 113) ||
+      a >= 224;
+  }
+  if (version === 6) {
+    return value === "::" || value === "::1" ||
+      value.startsWith("::ffff:") ||
+      value.startsWith("fc") || value.startsWith("fd") ||
+      /^fe[89ab]/.test(value) || value.startsWith("ff") ||
+      value.startsWith("2001:db8:");
+  }
+  return true;
+}
+
+async function fetchGuildProfileImage(source, field) {
+  let url;
+  try {
+    url = new URL(source);
+  } catch {
+    throw new Error("URL inválida para " + field + ".");
+  }
+
+  if (url.protocol !== "https:" || url.username || url.password ||
+      (url.port && url.port !== "443")) {
+    throw new Error("Use uma URL HTTPS pública para " + field + ".");
+  }
+
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  const addresses = await dns.lookup(host, { all: true, verbatim: true }).catch(() => []);
+  if (!addresses.length || addresses.some(item => isPrivateAddress(item.address))) {
+    throw new Error("O endereço de " + field + " não é um host público permitido.");
+  }
+
+  const response = await fetch(url, {
+    method: "GET",
+    redirect: "error",
+    signal: AbortSignal.timeout(12000),
+    headers: { Accept: "image/png,image/jpeg,image/webp,image/gif" }
+  });
+
+  if (!response.ok) throw new Error("Não foi possível baixar a imagem de " + field + ".");
+  const contentType = String(response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(contentType)) {
+    throw new Error("A imagem de " + field + " precisa ser PNG, JPG, WEBP ou GIF.");
+  }
+
+  const declaredSize = Number(response.headers.get("content-length") || 0);
+  if (declaredSize > MAX_PROFILE_IMAGE_BYTES) {
+    throw new Error("A imagem de " + field + " ultrapassa 8 MB.");
+  }
+
+  if (!response.body) throw new Error("A imagem de " + field + " veio vazia.");
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_PROFILE_IMAGE_BYTES) {
+      await reader.cancel().catch(() => {});
+      throw new Error("A imagem de " + field + " ultrapassa 8 MB.");
+    }
+    chunks.push(Buffer.from(value));
+  }
+  if (!total) throw new Error("A imagem de " + field + " veio vazia.");
+  return Buffer.concat(chunks, total);
+}
 
 const router = express.Router();
 
@@ -985,30 +1071,36 @@ router.get(
   "/servers/:guildId/identity",
   requireGuildAccess,
   verifyGuildMembership,
-  (req, res) => {
-    const server = storage.getServer(req.guildId);
-    res.json({
-      success: true,
-      identity: sanitizeValue(server.identity || {
-        avatarUrl: "",
-        bannerUrl: "",
-        name: "",
-        bio: "",
-        enabled: {
-          avatar: false,
-          banner: false,
-          name: false,
-          bio: false
-        }
-      }),
-      capabilities: {
-        avatar: plans.hasFeature(req.guildId, "custom_avatar"),
-        banner: plans.hasFeature(req.guildId, "custom_banner"),
-        name: plans.hasFeature(req.guildId, "custom_name"),
-        bio: plans.hasFeature(req.guildId, "custom_bio")
-      },
-      note: "Avatar e banner são identidade visual exibida nos painéis do servidor. O Discord não permite avatar ou banner diferente por servidor para a conta global do bot; o apelido pode ser aplicado individualmente."
-    });
+  async (req, res) => {
+    try {
+      const server = storage.getServer(req.guildId);
+      const me = req.guild.members.me || await req.guild.members.fetchMe().catch(() => null);
+      return res.json({
+        success: true,
+        identity: sanitizeValue(server.identity || {
+          avatarUrl: "",
+          bannerUrl: "",
+          name: "",
+          bio: "",
+          enabled: { avatar: false, banner: false, name: false, bio: false }
+        }),
+        profile: me ? {
+          avatarUrl: me.displayAvatarURL({ extension: "png", size: 256 }),
+          bannerUrl: me.displayBannerURL({ extension: "png", size: 512 }) || "",
+          name: me.nickname || "",
+          bio: me.bio || ""
+        } : null,
+        capabilities: {
+          avatar: plans.hasFeature(req.guildId, "custom_avatar"),
+          banner: plans.hasFeature(req.guildId, "custom_banner"),
+          name: plans.hasFeature(req.guildId, "custom_name"),
+          bio: plans.hasFeature(req.guildId, "custom_bio")
+        },
+        note: "Avatar, banner, bio e apelido são aplicados ao perfil do Gojo dentro deste servidor. Cada servidor pode ter sua própria identidade."
+      });
+    } catch (error) {
+      return res.status(400).json({ success: false, error: error.message || "Não foi possível carregar o perfil do Gojo." });
+    }
   }
 );
 
@@ -1060,7 +1152,7 @@ router.put(
       if (body.name !== undefined) {
         if (!plans.hasFeature(req.guildId, "custom_name")) throw new Error("Nome personalizado exige VIP ativo.");
         const value = String(body.name || "").trim();
-        if (value.length > 32) throw new Error("O apelido pode ter no máximo 32 caracteres.");
+        if (value.length > 32) throw new Error("O nome pode ter no máximo 32 caracteres.");
         identity.name = value;
       }
 
@@ -1077,8 +1169,7 @@ router.put(
         }
         for (const key of ["avatar", "banner", "name", "bio"]) {
           if (body.enabled[key] === undefined) continue;
-          const feature = "custom_" + key;
-          if (!plans.hasFeature(req.guildId, feature)) {
+          if (!plans.hasFeature(req.guildId, "custom_" + key)) {
             throw new Error("Este controle exige VIP ativo: " + key);
           }
           if (typeof body.enabled[key] !== "boolean") throw new Error("Controle inválido: " + key);
@@ -1086,33 +1177,47 @@ router.put(
         }
       }
 
-      current.identity = identity;
+      if (identity.enabled.avatar && !identity.avatarUrl) throw new Error("Informe a URL do avatar antes de ativá-lo.");
+      if (identity.enabled.banner && !identity.bannerUrl) throw new Error("Informe a URL do banner antes de ativá-lo.");
+      if (identity.enabled.name && !identity.name) throw new Error("Informe o nome antes de ativá-lo.");
 
-      if (identity.enabled.name && identity.name) {
+      const edit = {};
+      if (identity.enabled.avatar) edit.avatar = await fetchGuildProfileImage(identity.avatarUrl, "avatar");
+      else edit.avatar = null;
+      if (identity.enabled.banner) edit.banner = await fetchGuildProfileImage(identity.bannerUrl, "banner");
+      else edit.banner = null;
+      edit.bio = identity.enabled.bio ? (identity.bio || null) : null;
+      edit.nick = identity.enabled.name ? identity.name : null;
+      edit.reason = "Personalização do Gojo pelo ZYPhor Dashboard";
+
+      if (identity.enabled.name) {
         const me = req.guild.members.me || await req.guild.members.fetchMe().catch(() => null);
-        if (!me) throw new Error("Não consegui localizar o Gojo no servidor.");
+        if (!me) throw new Error("Não consegui localizar o Gojo neste servidor.");
         if (!me.permissions.has("ChangeNickname")) {
           throw new Error("O Gojo precisa da permissão Alterar apelido.");
         }
-        await me.setNickname(identity.name, "Personalização do ZYPhor Dashboard");
-      } else if (body.enabled?.name === false || body.name === "") {
-        const me = req.guild.members.me || await req.guild.members.fetchMe().catch(() => null);
-        if (me?.permissions.has("ChangeNickname")) {
-          await me.setNickname(null, "Personalização do ZYPhor Dashboard desativada").catch(() => null);
-        }
       }
 
+      await req.guild.members.editMe(edit);
+      current.identity = identity;
       await storage.save();
+
+      const updated = await req.guild.members.fetchMe().catch(() => null);
       return res.json({
         success: true,
-        message: "Identidade do servidor salva.",
+        message: "Perfil do Gojo atualizado neste servidor.",
         identity: sanitizeValue(identity),
-        note: "Avatar e banner ficam disponíveis para a identidade visual dos painéis deste servidor. O avatar global do bot não é alterado."
+        profile: updated ? {
+          avatarUrl: updated.displayAvatarURL({ extension: "png", size: 256 }),
+          bannerUrl: updated.displayBannerURL({ extension: "png", size: 512 }) || "",
+          name: updated.nickname || "",
+          bio: updated.bio || ""
+        } : null
       });
     } catch (error) {
       return res.status(400).json({
         success: false,
-        error: error.message || "Não foi possível salvar a identidade."
+        error: error.message || "Não foi possível atualizar o perfil do Gojo."
       });
     }
   }
