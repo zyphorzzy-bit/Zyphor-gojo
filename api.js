@@ -797,6 +797,30 @@ router.get("/servers/:guildId/instagram", requireGuildAccess, verifyGuildMembers
   }
 });
 
+router.get("/servers/:guildId/instagram/posts", requireGuildAccess, verifyGuildMembership, (req, res) => {
+  return res.json({ success: true, posts: sanitizeValue(instagram.listPosts(req.guildId, { includePending: true, limit: 50 })) });
+});
+
+router.post("/servers/:guildId/instagram/posts/:postId/approve", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    const post = await instagram.approvePost(req.guildId, req.params.postId, req.discordUserId);
+    const config = instagram.getInstagramStatus(req.guildId);
+    const channel = config.feedChannelId ? await req.guild.channels.fetch(config.feedChannelId).catch(() => null) : null;
+    if (channel?.isTextBased()) {
+      const sent = await channel.send({
+        content: (instagram.getEmojiSettings(req.guildId).instagram || "📸") + " **Publicação aprovada**\n" + (post.caption || "") + (post.mediaUrl ? "\n" + post.mediaUrl : ""),
+        allowedMentions: { parse: [] }
+      });
+      const emojis = instagram.getEmojiSettings(req.guildId);
+      await sent.react(emojis.like).catch(() => null);
+      if (emojis.heart !== emojis.like) await sent.react(emojis.heart).catch(() => null);
+    }
+    return res.json({ success: true, post: sanitizeValue(post) });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível aprovar a publicação." });
+  }
+});
+
 router.put("/servers/:guildId/instagram", requireGuildAccess, verifyGuildMembership, async (req, res) => {
   try {
     const body = req.body || {};
