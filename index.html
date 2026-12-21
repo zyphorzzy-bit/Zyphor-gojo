@@ -3,38 +3,73 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#090d12">
-  <title>ZYPhor Gojo</title>
+  <meta name="theme-color" content="#080d12">
+  <meta name="description" content="ZYPhor Gojo — ferramentas para proteger, organizar e movimentar sua comunidade Discord.">
+  <title>Gojo — ZYPhor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <style>
-    :root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-    *{box-sizing:border-box}
-    body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -15%,#123442 0,transparent 48%),#090d12;color:#f4f7f9;display:grid;place-items:center;padding:24px}
-    main{width:min(100%,720px);text-align:center;border:1px solid #26343d;background:rgba(14,20,26,.92);border-radius:24px;padding:clamp(28px,6vw,56px);box-shadow:0 24px 80px #0008}
-    .mark{width:66px;height:66px;margin:0 auto 22px;border:1px solid #38c9e8;border-radius:20px;display:grid;place-items:center;color:#55d8f3;font-size:28px;font-weight:900;letter-spacing:-3px;box-shadow:0 0 32px #1bbbd52b}
-    .brand{font-size:13px;letter-spacing:.24em;color:#7edff1;font-weight:800}
-    h1{font-size:clamp(34px,8vw,58px);letter-spacing:-.05em;margin:12px 0}
-    p{color:#aab7c0;line-height:1.7;margin:0 auto;max-width:520px}
-    .status{display:inline-flex;align-items:center;gap:9px;margin:26px 0 30px;padding:9px 14px;border:1px solid #31414b;border-radius:999px;color:#c7d3da;font-size:13px}
-    .dot{width:8px;height:8px;border-radius:50%;background:#54cde8;box-shadow:0 0 12px #54cde8}
-    nav{display:flex;justify-content:center;flex-wrap:wrap;gap:12px}
-    a{display:inline-block;text-decoration:none;padding:13px 19px;border-radius:12px;font-weight:700;font-size:14px}
-    .primary{background:#42c6e3;color:#061116}
-    .secondary{border:1px solid #34434d;color:#e8f1f5}
-    footer{margin-top:34px;color:#667781;font-size:12px}
+    :root{color-scheme:dark;--bg:#080d12;--panel:#101820;--panel2:#131e27;--line:#263943;--muted:#9aaab4;--cyan:#67e8f9;--cyan2:#22c6df;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;scroll-behavior:smooth}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 78% 4%,#0c526033,transparent 30%),radial-gradient(ellipse at 12% 35%,#12313b30,transparent 35%),var(--bg);color:#f3f8fa}a{color:inherit;text-decoration:none}button{font:inherit}
+    .wrap{width:min(1160px,calc(100% - 40px));margin:auto}.top{position:sticky;top:0;z-index:10;border-bottom:1px solid #263943aa;background:#080d12dc;backdrop-filter:blur(18px)}.nav{height:76px;display:flex;align-items:center;justify-content:space-between;gap:22px}.brand{display:flex;align-items:center;gap:12px;font-weight:900;letter-spacing:.04em}.brand img{width:43px;height:43px;object-fit:contain;background:#f5f7f8;border:1px solid #67e8f955;border-radius:14px}.brand small{display:block;color:var(--cyan);font-size:9px;letter-spacing:.22em;margin-top:3px}.links{display:flex;align-items:center;gap:24px;color:#b7c5cc;font-size:12px;font-weight:700}.links a:hover{color:var(--cyan)}.actions{display:flex;align-items:center;gap:10px}.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:12px 17px;border-radius:11px;font-size:12px;font-weight:800;border:1px solid #344954;background:#111b22;color:#eefaff;transition:.2s}.btn:hover{transform:translateY(-2px);border-color:var(--cyan)}.btn.primary{background:var(--cyan);color:#061116;border-color:var(--cyan);box-shadow:0 8px 30px #22d3ee22}.menu{display:none;background:transparent;border:1px solid var(--line);color:white;border-radius:10px;padding:9px}
+    .hero{padding:82px 0 76px;display:grid;grid-template-columns:1.1fr .9fr;align-items:center;gap:48px;min-height:590px}.eyebrow{display:inline-flex;align-items:center;gap:8px;border:1px solid #2b6976;background:#0e2931;color:var(--cyan);border-radius:999px;padding:8px 12px;font-size:10px;font-weight:900;letter-spacing:.13em}.eyebrow i{width:7px;height:7px;background:var(--cyan);border-radius:50%;box-shadow:0 0 12px var(--cyan)}h1{font-size:clamp(48px,7vw,82px);line-height:.98;letter-spacing:-.075em;margin:23px 0 18px}h1 span{color:var(--cyan)}.lead{max-width:590px;color:#a9b8c1;line-height:1.85;font-size:15px}.hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:29px}.trust{display:flex;gap:22px;flex-wrap:wrap;margin-top:31px;color:#84959f;font-size:10px}.trust span{display:flex;align-items:center;gap:7px}.trust b{color:#d9e6eb}.art{position:relative;min-height:390px;display:grid;place-items:center}.orb{position:absolute;width:min(390px,85vw);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#1a829044 0,#0c394b35 43%,transparent 70%);filter:blur(8px)}.mascot{position:relative;width:min(340px,80%);aspect-ratio:1;object-fit:contain;filter:drop-shadow(0 24px 55px #000b);animation:float 5s ease-in-out infinite}.art-card{position:absolute;bottom:15px;left:0;border:1px solid #31515c;background:#101a20e8;border-radius:14px;padding:13px 16px;box-shadow:0 15px 45px #0008}.art-card b{display:block;font-size:12px}.art-card small{display:block;color:var(--muted);font-size:10px;margin-top:5px}.art-card.right{left:auto;right:0;top:38px;bottom:auto}.art-card .mini{color:var(--cyan);font-size:9px;font-weight:900;letter-spacing:.12em}@keyframes float{50%{transform:translateY(-10px)}}
+    section.block{padding:70px 0;border-top:1px solid #1c2a32}.section-head{text-align:center;max-width:680px;margin:0 auto 35px}.kicker{color:var(--cyan);font-size:10px;font-weight:900;letter-spacing:.18em}.section-head h2{font-size:clamp(28px,4vw,43px);letter-spacing:-.055em;margin:12px 0}.section-head p{color:var(--muted);font-size:13px;line-height:1.8;margin:0}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.feature{border:1px solid var(--line);border-radius:17px;padding:22px;background:linear-gradient(145deg,#131e26,#0e151b);min-height:174px;transition:.2s}.feature:hover{transform:translateY(-4px);border-color:#39717d}.ico{width:39px;height:39px;border-radius:12px;display:grid;place-items:center;background:#12303a;color:var(--cyan);font-size:18px}.feature h3{font-size:14px;margin:17px 0 8px}.feature p{font-size:11px;color:#91a2ad;line-height:1.75;margin:0}
+    .assistant{display:grid;grid-template-columns:.8fr 1.2fr;gap:30px;align-items:center;border:1px solid #2b4650;border-radius:22px;padding:clamp(22px,4vw,38px);background:linear-gradient(135deg,#12232b,#0d151b 65%);box-shadow:0 25px 80px #0003}.assistant h2{font-size:clamp(26px,4vw,38px);letter-spacing:-.05em;margin:12px 0}.assistant p{color:var(--muted);font-size:12px;line-height:1.8}.chat{border:1px solid #2b3d46;border-radius:16px;background:#0a1116;padding:17px}.chat-top{display:flex;align-items:center;gap:10px;border-bottom:1px solid #24343c;padding-bottom:13px;margin-bottom:14px}.chat-top img{width:32px;height:32px;object-fit:contain;background:white;border-radius:10px}.chat-top b{font-size:11px}.chat-top small{display:block;color:#7f929d;font-size:9px;margin-top:3px}.bubble{max-width:90%;padding:12px 13px;border-radius:12px;font-size:10px;line-height:1.7;margin:9px 0}.bubble.user{margin-left:auto;background:#12323b;color:#dffbff}.bubble.bot{background:#172129;color:#c6d4da}.approval{border:1px solid #31515c;background:#101c22;border-radius:11px;padding:12px;margin-top:12px}.approval b{font-size:10px}.approval li{color:#a9bac2;font-size:9px;line-height:1.8}.approval small{color:var(--cyan);font-size:9px;font-weight:800}
+    .dashboard-band{display:grid;grid-template-columns:1fr 1fr;gap:30px;align-items:center}.dash-preview{border:1px solid #2b3e48;border-radius:18px;background:#0d151b;padding:16px;box-shadow:0 20px 60px #0005}.dash-head{display:flex;align-items:center;gap:10px;padding:4px 4px 15px;border-bottom:1px solid #263640}.dash-head img{width:38px;height:38px;object-fit:contain;background:#fff;border-radius:11px}.dash-head b{font-size:12px}.dash-head small{display:block;color:#82949f;font-size:9px;margin-top:3px}.dash-body{display:grid;grid-template-columns:120px 1fr;gap:13px;padding-top:14px}.dash-side span{display:block;padding:9px;border-radius:8px;color:#8fa2ad;font-size:9px;margin-bottom:4px}.dash-side span.active{background:#12313a;color:var(--cyan)}.dash-main{display:grid;grid-template-columns:1fr 1fr;gap:8px}.dash-tile{padding:13px;border:1px solid #283b45;border-radius:10px;background:#121d24}.dash-tile small{color:#8fa2ad;font-size:9px}.dash-tile b{display:block;margin-top:8px;font-size:16px}.dash-note{grid-column:1/-1;color:#81949e;font-size:9px;line-height:1.6;padding:8px}
+    .cta{padding:54px 24px;border:1px solid #2c5864;border-radius:22px;background:radial-gradient(circle at 50% 0,#15536355,transparent 60%),#101a20;text-align:center}.cta h2{font-size:clamp(28px,4vw,42px);letter-spacing:-.05em;margin:10px 0}.cta p{color:var(--muted);font-size:12px;line-height:1.8;margin:0 auto 22px;max-width:550px}.faq{max-width:800px;margin:auto}.faq details{border-bottom:1px solid #263740;padding:17px 3px}.faq summary{cursor:pointer;font-size:12px;font-weight:800}.faq details p{font-size:11px;color:var(--muted);line-height:1.8}.foot{padding:35px 0 45px;border-top:1px solid #1d2c34;color:#71838d;font-size:10px}.foot-inner{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}.foot-links{display:flex;gap:18px}.foot a:hover{color:var(--cyan)}
+    @media(max-width:850px){.links{display:none}.menu{display:block}.hero{grid-template-columns:1fr;gap:5px;padding-top:58px;text-align:center}.hero-copy{display:grid;justify-items:center}.art{min-height:330px}.mascot{width:min(290px,70%)}.art-card{left:4%}.art-card.right{right:4%}.assistant,.dashboard-band{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,1fr)}}
+    @media(max-width:560px){.wrap{width:min(100% - 28px,1160px)}.nav{height:66px}.actions .secondary{display:none}.brand img{width:38px;height:38px}.hero{padding:45px 0 50px;min-height:auto}.lead{font-size:13px}.art{min-height:270px}.mascot{width:245px}.art-card{bottom:0;left:0;padding:10px}.art-card.right{top:10px;right:0}.grid{grid-template-columns:1fr}.block{padding:52px 0!important}.dash-body{grid-template-columns:90px 1fr}.dash-side span{font-size:8px;padding:8px 6px}.dash-tile{padding:10px}.dash-tile b{font-size:13px}.foot-inner{display:block}.foot-links{margin-top:14px}.hero-actions{justify-content:center}}
   </style>
 </head>
 <body>
-  <main>
-    <div class="mark" aria-hidden="true">Z</div>
-    <div class="brand">ZYPhor NETWORK</div>
-    <h1>Gojo</h1>
-    <p>O assistente para sua comunidade Discord. Acesse o painel para gerenciar sua experiência e acompanhe as novidades pelos canais oficiais.</p>
-    <div class="status"><span class="dot"></span> Página oficial do projeto</div>
-    <nav aria-label="Links">
-      <a class="primary" href="https://zyphorzzy-bit.github.io/zyphor-dashboard/">Abrir Dashboard</a>
-      <a class="secondary" href="https://discord.gg/7NMvAFPNgD" target="_blank" rel="noopener noreferrer">Suporte</a>
-    </nav>
-    <footer>ZYPhor Gojo · Projeto independente</footer>
+  <header class="top">
+    <div class="wrap nav">
+      <a class="brand" href="#inicio"><img src="https://zyphorzzy-bit.github.io/zyphor-dashboard/gojo-mascot.webp" alt="Mascote Gojo"><span>ZYPhor<small>GOJO ASSISTANT</small></span></a>
+      <nav class="links" aria-label="Navegação"><a href="#recursos">Recursos</a><a href="#assistente">Assistente</a><a href="#dashboard">Dashboard</a><a href="#faq">Dúvidas</a></nav>
+      <div class="actions"><a class="btn secondary" href="https://discord.gg/7NMvAFPNgD" target="_blank" rel="noopener">Suporte</a><a class="btn primary" href="https://zyphorzzy-bit.github.io/zyphor-dashboard/">Abrir Dashboard ↗</a><button class="menu" onclick="document.querySelector('#recursos').scrollIntoView({behavior:'smooth'})" aria-label="Ver recursos">☰</button></div>
+    </div>
+  </header>
+  <main id="inicio">
+    <div class="wrap hero">
+      <div class="hero-copy">
+        <span class="eyebrow"><i></i> SEU SERVIDOR, SOB CONTROLE</span>
+        <h1>Conheça o <span>Gojo.</span></h1>
+        <p class="lead">Mais organização, proteção e diversão para sua comunidade Discord. Gerencie os recursos do seu servidor em um só lugar com a experiência ZYPhor.</p>
+        <div class="hero-actions"><a class="btn primary" href="https://zyphorzzy-bit.github.io/zyphor-dashboard/">Acessar Dashboard ↗</a><a class="btn" href="https://discord.gg/7NMvAFPNgD" target="_blank" rel="noopener">Conhecer o suporte</a></div>
+        <div class="trust"><span>✦ <b>Moderação</b> e segurança</span><span>✦ <b>Comunidade</b> e economia</span><span>✦ <b>Controle</b> por servidor</span></div>
+      </div>
+      <div class="art"><div class="orb"></div><img class="mascot" src="https://zyphorzzy-bit.github.io/zyphor-dashboard/gojo-mascot.webp" alt="Mascote oficial do Gojo"><div class="art-card"><b>ZYPhor Gojo</b><small>Um centro de controle para sua comunidade.</small></div><div class="art-card right"><span class="mini">ZYPhor SYSTEM</span><b>Um só painel.</b><small>Vários recursos.</small></div></div>
+    </div>
+    <section class="block" id="recursos"><div class="wrap"><div class="section-head"><span class="kicker">RECURSOS</span><h2>Tudo conectado à sua comunidade.</h2><p>Ferramentas para cuidar do servidor, facilitar o trabalho da equipe e deixar os membros participarem mais.</p></div>
+      <div class="grid">
+        <article class="feature"><div class="ico">⌁</div><h3>Moderação</h3><p>Comandos de administração, avisos e ações para manter a organização do servidor.</p></article>
+        <article class="feature"><div class="ico">◈</div><h3>Proteção e segurança</h3><p>Controles anti-spam, anti-flood, links e menções com opções por servidor.</p></article>
+        <article class="feature"><div class="ico">▤</div><h3>Tickets e atendimento</h3><p>Organize solicitações em canais privados e acompanhe o suporte da comunidade.</p></article>
+        <article class="feature"><div class="ico">✧</div><h3>Boas-vindas e verificação</h3><p>Receba novos membros e organize a entrada com mensagens e etapas de verificação.</p></article>
+        <article class="feature"><div class="ico">◉</div><h3>Economia e loja</h3><p>Uma experiência de moedas virtuais, itens e atividades para movimentar a comunidade.</p></article>
+        <article class="feature"><div class="ico">♫</div><h3>Música e diversão</h3><p>Recursos de música, cartas, batalhas, níveis e conquistas para os membros.</p></article>
+        <article class="feature"><div class="ico">⚙</div><h3>Automações</h3><p>Ferramentas para reduzir tarefas repetitivas e manter os processos organizados.</p></article>
+        <article class="feature"><div class="ico">▦</div><h3>Registros e estatísticas</h3><p>Acompanhe eventos e informações importantes do seu servidor.</p></article>
+        <article class="feature"><div class="ico">♙</div><h3>Personalização</h3><p>Configure recursos e identidade do Gojo conforme as permissões do seu plano.</p></article>
+      </div>
+    </div></section>
+    <section class="block" id="assistente"><div class="wrap assistant">
+      <div><span class="kicker">ASSISTENTE GOJO</span><h2>Peça. Revise. Aprove.</h2><p>A experiência de assistência foi pensada para deixar configurações mais claras. Antes de aplicar mudanças, confira o que será alterado e mantenha o controle do seu servidor.</p><a class="btn primary" href="https://zyphorzzy-bit.github.io/zyphor-dashboard/">Ir para o painel ↗</a></div>
+      <div class="chat"><div class="chat-top"><img src="https://zyphorzzy-bit.github.io/zyphor-dashboard/gojo-mascot.webp" alt=""><span><b>Gojo · Assistente</b><small>Prévia ilustrativa da experiência</small></span></div><div class="bubble user">Quero organizar o atendimento do meu servidor.</div><div class="bubble bot">Vamos preparar uma configuração de tickets. Confira os itens antes de aplicar qualquer mudança.</div><div class="approval"><b>Prévia de configuração</b><ol><li>Definir o canal de atendimento</li><li>Selecionar a equipe responsável</li><li>Preparar o painel de abertura</li></ol><small>REVISÃO ANTES DE APLICAR</small></div></div>
+    </div></section>
+    <section class="block" id="dashboard"><div class="wrap dashboard-band">
+      <div class="dash-preview"><div class="dash-head"><img src="https://zyphorzzy-bit.github.io/zyphor-dashboard/gojo-mascot.webp" alt=""><span><b>ZYPhor Dashboard</b><small>Central de gerenciamento</small></span></div><div class="dash-body"><div class="dash-side"><span class="active">Visão geral</span><span>Servidores</span><span>Planos</span><span>Loja</span><span>Owner Panel</span></div><div class="dash-main"><div class="dash-tile"><small>Servidores</small><b>Gerenciar</b></div><div class="dash-tile"><small>Plano</small><b>VIP / Free</b></div><div class="dash-tile"><small>Configurações</small><b>Por servidor</b></div><div class="dash-tile"><small>Administração</small><b>Owner</b></div><div class="dash-note">Prévia ilustrativa. As opções disponíveis dependem da sua conta, permissões e plano.</div></div></div></div>
+      <div><span class="kicker">ZYPhor DASHBOARD</span><h2 style="font-size:clamp(29px,4vw,43px);letter-spacing:-.05em;margin:12px 0">Seu controle começa aqui.</h2><p style="color:var(--muted);font-size:12px;line-height:1.9">Entre com Discord, escolha um servidor e gerencie as opções disponíveis. O painel reúne configurações, segurança, personalização, planos, loja e a área administrativa exclusiva do proprietário.</p><div class="hero-actions"><a class="btn primary" href="https://zyphorzzy-bit.github.io/zyphor-dashboard/">Abrir Dashboard ↗</a><a class="btn" href="https://discord.gg/7NMvAFPNgD" target="_blank" rel="noopener">Suporte</a></div></div>
+    </div></section>
+    <section class="block" id="faq"><div class="wrap"><div class="section-head"><span class="kicker">PERGUNTAS FREQUENTES</span><h2>Antes de começar.</h2><p>Informações rápidas sobre o Gojo e o painel ZYPhor.</p></div><div class="faq">
+      <details><summary>Como acesso o Dashboard?</summary><p>Abra o Dashboard ZYPhor e entre com sua conta Discord. Os servidores exibidos dependem das permissões da sua conta.</p></details>
+      <details><summary>O que é o Owner Panel?</summary><p>É a área administrativa global, exibida somente para a conta de proprietário autorizada.</p></details>
+      <details><summary>As configurações valem para todos os servidores?</summary><p>Não. As configurações de servidor são separadas. Alterações em um servidor não devem modificar as configurações dos outros.</p></details>
+      <details><summary>Onde consigo ajuda?</summary><p>Entre no servidor oficial de suporte da comunidade pelo link disponível nesta página.</p></details>
+    </div></div></section>
+    <section class="block"><div class="wrap cta"><span class="kicker">ZYPhor NETWORK</span><h2>Pronto para conhecer o Gojo?</h2><p>Acesse o painel, conecte sua conta Discord e confira os recursos disponíveis para seus servidores.</p><a class="btn primary" href="https://zyphorzzy-bit.github.io/zyphor-dashboard/">Entrar no Dashboard ↗</a></div></section>
   </main>
+  <footer class="foot"><div class="wrap foot-inner"><span>© 2026 ZYPhor · Gojo. Todos os direitos reservados.</span><div class="foot-links"><a href="https://zyphorzzy-bit.github.io/zyphor-dashboard/">Dashboard</a><a href="https://discord.gg/7NMvAFPNgD" target="_blank" rel="noopener">Suporte</a></div></div></footer>
 </body>
 </html>
