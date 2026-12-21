@@ -10,7 +10,6 @@ const prefixes = require("./prefixes");
 const moderation = require("./moderation");
 const usernameSniper = require("./username_sniper");
 const ai = require("./ai");
-const moderation = require("./moderation");
 
 function registerEvents(client) {
   client.on(Events.GuildMemberAdd, async member => {
