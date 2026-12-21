@@ -240,7 +240,7 @@ function detectBlockedWords(message, config) {
   const matched = filter.words.find(word => {
     const normalized = String(word || "").normalize("NFKC").trim().toLocaleLowerCase("pt-BR");
     if (!normalized) return false;
-    const escaped = normalized.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\function detectMentions(message, config) {");
+    const escaped = normalized.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     return new RegExp("(^|[^\\p{L}\\p{N}_])" + escaped + "($|[^\\p{L}\\p{N}_])", "iu").test(content);
   });
   return matched ? { type: "blocked_word", action: filter.action, word: String(matched).slice(0, 80) } : null;
