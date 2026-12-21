@@ -28,6 +28,7 @@ function getConfig(guildId) {
       enabled: false,
       categoryId: null,
       channels: {},
+      createdChannels: [],
       enabledTypes: { ...DEFAULT_TYPES },
       accessRoleIds: [],
       ignoredChannels: [],
@@ -37,6 +38,7 @@ function getConfig(guildId) {
   }
   const config = server.logs;
   config.channels ||= {};
+  if (!Array.isArray(config.createdChannels)) config.createdChannels = Object.values(config.channels).filter(Boolean);
   config.enabledTypes = { ...DEFAULT_TYPES, ...(config.enabledTypes || {}) };
   config.accessRoleIds = Array.isArray(config.accessRoleIds) ? config.accessRoleIds : [];
   config.ignoredChannels = Array.isArray(config.ignoredChannels) ? config.ignoredChannels : [];
@@ -120,7 +122,8 @@ async function setupGuild(guild) {
         reason: "Criação automática dos canais de logs do Gojo"
       });
       config.channels[key] = channel.id;
-    } else {
+      if (!config.createdChannels.includes(channel.id)) config.createdChannels.push(channel.id);
+    } else if (config.createdChannels.includes(channel.id)) {
       await channel.permissionOverwrites.set(overwrite).catch(() => null);
       if (channel.parentId !== category.id) await channel.setParent(category.id).catch(() => null);
     }
