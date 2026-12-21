@@ -18,6 +18,7 @@ const {
 } = require("discord.js");
 
 const storage = require("./storage");
+const messageFormat = require("./message_format");
 
 const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL = MessageFlags.Ephemeral;
@@ -30,6 +31,7 @@ function getConfig(guildId) {
 
   const config = server.verification;
   config.enabled ??= false;
+  config.format ??= "v2";
   config.channelId ??= null;
   config.verifiedRoleId ??= null;
   config.logChannelId ??= null;
@@ -136,7 +138,7 @@ async function updateConfig(guildId, changes) {
       throw new Error("Imagem precisa ser uma URL HTTPS válida.");
     }
 
-    config[key] = value;
+    config[key] = key === "format" ? messageFormat.normalizeFormat(value) : value;
   }
 
   await save();
