@@ -1408,6 +1408,107 @@ async function handleModeration(message, command, args) {
   }
 }
 
+async function handleEconomyCommand(message, command, args) {
+  if (!message.guild) {
+    await send(message, v2("A economia ZCoins só funciona dentro de servidores."));
+    return true;
+  }
+
+  const guildId = message.guild.id;
+  const userId = message.author.id;
+  const status = economy.getEconomyStatus(guildId);
+
+  if (!status.enabled) {
+    await send(message, v2(`${EMOJIS.alerta} A economia está desativada neste servidor.`));
+    return true;
+  }
+
+  const mention = message.mentions.users.first();
+  const amountArg = args.find(value => /^\\d+$/.test(value));
+  const amount = Number(amountArg);
+
+  try {
+    if (command === "saldo" || command === "carteira" || command === "zcoins") {
+      const target = mention || message.author;
+      const balance = economy.getBalance(guildId, target.id);
+      await send(message, v2(
+        `## ${EMOJIS.online} Carteira de ${target.username}\\n` +
+        `**Saldo:** ${balance.toLocaleString("pt-BR")} ${status.currencyName}\\n` +
+        `**Transferências:** ${status.transferEnabled ? "Ativadas" : "Desativadas"}`
+      ));
+      return true;
+    }
+
+    if (command === "daily") {
+      const result = await economy.claimDaily(guildId, userId);
+      if (!result.claimed) {
+        const next = Math.floor((Date.now() + result.remainingMs) / 1000);
+        await send(message, v2(`${EMOJIS.alerta} Você já resgatou sua recompensa diária. Volte <t:${next}:R>.\\n**Saldo:** ${result.balance.toLocaleString("pt-BR")} ${status.currencyName}`));
+        return true;
+      }
+      await send(message, v2(`${EMOJIS.online} Recompensa diária resgatada!\\n**+ ${result.amount.toLocaleString("pt-BR")} ${status.currencyName}**\\n**Novo saldo:** ${result.balance.toLocaleString("pt-BR")}`));
+      return true;
+    }
+
+    if (command === "pagar" || command === "transferir") {
+      if (!mention || !amountArg) {
+        await send(message, v2("Use: `z.pagar @usuário quantidade`."));
+        return true;
+      }
+      if (mention.bot) throw new Error("Não é possível transferir moedas para bots.");
+      const result = await economy.transfer(guildId, userId, mention.id, amount);
+      await send(message, v2(`${EMOJIS.online} Transferência realizada!\\n**Destinatário:** ${mention}\\n**Valor:** ${amount.toLocaleString("pt-BR")} ${status.currencyName}\\n**Seu saldo:** ${result.senderBalance.toLocaleString("pt-BR")}`));
+      return true;
+    }
+
+    if (command === "ranking" || command === "topzcoins") {
+      const top = economy.getLeaderboard(guildId, 10);
+      const rows = top.length
+        ? top.map((entry, index) => `**${index + 1}.** <@${entry.userId}> — ${entry.balance.toLocaleString("pt-BR")} ${status.currencyName}`).join("\\n")
+        : "Ainda não existem carteiras no ranking.";
+      await send(message, v2(`## ${EMOJIS.online} Ranking de ZCoins\\n${rows}`));
+      return true;
+    }
+
+    if (command === "extrato") {
+      const entries = economy.getTransactions(guildId, userId, 10);
+      const rows = entries.length
+        ? entries.map(item => {
+            const sign = item.type === "debit" || (item.type === "transfer" && item.senderId === userId) ? "−" : "+";
+            const date = Math.floor(new Date(item.createdAt).getTime() / 1000);
+            return `**${sign}${item.amount.toLocaleString("pt-BR")}** — ${item.reason || item.type} · <t:${date}:R>`;
+          }).join("\\n")
+        : "Nenhuma movimentação registrada.";
+      await send(message, v2(`## Extrato de ZCoins\\n${rows}`));
+      return true;
+    }
+
+    if (command === "coins") {
+      if (!canManage(message.guild, message.member)) {
+        await send(message, v2(`${EMOJIS.alerta} Apenas a equipe autorizada pode administrar ZCoins.`));
+        return true;
+      }
+      const operation = (args[0] || "").toLowerCase();
+      if (!mention || !amountArg || !["add", "adicionar", "remove", "remover"].includes(operation)) {
+        await send(message, v2("Use: `z.coins add @usuário quantidade motivo` ou `z.coins remove @usuário quantidade motivo`."));
+        return true;
+      }
+      if (mention.bot) throw new Error("Não é possível alterar a carteira de bots.");
+      const reason = args.slice(2).filter(value => value !== amountArg).join(" ") || "Ajuste pela equipe";
+      const result = ["add", "adicionar"].includes(operation)
+        ? await economy.addCoins(guildId, mention.id, amount, reason)
+        : await economy.removeCoins(guildId, mention.id, amount, reason);
+      await send(message, v2(`${EMOJIS.online} Carteira atualizada.\\n**Membro:** ${mention}\\n**Saldo atual:** ${result.balance.toLocaleString("pt-BR")} ${status.currencyName}\\n**Motivo:** ${reason}`));
+      return true;
+    }
+  } catch (error) {
+    await send(message, v2(`${EMOJIS.alerta} ${String(error.message || "Não foi possível concluir a operação.").slice(0, 900)}`));
+    return true;
+  }
+
+  return false;
+}
+
 async function handlePrefixMessage(message) {
   if (!message || message.author?.bot) return false;
 
@@ -1471,6 +1572,11 @@ async function handlePrefixMessage(message) {
 
   if (command === "ia") {
     await handleAI(message, args.join(" "));
+    return true;
+  }
+
+  if (["saldo", "carteira", "zcoins", "daily", "pagar", "transferir", "ranking", "topzcoins", "extrato", "coins"].includes(command)) {
+    await handleEconomyCommand(message, command, args);
     return true;
   }
 
