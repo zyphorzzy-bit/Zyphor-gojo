@@ -8,6 +8,27 @@ const storage = require("./storage");
 const logs = require("./logs");
 const utils = require("./utils");
 
+async function notifyPunished(member, action, reason, duration, moderatorId = null) {
+  const labels = { ban: "Banimento", kick: "Expulsão", timeout: "Timeout", untimeout: "Timeout removido", warn: "Aviso" };
+  const durationText = action === "timeout" && duration
+    ? `\\n**Duração:** ${Math.round(Number(duration) / 60000)} minuto(s)`
+    : "";
+  const content =
+    `## Notificação de moderação — ${member.guild.name}\\n` +
+    `**Ação:** ${labels[action] || action}\\n` +
+    `**Motivo:** ${utils.truncate(reason || "Não informado", 500)}` +
+    durationText +
+    `\\n**Responsável:** ${moderatorId ? `<@${moderatorId}>` : "Gojo / Automod"}\\n` +
+    `**Data:** <t:${Math.floor(Date.now() / 1000)}:F>`;
+  try {
+    await member.send({ content, allowedMentions: { parse: [] } });
+    return true;
+  } catch {
+    console.warn(`[GOJO] Não foi possível enviar DM de moderação para ${member.id}.`);
+    return false;
+  }
+}
+
 function checkModerator(member, target) {
   if (!member || !target || !member.guild || !target.guild) {
     throw new Error("Membro ou moderador inválido.");
@@ -104,6 +125,8 @@ async function punish(member, action, reason = "Não informado", duration = null
       throw new Error("Ação de moderação desconhecida.");
   }
 
+  await notifyPunished(member, action, cleanReason, duration, moderatorId);
+
   await logs.createServerLog(guild.id, `moderation_${action}`, {
     moderatorId,
     targetId: member.id,
@@ -143,6 +166,8 @@ async function warn(guild, target, moderator, reason = "Não informado") {
 
   server.warnings[target.id].push(warning);
   await storage.save();
+
+  await notifyPunished(target, "warn", warning.reason, null, moderator.id);
 
   await logs.createServerLog(guild.id, "moderation_warn", {
     targetId: target.id,
