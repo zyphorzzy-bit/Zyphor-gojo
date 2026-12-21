@@ -672,6 +672,145 @@ router.put(
   }
 );
 
+/* IDENTIDADE PERSONALIZADA POR SERVIDOR */
+
+router.get(
+  "/servers/:guildId/identity",
+  requireGuildAccess,
+  verifyGuildMembership,
+  (req, res) => {
+    const server = storage.getServer(req.guildId);
+    res.json({
+      success: true,
+      identity: sanitizeValue(server.identity || {
+        avatarUrl: "",
+        bannerUrl: "",
+        name: "",
+        bio: "",
+        enabled: {
+          avatar: false,
+          banner: false,
+          name: false,
+          bio: false
+        }
+      }),
+      capabilities: {
+        avatar: plans.hasFeature(req.guildId, "custom_avatar"),
+        banner: plans.hasFeature(req.guildId, "custom_banner"),
+        name: plans.hasFeature(req.guildId, "custom_name"),
+        bio: plans.hasFeature(req.guildId, "custom_bio")
+      },
+      note: "Avatar e banner são identidade visual exibida nos painéis do servidor. O Discord não permite avatar ou banner diferente por servidor para a conta global do bot; o apelido pode ser aplicado individualmente."
+    });
+  }
+);
+
+router.put(
+  "/servers/:guildId/identity",
+  requireGuildAccess,
+  verifyGuildMembership,
+  async (req, res) => {
+    try {
+      const body = req.body || {};
+      const allowed = ["avatarUrl", "bannerUrl", "name", "bio", "enabled"];
+      for (const key of Object.keys(body)) {
+        if (!allowed.includes(key)) throw new Error("Campo de identidade não permitido: " + key);
+      }
+
+      const current = storage.getServer(req.guildId);
+      const identity = {
+        avatarUrl: String(current.identity?.avatarUrl || ""),
+        bannerUrl: String(current.identity?.bannerUrl || ""),
+        name: String(current.identity?.name || ""),
+        bio: String(current.identity?.bio || ""),
+        enabled: {
+          avatar: Boolean(current.identity?.enabled?.avatar),
+          banner: Boolean(current.identity?.enabled?.banner),
+          name: Boolean(current.identity?.enabled?.name),
+          bio: Boolean(current.identity?.enabled?.bio)
+        }
+      };
+
+      const featureMap = {
+        avatarUrl: "custom_avatar",
+        bannerUrl: "custom_banner",
+        name: "custom_name",
+        bio: "custom_bio"
+      };
+
+      for (const field of ["avatarUrl", "bannerUrl"]) {
+        if (body[field] === undefined) continue;
+        if (!plans.hasFeature(req.guildId, featureMap[field])) {
+          throw new Error("Este recurso exige VIP ativo: " + field);
+        }
+        const value = String(body[field] || "").trim();
+        if (value && (value.length > 2048 || !/^https:\/\//i.test(value))) {
+          throw new Error("Use um endereço HTTPS válido para " + field + ".");
+        }
+        identity[field] = value;
+      }
+
+      if (body.name !== undefined) {
+        if (!plans.hasFeature(req.guildId, "custom_name")) throw new Error("Nome personalizado exige VIP ativo.");
+        const value = String(body.name || "").trim();
+        if (value.length > 32) throw new Error("O apelido pode ter no máximo 32 caracteres.");
+        identity.name = value;
+      }
+
+      if (body.bio !== undefined) {
+        if (!plans.hasFeature(req.guildId, "custom_bio")) throw new Error("Bio personalizada exige VIP ativo.");
+        const value = String(body.bio || "").trim();
+        if (value.length > 190) throw new Error("A bio pode ter no máximo 190 caracteres.");
+        identity.bio = value;
+      }
+
+      if (body.enabled !== undefined) {
+        if (!body.enabled || typeof body.enabled !== "object" || Array.isArray(body.enabled)) {
+          throw new Error("Controles de identidade inválidos.");
+        }
+        for (const key of ["avatar", "banner", "name", "bio"]) {
+          if (body.enabled[key] === undefined) continue;
+          const feature = "custom_" + key;
+          if (!plans.hasFeature(req.guildId, feature)) {
+            throw new Error("Este controle exige VIP ativo: " + key);
+          }
+          if (typeof body.enabled[key] !== "boolean") throw new Error("Controle inválido: " + key);
+          identity.enabled[key] = body.enabled[key];
+        }
+      }
+
+      current.identity = identity;
+
+      if (identity.enabled.name && identity.name) {
+        const me = req.guild.members.me || await req.guild.members.fetchMe().catch(() => null);
+        if (!me) throw new Error("Não consegui localizar o Gojo no servidor.");
+        if (!me.permissions.has("ChangeNickname")) {
+          throw new Error("O Gojo precisa da permissão Alterar apelido.");
+        }
+        await me.setNickname(identity.name, "Personalização do ZYPhor Dashboard");
+      } else if (body.enabled?.name === false || body.name === "") {
+        const me = req.guild.members.me || await req.guild.members.fetchMe().catch(() => null);
+        if (me?.permissions.has("ChangeNickname")) {
+          await me.setNickname(null, "Personalização do ZYPhor Dashboard desativada").catch(() => null);
+        }
+      }
+
+      await storage.save();
+      return res.json({
+        success: true,
+        message: "Identidade do servidor salva.",
+        identity: sanitizeValue(identity),
+        note: "Avatar e banner ficam disponíveis para a identidade visual dos painéis deste servidor. O avatar global do bot não é alterado."
+      });
+    } catch (error) {
+      return res.status(400).json({
+        success: false,
+        error: error.message || "Não foi possível salvar a identidade."
+      });
+    }
+  }
+);
+
 /* CHECKOUT VIP - PIX WYVI PAY */
 
 router.post(
