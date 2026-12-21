@@ -21,12 +21,49 @@ function getAntiBanConfig(guildId) {
 
 async function configureAntiBan(guildId, changes = {}) {
   const config = getAntiBanConfig(guildId);
-  if (typeof changes.enabled === "boolean") config.enabled = changes.enabled;
-  if (changes.protectedRoleId !== undefined) config.protectedRoleId = changes.protectedRoleId ? String(changes.protectedRoleId) : null;
-  if (changes.authorizedRoleId !== undefined) config.authorizedRoleId = changes.authorizedRoleId ? String(changes.authorizedRoleId) : null;
+
+  if (!changes || typeof changes !== "object" || Array.isArray(changes)) {
+    throw new Error("Configuração anti-ban inválida.");
+  }
+
+  const allowed = new Set(["enabled", "protectedRoleId", "authorizedRoleId"]);
+  for (const key of Object.keys(changes)) {
+    if (!allowed.has(key)) throw new Error("Campo anti-ban não permitido: " + key);
+  }
+
+  // Com a proteção desligada, não é permitido alterar cargos ou opções.
+  // Primeiro é necessário reativar o módulo.
+  if (config.enabled === false) {
+    const onlyEnable = Object.keys(changes).length === 1 &&
+      changes.enabled === true;
+    if (!onlyEnable) {
+      throw new Error("O anti-ban está desativado. Reative a proteção antes de alterar suas configurações.");
+    }
+  }
+
+  if (changes.enabled !== undefined) {
+    if (typeof changes.enabled !== "boolean") {
+      throw new Error("Estado da proteção inválido.");
+    }
+    config.enabled = changes.enabled;
+  }
+
+  if (changes.protectedRoleId !== undefined) {
+    config.protectedRoleId = changes.protectedRoleId
+      ? String(changes.protectedRoleId)
+      : null;
+  }
+
+  if (changes.authorizedRoleId !== undefined) {
+    config.authorizedRoleId = changes.authorizedRoleId
+      ? String(changes.authorizedRoleId)
+      : null;
+  }
+
   if (config.enabled && (!config.protectedRoleId || !config.authorizedRoleId)) {
     throw new Error("Selecione o cargo protegido e o único cargo autorizado a banir.");
   }
+
   await storage.save();
   return config;
 }
