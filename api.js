@@ -9,6 +9,8 @@ const plans = require("./plans");
 const permissions = require("./permissions");
 const payments = require("./payments");
 const security = require("./security");
+const logs = require("./logs");
+const usernameSniper = require("./username_sniper");
 const prefixes = require("./prefixes");
 
 const router = express.Router();
@@ -705,6 +707,97 @@ router.put(
         success: false,
         error: error.message || "Configuração de segurança inválida."
       });
+    }
+  }
+);
+
+/* LOGS AUTOMÁTICOS E USERNAME SNIPER */
+
+router.get(
+  "/servers/:guildId/logs",
+  requireGuildAccess,
+  verifyGuildMembership,
+  async (req, res) => {
+    try {
+      await Promise.all([req.guild.channels.fetch().catch(() => null), req.guild.roles.fetch().catch(() => null)]);
+      const config = logs.getConfig(req.guildId);
+      return res.json({
+        success: true,
+        logs: sanitizeValue(config),
+        roles: [...req.guild.roles.cache.values()].filter(role => role.id !== req.guild.id && !role.managed).map(role => ({ id: role.id, name: role.name })),
+        channels: [...req.guild.channels.cache.values()].filter(channel => channel.isTextBased?.() && !channel.isThread?.()).map(channel => ({ id: channel.id, name: channel.name }))
+      });
+    } catch (error) {
+      return res.status(500).json({ success: false, error: "Não foi possível carregar os logs." });
+    }
+  }
+);
+
+router.put(
+  "/servers/:guildId/logs",
+  requireGuildAccess,
+  verifyGuildMembership,
+  async (req, res) => {
+    try {
+      const body = req.body || {};
+      if (typeof body !== "object" || Array.isArray(body)) throw new Error("Configuração inválida.");
+      if (body.setup === true) await logs.setupGuild(req.guild);
+      if (body.enabled !== undefined && typeof body.enabled !== "boolean") throw new Error("Estado dos logs inválido.");
+      const updates = {};
+      if (body.enabled !== undefined) updates.enabled = body.enabled;
+      if (body.enabledTypes !== undefined) {
+        if (!body.enabledTypes || typeof body.enabledTypes !== "object" || Array.isArray(body.enabledTypes)) throw new Error("Tipos de log inválidos.");
+        updates.enabledTypes = body.enabledTypes;
+      }
+      if (body.accessRoleIds !== undefined) {
+        if (!Array.isArray(body.accessRoleIds) || body.accessRoleIds.length > 50 || body.accessRoleIds.some(id => typeof id !== "string" || !req.guild.roles.cache.has(id))) throw new Error("Selecione cargos válidos deste servidor.");
+        updates.accessRoleIds = body.accessRoleIds;
+      }
+      if (body.ignoredChannels !== undefined) {
+        if (!Array.isArray(body.ignoredChannels) || body.ignoredChannels.length > 100 || body.ignoredChannels.some(id => typeof id !== "string" || !req.guild.channels.cache.has(id))) throw new Error("Selecione canais válidos deste servidor.");
+        updates.ignoredChannels = body.ignoredChannels;
+      }
+      if (body.retentionDays !== undefined) updates.retentionDays = Number(body.retentionDays);
+      const saved = Object.keys(updates).length ? await logs.configure(req.guildId, updates) : logs.getConfig(req.guildId);
+      if (body.accessRoleIds !== undefined && saved.categoryId) {
+        await logs.setupGuild(req.guild);
+      }
+      return res.json({ success: true, logs: sanitizeValue(saved) });
+    } catch (error) {
+      return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar os logs." });
+    }
+  }
+);
+
+router.get(
+  "/servers/:guildId/username-sniper",
+  requireGuildAccess,
+  verifyGuildMembership,
+  (req, res) => {
+    return res.json({
+      success: true,
+      available: plans.hasFeature(req.guildId, "username_sniper"),
+      sniper: sanitizeValue(usernameSniper.getConfig(req.guildId))
+    });
+  }
+);
+
+router.put(
+  "/servers/:guildId/username-sniper",
+  requireGuildAccess,
+  verifyGuildMembership,
+  async (req, res) => {
+    try {
+      if (!plans.hasFeature(req.guildId, "username_sniper")) {
+        return res.status(403).json({ success: false, error: "Username Sniper exige VIP ativo." });
+      }
+      if (typeof req.body?.enabled !== "boolean") throw new Error("Informe se o Username Sniper deve ficar ativado ou desativado.");
+      const config = req.body.enabled
+        ? await usernameSniper.enable(req.guild)
+        : await usernameSniper.disable(req.guildId);
+      return res.json({ success: true, sniper: sanitizeValue(config) });
+    } catch (error) {
+      return res.status(400).json({ success: false, error: error.message || "Não foi possível atualizar o Username Sniper." });
     }
   }
 );
