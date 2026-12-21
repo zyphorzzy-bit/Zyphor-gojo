@@ -97,6 +97,7 @@ async function updateConfig(guildId, changes) {
 
   const allowed = [
     "enabled",
+    "format",
     "channelId",
     "verifiedRoleId",
     "logChannelId",
