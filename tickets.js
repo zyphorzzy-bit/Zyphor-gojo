@@ -1096,7 +1096,7 @@ async function closeTicket(interaction, recordId) {
   await interaction.editReply({ content: `${emojiMarkup("certo")} Ticket #${record.number} fechado e arquivado. O canal foi preservado em modo somente leitura.` });
 }
 
-async async function handleTicketInteraction(interaction) {
+async function handleTicketInteraction(interaction) {
   const id = interaction.customId || "";
   if (interaction.isStringSelectMenu() && id.startsWith("gojo_ticket_rating:")) {
     const [, guildId, recordId] = id.split(":");
