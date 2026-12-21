@@ -211,6 +211,13 @@ function helpMessage() {
     `\`z.userinfo @usuário\` — Consultar um membro.\n` +
     `\`z.serverinfo\` — Informações do servidor.\n` +
     `\`z.avatar @usuário\` — Ver o avatar.\n\n` +
+    `### Economia ZCoins\n` +
+    `\`z.saldo [@usuário]\` — Consultar carteira.\n` +
+    `\`z.daily\` — Resgatar recompensa diária.\n` +
+    `\`z.pagar @usuário quantidade\` — Transferir ZCoins.\n` +
+    `\`z.ranking\` — Ver o top 10 de saldos.\n` +
+    `\`z.extrato\` — Ver suas movimentações.\n` +
+    `\`z.coins add/remove @usuário quantidade motivo\` — Administrar saldos.\n\n` +
     `### Painel global\n` +
     `\`z.painel\` — Abrir o Owner Panel.`
   );
