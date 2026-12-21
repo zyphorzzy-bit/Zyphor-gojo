@@ -11,6 +11,7 @@ const moderation = require("./moderation");
 const usernameSniper = require("./username_sniper");
 const ai = require("./ai");
 const tickets = require("./tickets");
+const instagram = require("./instagram");
 
 function registerEvents(client) {
   client.on(Events.GuildMemberAdd, async member => {
@@ -148,6 +149,32 @@ function registerEvents(client) {
         }
 
         return;
+      }
+
+      const instagramConfig = instagram.getDatabase(message.guild.id);
+      if (instagramConfig.enabled && instagramConfig.feedChannelId && message.channel.id !== instagramConfig.feedChannelId && message.attachments.size > 0) {
+        const media = [...message.attachments.values()]
+          .filter(item => /^(image|video)\//i.test(item.contentType || "") || /\.(png|jpe?g|gif|webp|mp4|mov|webm)(\?|$)/i.test(item.url))
+          .slice(0, 4);
+        if (media.length) {
+          const feedChannel = await message.guild.channels.fetch(instagramConfig.feedChannelId).catch(() => null);
+          if (feedChannel?.isTextBased()) {
+            const caption = String(message.content || "").trim().slice(0, 1200);
+            const posted = await feedChannel.send({
+              content: (instagramConfig.emojis?.instagram || "📸") + " **Nova publicação da comunidade**\n**" + message.member?.displayName + "**" + (caption ? "\n" + caption : "") + "\n" + media.map(item => item.url).join("\n"),
+              allowedMentions: { parse: [] }
+            }).catch(error => {
+              console.error("[GOJO INSTAGRAM FEED]", error);
+              return null;
+            });
+            if (posted) {
+              const likeEmoji = instagramConfig.emojis?.like || "❤️";
+              const heartEmoji = instagramConfig.emojis?.heart || "💗";
+              await posted.react(likeEmoji).catch(() => null);
+              if (heartEmoji !== likeEmoji) await posted.react(heartEmoji).catch(() => null);
+            }
+          }
+        }
       }
 
       const aiConfig = ai.getGuildConfig(message.guild.id);
