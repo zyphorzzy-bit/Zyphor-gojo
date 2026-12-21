@@ -309,7 +309,9 @@ function configMenu() {
       { label: "Sorteios — Embed", value: "giveaways:embed" },
       { label: "Sorteios — Components V2", value: "giveaways:v2" },
       { label: "Painéis — Embed", value: "panels:embed" },
-      { label: "Painéis — Components V2", value: "panels:v2" }
+      { label: "Painéis — Components V2", value: "panels:v2" },
+      { label: "Loja — Embed", value: "shop:embed" },
+      { label: "Loja — Components V2", value: "shop:v2" }
     );
   container.addTextDisplayComponents(
     new TextDisplayBuilder().setContent("\n**Formato de cada módulo**\nEscolha abaixo sem alterar os outros módulos.")
@@ -1756,6 +1758,9 @@ async function handleConfigInteraction(interaction) {
     } else if (moduleName === "panels") {
       server.panels ??= {};
       server.panels.defaultFormat = format;
+    } else if (moduleName === "shop") {
+      server.shop ??= {};
+      server.shop.format = format;
     }
     await storage.save();
     await replyV2(interaction, `${EMOJIS.online} Formato atualizado!\\n**Módulo:** ${moduleName}\\n**Formato:** ${format === "embed" ? "Embed" : "Components V2"}`);
