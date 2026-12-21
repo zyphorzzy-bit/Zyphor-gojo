@@ -40,6 +40,7 @@ const DEFAULT_PLANS = {
       "basic_tickets",
       "advanced_moderation",
       "advanced_logs",
+      "username_sniper",
       "giveaways",
       "welcome",
       "shop",
