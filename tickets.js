@@ -256,55 +256,25 @@ async function deletePanel(guildId, panelId) {
 }
 
 function buildPanelComponents(panel, panelId) {
-  const container = new ContainerBuilder()
-    .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(
-        `## ${panel.title || "Central de Atendimento"}\n` +
-        `${panel.description || "Escolha uma opção abaixo."}`
-      )
-    );
-
-  if (panel.image) {
-    container.addMediaGalleryComponents(
-      new MediaGalleryBuilder().addItems(
-        new MediaGalleryItemBuilder().setURL(panel.image)
-      )
-    );
-  }
-
+  const rows = [];
   for (const menu of panel.menus) {
     const select = new StringSelectMenuBuilder()
       .setCustomId(`gojo_ticket_select:${panelId}:${menu.id}`)
       .setPlaceholder(menu.placeholder.slice(0, 150))
       .setMinValues(1)
       .setMaxValues(1);
-
-    select.addOptions(
-      menu.options.map(option => {
-        const item = {
-          label: option.label.slice(0, 100),
-          value: option.value.slice(0, 100)
-        };
-
-        if (option.description) {
-          item.description = option.description.slice(0, 100);
-        }
-
-        if (option.emoji) {
-          item.emoji = parseEmoji(
-            EMOJIS[option.emoji]
-              ? `<:${EMOJIS[option.emoji].name}:${EMOJIS[option.emoji].id}>`
-              : option.emoji
-          );
-        }
-
-        return item;
-      })
-    );
-
+    select.addOptions(menu.options.map(option => {
+      const item = { label: option.label.slice(0, 100), value: option.value.slice(0, 100) };
+      if (option.description) item.description = option.description.slice(0, 100);
+      if (option.emoji) item.emoji = parseEmoji(
+        EMOJIS[option.emoji]
+          ? `<:${EMOJIS[option.emoji].name}:${EMOJIS[option.emoji].id}>`
+          : option.emoji
+      );
+      return item;
+    }));
     rows.push(new ActionRowBuilder().addComponents(select));
   }
-
   return rows;
 }
 
@@ -313,7 +283,7 @@ function buildPanelMessage(panel, panelId) {
     format: panel.format || "v2",
     title: panel.title || "Central de Atendimento",
     description: panel.description || "Escolha uma opção abaixo.",
-    image: panel.image,
+    image: panel.image || null,
     components: buildPanelComponents(panel, panelId),
     allowedMentions: { parse: [] }
   });
