@@ -59,34 +59,18 @@ function validImage(url) {
 }
 
 function makePanel(config) {
-  const container = new ContainerBuilder()
-    .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(
-        `## ${config.title}\n${config.description}`
-      )
-    );
-
-  if (config.image && validImage(config.image)) {
-    container.addMediaGalleryComponents(
-      new MediaGalleryBuilder().addItems(
-        new MediaGalleryItemBuilder().setURL(config.image)
-      )
-    );
-  }
-
-  container.addActionRowComponents(
-    new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId("gojo_verify_start")
-        .setLabel("Iniciar verificação")
-        .setStyle(ButtonStyle.Primary)
-    )
-  );
-
-  return {
-    flags: V2,
-    components: [container]
-  };
+  const button = new ButtonBuilder()
+    .setCustomId("gojo_verify_start")
+    .setLabel("Iniciar verificação")
+    .setStyle(ButtonStyle.Primary);
+  return messageFormat.buildMessage({
+    format: config.format,
+    title: config.title,
+    description: config.description,
+    image: config.image && validImage(config.image) ? config.image : null,
+    components: [new ActionRowBuilder().addComponents(button)],
+    allowedMentions: { parse: [] }
+  });
 }
 
 async function publishPanel(guild, channelId) {
