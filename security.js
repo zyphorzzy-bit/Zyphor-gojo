@@ -270,41 +270,59 @@ function analyzeMessage(message) {
 
 async function configure(guildId, changes) {
   const config = getConfig(guildId);
-
-  if (!changes || typeof changes !== "object") {
+  if (!changes || typeof changes !== "object" || Array.isArray(changes)) {
     throw new Error("Configuração inválida.");
   }
 
-  const allowedSections = [
-    "antiSpam",
-    "antiFlood",
-    "antiLinks",
-    "antiMentions"
-  ];
+  const sections = ["antiSpam", "antiFlood", "antiLinks", "antiMentions"];
+  const actions = ["delete", "warn", "timeout", "kick", "ban", "log"];
 
   for (const [key, value] of Object.entries(changes)) {
-    if (allowedSections.includes(key)) {
-      if (!value || typeof value !== "object") continue;
-
-      config[key] = {
-        ...config[key],
-        ...value
-      };
-    } else if (
-      [
-        "enabled",
-        "logChannelId",
-        "ignoredChannels",
-        "ignoredRoles",
-        "whitelist"
-      ].includes(key)
-    ) {
-      config[key] = value;
+    if (sections.includes(key)) {
+      if (!value || typeof value !== "object" || Array.isArray(value)) {
+        throw new Error("Seção inválida: " + key);
+      }
+      const next = { ...config[key] };
+      for (const [field, item] of Object.entries(value)) {
+        if (field === "enabled" || field === "blockInvites" || field === "blockExternalLinks") {
+          if (typeof item !== "boolean") throw new Error("Opção inválida: " + field);
+          next[field] = item;
+        } else if (field === "action") {
+          if (!actions.includes(item)) throw new Error("Ação automática inválida.");
+          next[field] = item;
+        } else if (["maxMessages", "maxDuplicates", "maxMentions"].includes(field)) {
+          if (!Number.isInteger(item) || item < 2 || item > 100) throw new Error("Limite inválido.");
+          next[field] = item;
+        } else if (field === "intervalMs") {
+          if (!Number.isInteger(item) || item < 1000 || item > 60000) throw new Error("Intervalo inválido.");
+          next[field] = item;
+        } else if (field === "allowedDomains") {
+          if (!Array.isArray(item) || item.length > 100 || item.some(domain => typeof domain !== "string")) {
+            throw new Error("Domínios permitidos inválidos.");
+          }
+          next[field] = item.map(domain => domain.trim().toLowerCase().replace(/^www\\./, ""));
+        } else {
+          throw new Error("Campo não permitido: " + field);
+        }
+      }
+      config[key] = next;
+    } else if (key === "enabled") {
+      if (typeof value !== "boolean") throw new Error("Ativação geral inválida.");
+      config.enabled = value;
+    } else if (key === "logChannelId") {
+      if (value !== null && typeof value !== "string") throw new Error("Canal de logs inválido.");
+      config.logChannelId = value || null;
+    } else if (["ignoredChannels", "ignoredRoles", "whitelist"].includes(key)) {
+      if (!Array.isArray(value) || value.some(id => typeof id !== "string")) {
+        throw new Error("Lista inválida: " + key);
+      }
+      config[key] = [...new Set(value)];
+    } else {
+      throw new Error("Campo não permitido: " + key);
     }
   }
 
   await storage.save();
-
   return config;
 }
 
