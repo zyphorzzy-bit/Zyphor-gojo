@@ -35,6 +35,13 @@ const DEFAULT_CONFIG = {
     action: "timeout"
   },
 
+  blockedWords: {
+    enabled: false,
+    words: [],
+    deleteMessages: true,
+    action: "warn"
+  },
+
   ignoredChannels: [],
   ignoredRoles: [],
   whitelist: [],
@@ -65,7 +72,8 @@ function getConfig(guildId) {
     "antiSpam",
     "antiFlood",
     "antiLinks",
-    "antiMentions"
+    "antiMentions",
+    "blockedWords"
   ]) {
     config[section] = {
       ...structuredClone(DEFAULT_CONFIG[section]),
@@ -225,6 +233,19 @@ function detectLinks(message, config) {
   return null;
 }
 
+function detectBlockedWords(message, config) {
+  const filter = config.blockedWords;
+  if (!filter?.enabled || !Array.isArray(filter.words) || !filter.words.length) return null;
+  const content = String(message.content || "").normalize("NFKC").toLocaleLowerCase("pt-BR");
+  const matched = filter.words.find(word => {
+    const normalized = String(word || "").normalize("NFKC").trim().toLocaleLowerCase("pt-BR");
+    if (!normalized) return false;
+    const escaped = normalized.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\function detectMentions(message, config) {");
+    return new RegExp("(^|[^\\p{L}\\p{N}_])" + escaped + "($|[^\\p{L}\\p{N}_])", "iu").test(content);
+  });
+  return matched ? { type: "blocked_word", action: filter.action, word: String(matched).slice(0, 80) } : null;
+}
+
 function detectMentions(message, config) {
   if (!config.antiMentions.enabled) return null;
 
@@ -266,7 +287,8 @@ function analyzeMessage(message) {
     detectSpam(message, config),
     detectFlood(message, config),
     detectLinks(message, config),
-    detectMentions(message, config)
+    detectMentions(message, config),
+    detectBlockedWords(message, config)
   ].filter(Boolean);
 
   return detections;
@@ -278,7 +300,7 @@ async function configure(guildId, changes) {
     throw new Error("Configuração inválida.");
   }
 
-  const sections = ["antiSpam", "antiFlood", "antiLinks", "antiMentions"];
+  const sections = ["antiSpam", "antiFlood", "antiLinks", "antiMentions", "blockedWords"];
   const actions = ["delete", "warn", "timeout", "kick", "ban", "log"];
 
   // Um módulo desligado fica bloqueado para alterações internas.
@@ -307,7 +329,7 @@ async function configure(guildId, changes) {
 
       const next = { ...config[key] };
       for (const [field, item] of Object.entries(value)) {
-        if (field === "enabled" || field === "deleteMessages" || field === "blockInvites" || field === "blockExternalLinks") {
+        if (field === "enabled" || field === "deleteMessages" || field === "blockInvites" || field === "blockExternalLinks" || field === "deleteMessages") {
           if (typeof item !== "boolean") throw new Error("Opção inválida: " + field);
           next[field] = item;
         } else if (field === "action") {
@@ -319,6 +341,9 @@ async function configure(guildId, changes) {
         } else if (field === "intervalMs") {
           if (!Number.isInteger(item) || item < 1000 || item > 60000) throw new Error("Intervalo inválido.");
           next[field] = item;
+        } else if (field === "words") {
+          if (!Array.isArray(item) || item.length > 200 || item.some(word => typeof word !== "string" || word.trim().length < 2 || word.length > 80)) throw new Error("Lista de palavras inválida. Use até 200 termos de 2 a 80 caracteres.");
+          next[field] = [...new Set(item.map(word => word.normalize("NFKC").trim()).filter(Boolean))];
         } else if (field === "allowedDomains") {
           if (!Array.isArray(item) || item.length > 100 || item.some(domain => typeof domain !== "string")) {
             throw new Error("Domínios permitidos inválidos.");
