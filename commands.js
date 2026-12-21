@@ -1195,6 +1195,42 @@ async function handleConfigModal(interaction) {
   }
 }
 
+async function handleUtilityCommand(message, command) {
+  const target = message.mentions.members.first() || message.member;
+  const user = message.mentions.users.first() || message.author;
+  if (command === "serverinfo") {
+    if (!message.guild) return send(message, v2("Este comando só funciona em servidores."));
+    const guild = message.guild;
+    const owner = await guild.fetchOwner().catch(() => null);
+    return send(message, v2(
+      `## ${guild.name}\\n**ID:** ${guild.id}\\n**Dono:** ${owner?.user?.tag || "Não disponível"}\\n**Membros:** ${guild.memberCount}\\n**Canais:** ${guild.channels.cache.size}\\n**Criado:** <t:${Math.floor(guild.createdTimestamp / 1000)}:F>`
+    ));
+  }
+  if (command === "userinfo") {
+    const joined = target?.joinedTimestamp ? Math.floor(target.joinedTimestamp / 1000) : null;
+    const roles = target ? target.roles.cache.filter(role => role.id !== message.guild?.id).size : 0;
+    return send(message, v2(
+      `## Usuário — ${user.tag}\\n**ID:** ${user.id}\\n**Conta criada:** <t:${Math.floor(user.createdTimestamp / 1000)}:F>\\n` +
+      (joined ? `**Entrou no servidor:** <t:${joined}:R>\\n` : "") +
+      (message.guild ? `**Cargos:** ${roles}\\n` : "") +
+      `**Bot:** ${user.bot ? "Sim" : "Não"}\\n**Avatar:** ${user.displayAvatarURL({ size: 1024 })}`
+    ));
+  }
+  if (command === "avatar") return send(message, v2(`## Avatar — ${user.tag}\\n${user.displayAvatarURL({ size: 1024 })}`));
+  if (command === "warns") {
+    if (!message.guild || !canManage(message.guild, message.member)) return send(message, v2(`${EMOJIS.alerta} Você não tem permissão para consultar avisos.`));
+    const warnings = moderation.getWarnings(message.guild.id, user.id);
+    const body = warnings.length ? warnings.slice(-15).reverse().map((item, index) => `**${index + 1}.** ${item.reason} — <t:${Math.floor(item.createdAt / 1000)}:R>`).join("\\n") : "Este membro não possui avisos registrados.";
+    return send(message, v2(`## Avisos — ${user.tag}\\n${body}`));
+  }
+  if (command === "clearwarns") {
+    if (!message.guild || !canManage(message.guild, message.member)) return send(message, v2(`${EMOJIS.alerta} Você não tem permissão para limpar avisos.`));
+    const cleared = await moderation.clearWarnings(message.guild.id, user.id);
+    return send(message, v2(cleared ? `${EMOJIS.online} Avisos de ${user.tag} removidos.` : `${EMOJIS.alerta} Este membro não possui avisos registrados.`));
+  }
+  return false;
+}
+
 // COMANDOS DE PREFIXO
 
 async function handlePing(message) {
@@ -1430,6 +1466,11 @@ async function handlePrefixMessage(message) {
 
   if (command === "ia") {
     await handleAI(message, args.join(" "));
+    return true;
+  }
+
+  if (["userinfo", "serverinfo", "avatar", "warns", "clearwarns"].includes(command)) {
+    await handleUtilityCommand(message, command);
     return true;
   }
 
