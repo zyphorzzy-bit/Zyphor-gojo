@@ -205,7 +205,12 @@ function helpMessage() {
     `\`z.unmute @usuário motivo\` — Remover timeout.\n` +
     `\`z.kick @usuário motivo\` — Expulsar membro.\n` +
     `\`z.ban @usuário motivo\` — Banir membro.\n` +
-    `\`z.purge quantidade\` — Limpar mensagens.\n\n` +
+    `\`z.purge quantidade\` — Limpar mensagens.\n` +
+    `\`z.warns @usuário\` — Consultar avisos.\n` +
+    `\`z.clearwarns @usuário\` — Limpar avisos.\n` +
+    `\`z.userinfo @usuário\` — Consultar um membro.\n` +
+    `\`z.serverinfo\` — Informações do servidor.\n` +
+    `\`z.avatar @usuário\` — Ver o avatar.\n\n` +
     `### Painel global\n` +
     `\`z.painel\` — Abrir o Owner Panel.`
   );
