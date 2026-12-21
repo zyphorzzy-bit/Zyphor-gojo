@@ -19,14 +19,18 @@ function getWelcomeConfig(guildId) {
     channelId: null,
     message: "Seja bem-vindo(a), {user}! Você é o membro {memberCount} de {server}!",
     image: null,
+    title: "Boas-vindas!", author: "", footer: "", thumbnail: "", color: 0x22d3ee, fields: [], deleteAfterSeconds: 0,
     goodbyeEnabled: false,
     goodbyeFormat: "v2",
     goodbyeChannelId: null,
     goodbyeMessage: "{username} saiu do servidor. Sentiremos sua falta!",
-    goodbyeImage: null
+    goodbyeImage: null,
+    goodbyeTitle: "Até logo!", goodbyeDescription: "", goodbyeAuthor: "", goodbyeFooter: "", goodbyeThumbnail: "", goodbyeColor: 0x22d3ee, goodbyeFields: [], goodbyeDeleteAfterSeconds: 0
   };
   server.welcome.format ??= "v2";
   server.welcome.goodbyeFormat ??= server.welcome.format;
+  const defaults = { title: "Boas-vindas!", author: "", footer: "", thumbnail: "", color: 0x22d3ee, fields: [], deleteAfterSeconds: 0, goodbyeTitle: "Até logo!", goodbyeDescription: "", goodbyeAuthor: "", goodbyeFooter: "", goodbyeThumbnail: "", goodbyeColor: 0x22d3ee, goodbyeFields: [], goodbyeDeleteAfterSeconds: 0 };
+  for (const [key, value] of Object.entries(defaults)) if (server.welcome[key] === undefined) server.welcome[key] = value;
   return server.welcome;
 }
 
@@ -54,13 +58,27 @@ function isValidImageUrl(value) {
   }
 }
 
-function createWelcomeMessage(text, imageUrl, format = "v2") {
+function createWelcomeMessage(config, member, goodbye = false) {
+  const p = goodbye ? "goodbye" : "";
+  const read = key => config[p ? p + key[0].toUpperCase() + key.slice(1) : key];
+  const fields = Array.isArray(read("fields")) ? read("fields") : [];
   return messageFormat.buildMessage({
-    format,
-    description: text,
-    image: imageUrl && isValidImageUrl(imageUrl) ? imageUrl : null,
-    allowedMentions: { parse: [], users: [], roles: [], repliedUser: false }
+    format: goodbye ? config.goodbyeFormat : config.format,
+    title: formatMessage(read("title") || "", member),
+    description: formatMessage(read("description") || read("message") || "", member),
+    author: formatMessage(read("author") || "", member),
+    footer: formatMessage(read("footer") || "", member),
+    thumbnail: isValidImageUrl(read("thumbnail")) ? read("thumbnail") : null,
+    image: isValidImageUrl(read("image")) ? read("image") : null,
+    color: Number.isInteger(read("color")) ? read("color") : 0x22d3ee,
+    fields: fields.map(f => ({ name: formatMessage(f.name || "", member), value: formatMessage(f.value || "", member), inline: Boolean(f.inline) })),
+    allowedMentions: { parse: [], users: goodbye ? [] : [member.id], roles: [], repliedUser: false }
   });
+}
+function scheduleDelete(message, seconds) {
+  const delay = Number(seconds);
+  if (!Number.isFinite(delay) || delay <= 0) return;
+  setTimeout(() => message.delete().catch(() => null), Math.min(604800, Math.max(1, Math.floor(delay))) * 1000);
 }
 
 async function sendWelcome(member) {
@@ -79,17 +97,8 @@ async function sendWelcome(member) {
       throw new Error("Canal de boas-vindas inválido.");
     }
 
-    const text = formatMessage(config.message, member);
-
-    const payload = createWelcomeMessage(
-      text,
-      config.image,
-      config.format
-    );
-
-    payload.allowedMentions.users = [member.id];
-
-    await channel.send(payload);
+    const sent = await channel.send(createWelcomeMessage(config, member, false));
+    scheduleDelete(sent, config.deleteAfterSeconds);
 
     await logs.createServerLog(
       member.guild.id,
@@ -133,14 +142,8 @@ async function sendGoodbye(member) {
       throw new Error("Canal de despedida inválido.");
     }
 
-    const text = formatMessage(
-      config.goodbyeMessage,
-      member
-    );
-
-    await channel.send(
-      createWelcomeMessage(text, config.goodbyeImage, config.goodbyeFormat)
-    );
+    const sent = await channel.send(createWelcomeMessage(config, member, true));
+    scheduleDelete(sent, config.goodbyeDeleteAfterSeconds);
 
     await logs.createServerLog(
       member.guild.id,
@@ -174,12 +177,12 @@ async function updateWelcomeConfig(guildId, changes) {
   const allowedFields = [
     "enabled",
     "channelId",
-    "message",
+    "message", "title", "author", "footer", "thumbnail", "color", "fields", "deleteAfterSeconds",
     "image",
     "goodbyeEnabled",
     "goodbyeChannelId",
-    "goodbyeMessage",
-    "goodbyeImage"
+    "goodbyeMessage", "goodbyeTitle", "goodbyeDescription", "goodbyeAuthor", "goodbyeFooter", "goodbyeThumbnail", "goodbyeColor", "goodbyeFields", "goodbyeDeleteAfterSeconds",
+    "goodbyeImage", "format", "goodbyeFormat"
   ];
 
   for (const [key, value] of Object.entries(changes)) {
@@ -196,12 +199,11 @@ async function updateWelcomeConfig(guildId, changes) {
       throw new Error(`Valor inválido para ${key}.`);
     }
 
-    if (
-      ["message", "goodbyeMessage"].includes(key) &&
-      (typeof value !== "string" || value.length > 1800)
-    ) {
-      throw new Error(`Mensagem inválida para ${key}.`);
-    }
+    if (["message", "title", "author", "footer", "goodbyeMessage", "goodbyeTitle", "goodbyeDescription", "goodbyeAuthor", "goodbyeFooter"].includes(key) && (typeof value !== "string" || value.length > 4000)) throw new Error("Texto inválido para " + key + ".");
+    if (["deleteAfterSeconds", "goodbyeDeleteAfterSeconds"].includes(key)) { const n = Number(value); if (!Number.isInteger(n) || n < 0 || n > 604800) throw new Error("Tempo inválido."); config[key] = n; continue; }
+    if (["color", "goodbyeColor"].includes(key)) { const n = Number(value); if (!Number.isInteger(n) || n < 0 || n > 0xffffff) throw new Error("Cor inválida."); config[key] = n; continue; }
+    if (["fields", "goodbyeFields"].includes(key)) { if (!Array.isArray(value) || value.length > 25 || value.some(f => !f || typeof f.name !== "string" || typeof f.value !== "string" || f.name.length > 256 || f.value.length > 1024)) throw new Error("Campos inválidos."); config[key] = value; continue; }
+    if (["thumbnail", "goodbyeThumbnail"].includes(key) && value !== null && !isValidImageUrl(value)) throw new Error("URL de thumbnail inválida.");
 
     if (
       ["image", "goodbyeImage"].includes(key) &&
