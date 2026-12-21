@@ -157,9 +157,17 @@ function registerEvents(client) {
           .filter(item => /^(image|video)\//i.test(item.contentType || "") || /\.(png|jpe?g|gif|webp|mp4|mov|webm)(\?|$)/i.test(item.url))
           .slice(0, 4);
         if (media.length) {
+          const caption = String(message.content || "").trim().slice(0, 1200);
+          const savedPost = await instagram.createPost(message.guild.id, message.author.id, {
+            caption,
+            mediaUrl: media[0].url
+          }).catch(error => {
+            console.error("[GOJO INSTAGRAM POST]", error);
+            return null;
+          });
+          if (savedPost && savedPost.status === "approved") {
           const feedChannel = await message.guild.channels.fetch(instagramConfig.feedChannelId).catch(() => null);
           if (feedChannel?.isTextBased()) {
-            const caption = String(message.content || "").trim().slice(0, 1200);
             const posted = await feedChannel.send({
               content: (instagramConfig.emojis?.instagram || "📸") + " **Nova publicação da comunidade**\n**" + message.member?.displayName + "**" + (caption ? "\n" + caption : "") + "\n" + media.map(item => item.url).join("\n"),
               allowedMentions: { parse: [] }
@@ -173,6 +181,7 @@ function registerEvents(client) {
               await posted.react(likeEmoji).catch(() => null);
               if (heartEmoji !== likeEmoji) await posted.react(heartEmoji).catch(() => null);
             }
+          }
           }
         }
       }
