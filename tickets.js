@@ -13,7 +13,8 @@ const {
   StringSelectMenuBuilder,
   ModalBuilder,
   TextInputBuilder,
-  TextInputStyle
+  TextInputStyle,
+  AttachmentBuilder
 } = require("discord.js");
 
 const storage = require("./storage");
@@ -465,7 +466,7 @@ function buildTicketWelcome(record) {
   };
 }
 
-async function sendLog(guild, config, description) {
+async function sendLog(guild, config, description, files = []) {
   if (!config.logChannelId) return;
 
   const channel = await guild.channels
@@ -477,13 +478,14 @@ async function sendLog(guild, config, description) {
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
-        `## ${emojiMarkup("ticket")} Registro de Tickets\n${description}`
+        `## ${emojiMarkup("ticket")} CENTRAL DE ATENDIMENTO · REGISTRO\n${description}\n-# ZYPhor • ${new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}`
       )
     );
 
   await channel.send({
     flags: V2,
     components: [container],
+    files,
     allowedMentions: { parse: [] }
   }).catch(() => null);
 }
@@ -545,6 +547,8 @@ async function createTicket(interaction, panelId, menuId) {
       number,
       guildId: guild.id,
       userId: user.id,
+      username: interaction.member?.displayName || user.globalName || user.username || user.id,
+      userTag: user.tag || user.username,
       subject: selected.label,
       category: selected.value,
       supportRoleId: selected.supportRoleId || config.supportRoleId,
@@ -972,58 +976,114 @@ async function handleTicketModal(interaction, recordId, action) {
   }
 }
 
+async function buildTicketTranscript(channel, record) {
+  const collected = [];
+  let before;
+  for (let page = 0; page < 10; page += 1) {
+    const batch = await channel.messages.fetch({ limit: 100, ...(before ? { before } : {}) }).catch(() => null);
+    if (!batch || !batch.size) break;
+    collected.push(...batch.values());
+    before = batch.last()?.id;
+    if (batch.size < 100) break;
+  }
+  const ordered = collected.sort((a, b) => a.createdTimestamp - b.createdTimestamp);
+  const lines = [
+    "ZYPhor • TRANSCRIPT DO ATENDIMENTO",
+    "===================================",
+    `Ticket: #${record.number}`,
+    `Autor: ${record.username || record.userTag || record.userId} (${record.userId})`,
+    `Assunto: ${record.subject || record.category || "Não informado"}`,
+    `Criado em: ${record.createdAt || "Não informado"}`,
+    `Fechado por: ${record.closedByTag || record.closedBy || "Não informado"}`,
+    `Fechado em: ${record.closedAt || "Não informado"}`,
+    "",
+    "HISTÓRICO",
+    "---------"
+  ];
+  for (const message of ordered) {
+    const stamp = new Date(message.createdTimestamp).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
+    const author = message.author?.tag || message.author?.username || "Usuário";
+    const body = String(message.content || "");
+    const attachments = [...message.attachments.values()].map(file => file.url).join(" | ");
+    const embeds = message.embeds.map(embed => [embed.title, embed.description].filter(Boolean).join(" — ")).filter(Boolean).join(" | ");
+    lines.push(`[${stamp}] ${author}:`);
+    if (body) lines.push(body);
+    if (embeds) lines.push(`[Conteúdo incorporado] ${embeds}`);
+    if (attachments) lines.push(`[Anexos] ${attachments}`);
+    if (!body && !embeds && !attachments) lines.push("[Mensagem sem texto]");
+    lines.push("");
+  }
+  return new AttachmentBuilder(Buffer.from(lines.join("\\n"), "utf8"), {
+    name: `ticket-${record.number}-transcript.txt`
+  });
+}
+
 async function closeTicket(interaction, recordId) {
   const config = getTicketConfig(interaction.guild.id);
   const record = config.records[recordId];
 
   if (!record || record.status !== "open") {
-    return interaction.reply({
-      content: "Esse ticket já foi fechado ou não existe.",
-      flags: EPHEMERAL
-    });
+    return interaction.reply({ content: "Esse ticket já foi fechado ou não existe.", flags: EPHEMERAL });
+  }
+  if (!isSupportMember(interaction.member, config, record)) {
+    return interaction.reply({ content: "Somente a equipe autorizada pode fechar tickets.", flags: EPHEMERAL });
   }
 
-  if (!isSupportMember(interaction.member, config, record)) {
-    return interaction.reply({
-      content: "Somente a equipe autorizada pode fechar tickets.",
-      flags: EPHEMERAL
-    });
+  await interaction.deferReply({ flags: EPHEMERAL });
+  const channel = await interaction.guild.channels.fetch(record.channelId).catch(() => null);
+  if (!channel || !channel.isTextBased() || !channel.messages) {
+    return interaction.editReply({ content: "Não encontrei o canal do ticket para arquivar." });
   }
 
   record.status = "closed";
   record.closedAt = new Date().toISOString();
   record.closedBy = interaction.user.id;
+  record.closedByTag = interaction.user.tag || interaction.user.username;
+  if (config.openTickets[record.userId] === record.id) delete config.openTickets[record.userId];
 
-  if (config.openTickets[record.userId] === record.id) {
-    delete config.openTickets[record.userId];
+  const transcript = await buildTicketTranscript(channel, record).catch(error => {
+    console.error("[GOJO TICKETS] Falha ao gerar transcript:", error);
+    return null;
+  });
+
+  const closedContainer = new ContainerBuilder().addTextDisplayComponents(
+    new TextDisplayBuilder().setContent(
+      `## ${emojiMarkup("certo")} ATENDIMENTO FINALIZADO\n**Ticket #${record.number}**\nEste atendimento foi encerrado e arquivado. O histórico permanece disponível para consulta.\n\n**Autor:** <@${record.userId}>\n**Fechado por:** <@${interaction.user.id}>\n**Assunto:** ${record.subject || record.category || "Não informado"}\n**Data:** <t:${Math.floor(Date.now() / 1000)}:F>`
+    )
+  );
+  await channel.send({ flags: V2, components: [closedContainer], allowedMentions: { parse: [] } }).catch(error => {
+    console.error("[GOJO TICKETS] Não foi possível publicar o aviso de fechamento:", error);
+  });
+
+  const closedName = `fechado-${slug(record.username || record.userId)}-${String(record.number).padStart(4, "0")}`.slice(0, 100);
+  if (channel.isThread?.()) {
+    await channel.setLocked(true, "Ticket fechado pela equipe autorizada").catch(() => null);
+    await channel.setArchived(true, "Ticket fechado pela equipe autorizada").catch(() => null);
+    await channel.setName(closedName).catch(() => null);
+  } else {
+    await channel.setName(closedName).catch(() => null);
+    await channel.setTopic(`ZYPhor • Ticket #${record.number} FECHADO • Autor: ${record.userId} • Fechado por: ${interaction.user.id}`.slice(0, 1024)).catch(() => null);
+    await channel.permissionOverwrites.edit(record.userId, {
+      SendMessages: false, AddReactions: false, AttachFiles: false
+    }).catch(() => null);
+    if (record.supportRoleId) {
+      await channel.permissionOverwrites.edit(record.supportRoleId, {
+        SendMessages: false, AddReactions: false, AttachFiles: false
+      }).catch(() => null);
+    }
   }
 
   await save();
-
-  await interaction.reply({
-    content: `${emojiMarkup("certo")} Ticket fechado. O canal será removido.`,
-    flags: EPHEMERAL
-  });
-
   await sendLog(
     interaction.guild,
     config,
-    `**Ticket #${record.number} fechado.**\n` +
-    `**Autor:** <@${record.userId}>\n` +
-    `**Fechado por:** <@${interaction.user.id}>`
+    `**STATUS:** FECHADO E ARQUIVADO\n**Ticket:** #${record.number}\n**Autor:** <@${record.userId}>\n**Assunto:** ${record.subject || record.category || "Não informado"}\n**Fechado por:** <@${interaction.user.id}>\n**Canal preservado:** <#${channel.id}>\n**Transcript:** ${transcript ? "anexado abaixo" : "não foi possível gerar"}`,
+    transcript ? [transcript] : []
   );
-
-  const channel = await interaction.guild.channels
-    .fetch(record.channelId)
-    .catch(() => null);
-
-  if (channel) {
-    await channel.delete("Ticket fechado pela equipe autorizada")
-      .catch(console.error);
-  }
+  await interaction.editReply({ content: `${emojiMarkup("certo")} Ticket #${record.number} fechado e arquivado. O canal foi preservado em modo somente leitura.` });
 }
 
-async function handleTicketInteraction(interaction) {
+function handleTicketInteraction(interaction) {
   if (!interaction.guild) return false;
 
   const id = interaction.customId || "";
