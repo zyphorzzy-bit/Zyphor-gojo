@@ -12,24 +12,60 @@ const CHANNELS = {
   security: "seguranca"
 };
 
+const DEFAULT_TYPES = {
+  messages: true,
+  members: true,
+  moderation: true,
+  server: true,
+  voice: true,
+  security: true
+};
+
 function getConfig(guildId) {
   const server = storage.getServer(guildId);
-  if (!server.logs) server.logs = {
-    enabled: false, categoryId: null, channels: {},
-    ignoredChannels: [], retentionDays: 30, history: []
-  };
-  return server.logs;
+  if (!server.logs || typeof server.logs !== "object") {
+    server.logs = {
+      enabled: false,
+      categoryId: null,
+      channels: {},
+      enabledTypes: { ...DEFAULT_TYPES },
+      accessRoleIds: [],
+      ignoredChannels: [],
+      retentionDays: 30,
+      history: []
+    };
+  }
+  const config = server.logs;
+  config.channels ||= {};
+  config.enabledTypes = { ...DEFAULT_TYPES, ...(config.enabledTypes || {}) };
+  config.accessRoleIds = Array.isArray(config.accessRoleIds) ? config.accessRoleIds : [];
+  config.ignoredChannels = Array.isArray(config.ignoredChannels) ? config.ignoredChannels : [];
+  config.history = Array.isArray(config.history) ? config.history : [];
+  return config;
 }
 
 async function configure(guildId, changes = {}) {
   const config = getConfig(guildId);
   if (typeof changes.enabled === "boolean") config.enabled = changes.enabled;
-  if (changes.categoryId !== undefined) config.categoryId = changes.categoryId || null;
-  if (changes.channels && typeof changes.channels === "object") config.channels = { ...config.channels, ...changes.channels };
-  if (Array.isArray(changes.ignoredChannels)) config.ignoredChannels = [...new Set(changes.ignoredChannels.map(String))];
+  if (changes.enabledTypes && typeof changes.enabledTypes === "object") {
+    for (const [key, value] of Object.entries(changes.enabledTypes)) {
+      if (!Object.prototype.hasOwnProperty.call(DEFAULT_TYPES, key) || typeof value !== "boolean") {
+        throw new Error("Tipo de log inválido.");
+      }
+      config.enabledTypes[key] = value;
+    }
+  }
+  if (Array.isArray(changes.accessRoleIds)) {
+    config.accessRoleIds = [...new Set(changes.accessRoleIds.map(String))];
+  }
+  if (Array.isArray(changes.ignoredChannels)) {
+    config.ignoredChannels = [...new Set(changes.ignoredChannels.map(String))];
+  }
   if (changes.retentionDays !== undefined) {
     const days = Number(changes.retentionDays);
-    if (!Number.isInteger(days) || days < 1 || days > 365) throw new Error("A retenção deve ficar entre 1 e 365 dias.");
+    if (!Number.isInteger(days) || days < 1 || days > 365) {
+      throw new Error("A retenção deve ficar entre 1 e 365 dias.");
+    }
     config.retentionDays = days;
   }
   await storage.save();
@@ -49,8 +85,19 @@ async function setupGuild(guild) {
     config.categoryId = category.id;
   }
   const me = guild.members.me || await guild.members.fetchMe();
-  const overwrite = [{ id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
-    { id: me.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ReadMessageHistory] }];
+  const overwrite = [
+    { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
+    { id: me.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ReadMessageHistory] },
+    ...config.accessRoleIds.filter(id => guild.roles.cache.has(id)).map(id => ({
+      id,
+      allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory]
+    }))
+  ];
+  const managerRoleId = storage.getServer(guild.id).permissions?.managerRoleId;
+  if (managerRoleId && guild.roles.cache.has(managerRoleId) && !overwrite.some(item => item.id === managerRoleId)) {
+    overwrite.push({ id: managerRoleId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory] });
+  }
+
   for (const [key, name] of Object.entries(CHANNELS)) {
     let channel = config.channels[key] ? guild.channels.cache.get(config.channels[key]) : null;
     if (!channel) {
@@ -62,6 +109,9 @@ async function setupGuild(guild) {
         reason: "Criação automática dos canais de logs do Gojo"
       });
       config.channels[key] = channel.id;
+    } else {
+      await channel.permissionOverwrites.set(overwrite).catch(() => null);
+      if (channel.parentId !== category.id) await channel.setParent(category.id).catch(() => null);
     }
   }
   config.enabled = true;
@@ -69,10 +119,25 @@ async function setupGuild(guild) {
   return config;
 }
 
+function typeForEvent(type) {
+  if (String(type).startsWith("security")) return "security";
+  if (["message_delete", "message_edit"].includes(type)) return "messages";
+  if (["member_join", "member_leave", "member_update"].includes(type)) return "members";
+  if (String(type).startsWith("voice")) return "voice";
+  if (["channel_create", "channel_delete", "role_create", "role_delete"].includes(type)) return "server";
+  return "moderation";
+}
+
 async function record(guildId, type, details = {}) {
   const config = getConfig(guildId);
-  if (!config.enabled) return null;
-  const entry = { id: Date.now() + "-" + Math.random().toString(36).slice(2, 8), type: String(type).slice(0, 80), details, timestamp: Date.now() };
+  const group = typeForEvent(type);
+  if (!config.enabled || config.enabledTypes[group] === false) return null;
+  const entry = {
+    id: Date.now() + "-" + Math.random().toString(36).slice(2, 8),
+    type: String(type).slice(0, 80),
+    details,
+    timestamp: Date.now()
+  };
   config.history.unshift(entry);
   config.history = config.history.slice(0, 3000);
   await storage.save();
@@ -83,24 +148,36 @@ async function publish(guild, type, content, details = {}) {
   const entry = await record(guild.id, type, details);
   if (!entry) return null;
   const config = getConfig(guild.id);
-  const key = type.startsWith("security") ? "security" :
-    ["message_delete", "message_edit"].includes(type) ? "messages" :
-    ["member_join", "member_leave", "member_update"].includes(type) ? "members" :
-    type.startsWith("voice") ? "voice" :
-    ["channel_create", "channel_delete", "role_create", "role_delete"].includes(type) ? "server" : "moderation";
-  const channel = guild.channels.cache.get(config.channels[key]);
+  const key = typeForEvent(type);
+  const channelId = config.channels[key];
+  if (!channelId || config.ignoredChannels.includes(channelId)) return entry;
+  const channel = guild.channels.cache.get(channelId);
   if (!channel?.isTextBased()) return entry;
-  await channel.send({ content: String(content).slice(0, 1900), allowedMentions: { parse: [] } }).catch(error => console.error("[GOJO LOGS]", error));
+  await channel.send({
+    content: String(content).slice(0, 1900),
+    allowedMentions: { parse: [] }
+  }).catch(error => console.error("[GOJO LOGS]", error));
   return entry;
 }
 
 function getHistory(guildId, options = {}) {
   const config = getConfig(guildId);
   const limit = Math.max(1, Math.min(200, Number(options.limit) || 50));
-  return config.history.filter(entry => !options.type || entry.type === options.type).slice(0, limit);
+  return config.history
+    .filter(entry => !options.type || entry.type === options.type)
+    .slice(0, limit);
 }
-async function clearHistory(guildId) { getConfig(guildId).history = []; await storage.save(); return true; }
-function getChannel(guildId, type) { return getConfig(guildId).channels[type] || null; }
+
+async function clearHistory(guildId) {
+  getConfig(guildId).history = [];
+  await storage.save();
+  return true;
+}
+
+function getChannel(guildId, type) {
+  return getConfig(guildId).channels[type] || null;
+}
+
 async function cleanExpiredLogs() {
   const now = Date.now();
   for (const server of Object.values(storage.getData().servers || {})) {
@@ -111,4 +188,15 @@ async function cleanExpiredLogs() {
   }
   await storage.save();
 }
-module.exports = { getConfig, configure, setupGuild, record, publish, getHistory, clearHistory, getChannel, cleanExpiredLogs };
+
+module.exports = {
+  getConfig,
+  configure,
+  setupGuild,
+  record,
+  publish,
+  getHistory,
+  clearHistory,
+  getChannel,
+  cleanExpiredLogs
+};
