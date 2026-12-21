@@ -191,7 +191,8 @@ function registerEvents(client) {
       const ticketRecord = tickets.getTicketByChannel(message.guild.id, message.channel.id);
       const isAIChannel = aiConfig.enabled && aiConfig.channelId === message.channel.id;
       const isAITicket = aiConfig.enabled && aiConfig.ticketEnabled && Boolean(ticketRecord);
-      if (isAIChannel || isAITicket) {
+      const isAIMention = aiConfig.enabled && aiConfig.mentionEnabled !== false && Boolean(client.user && message.mentions.users.has(client.user.id));
+      if (isAIChannel || isAITicket || isAIMention) {
         try {
           await message.channel.sendTyping().catch(() => null);
           const wantsStaff = /\b(staff|atendente|suporte humano|falar com (uma pessoa|algu[eé]m))\b/i.test(message.content || "");
@@ -216,7 +217,7 @@ function registerEvents(client) {
             guildId: message.guild.id,
             channelId: message.channel.id,
             username: message.member?.displayName || message.author.username,
-            message: message.content
+            message: String(message.content || "").replace(client.user ? new RegExp("<@!?" + client.user.id + ">", "g") : /$^/, "").trim() || message.content
           });
           await message.reply({
             content: answer.slice(0, 1900),
