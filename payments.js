@@ -382,13 +382,30 @@ async function handlePaymentEvent(event, client) {
       throw new Error("Valor ou referência do pagamento inválido.");
     }
 
+    // A cobrança só libera o pedido se o pagamento ocorreu dentro dos 5 minutos.
+    const createdAt = new Date(order.wyvi.createdAt || order.createdAt).getTime();
+    const paidAtValue = data.pago_em || data.paid_at || new Date().toISOString();
+    const paidAtMs = new Date(paidAtValue).getTime();
+    const deadline = createdAt + 300000;
+
+    if (!Number.isFinite(createdAt) || !Number.isFinite(paidAtMs) || paidAtMs > deadline || order.paymentStatus === "expired") {
+      order.paymentStatus = "expired";
+      order.status = "expired";
+      order.expiredAt = order.expiredAt || new Date().toISOString();
+      order.latePaymentReceived = true;
+      order.latePaymentAt = Number.isFinite(paidAtMs) ? new Date(paidAtMs).toISOString() : new Date().toISOString();
+      order.latePaymentTxid = data.txid;
+      order.deliveryStatus = "manual_review";
+      await storage.setOrder(order.id, order);
+      return { success: true, orderId: order.id, paymentStatus: "expired", latePaymentReceived: true, deliveryStatus: "manual_review" };
+    }
+
     if (order.paymentStatus !== "paid") {
       order.paymentStatus = "paid";
       order.status = "paid";
-      order.paidAt = data.pago_em || new Date().toISOString();
+      order.paidAt = new Date(paidAtMs).toISOString();
       order.providerReference = data.txid;
       order.deliveryStatus = "pending";
-
       await storage.setOrder(order.id, order);
     }
 
