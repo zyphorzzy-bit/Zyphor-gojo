@@ -1456,11 +1456,33 @@ const slashCommands = [
   new SlashCommandBuilder()
     .setName("config")
     .setDescription("Abrir a configuração do Gojo neste servidor")
-    .setDMPermission(false)
+    .setDMPermission(false),
+  new SlashCommandBuilder()
+    .setName("ping")
+    .setDescription("Verificar a latência do Gojo"),
+  new SlashCommandBuilder()
+    .setName("ajuda")
+    .setDescription("Mostrar os comandos e recursos do Gojo")
 ].map(command => command.toJSON());
 
 async function handleSlashInteraction(interaction) {
   if (!interaction.isChatInputCommand()) return false;
+
+  if (interaction.commandName === "ping") {
+    const latency = Math.max(0, Date.now() - interaction.createdTimestamp);
+    const apiLatency = Math.round(interaction.client.ws.ping);
+    await replyV2(
+      interaction,
+      `## ${EMOJIS.online} Gojo está online\\n**Latência:** ${latency}ms\\n**API Discord:** ${apiLatency}ms`
+    );
+    return true;
+  }
+
+  if (interaction.commandName === "ajuda") {
+    await interaction.reply(helpMessage());
+    return true;
+  }
+
   if (interaction.commandName !== "config") return false;
 
   if (!interaction.guild || !interaction.member) {
@@ -1468,7 +1490,6 @@ async function handleSlashInteraction(interaction) {
       interaction,
       "Este comando só funciona dentro de um servidor."
     );
-
     return true;
   }
 
@@ -1477,7 +1498,6 @@ async function handleSlashInteraction(interaction) {
       interaction,
       `${EMOJIS.alerta} Você não tem permissão para configurar este servidor.`
     );
-
     return true;
   }
 
