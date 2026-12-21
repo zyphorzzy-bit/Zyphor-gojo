@@ -54,31 +54,13 @@ function isValidImageUrl(value) {
   }
 }
 
-function createWelcomeMessage(text, imageUrl) {
-  const container = new ContainerBuilder()
-    .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(text)
-    );
-
-  if (imageUrl && isValidImageUrl(imageUrl)) {
-    const gallery = new MediaGalleryBuilder()
-      .addItems(
-        new MediaGalleryItemBuilder().setURL(imageUrl)
-      );
-
-    container.addMediaGalleryComponents(gallery);
-  }
-
-  return {
-    components: [container],
-    flags: MessageFlags.IsComponentsV2,
-    allowedMentions: {
-      parse: [],
-      users: [],
-      roles: [],
-      repliedUser: false
-    }
-  };
+function createWelcomeMessage(text, imageUrl, format = "v2") {
+  return messageFormat.buildMessage({
+    format,
+    description: text,
+    image: imageUrl && isValidImageUrl(imageUrl) ? imageUrl : null,
+    allowedMentions: { parse: [], users: [], roles: [], repliedUser: false }
+  });
 }
 
 async function sendWelcome(member) {
