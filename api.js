@@ -808,7 +808,7 @@ router.post("/servers/:guildId/instagram/posts/:postId/approve", requireGuildAcc
     const channel = config.feedChannelId ? await req.guild.channels.fetch(config.feedChannelId).catch(() => null) : null;
     if (channel?.isTextBased()) {
       const sent = await channel.send({
-        content: (instagram.getEmojiSettings(req.guildId).instagram || "📸") + " **Publicação aprovada**\n" + (post.caption || "") + (post.mediaUrl ? "\n" + post.mediaUrl : ""),
+        content: (instagram.getEmojiSettings(req.guildId).instagram || "📸") + " **Publicação aprovada**\n" + (post.caption || "") + ((Array.isArray(post.mediaUrls) && post.mediaUrls.length ? post.mediaUrls : (post.mediaUrl ? [post.mediaUrl] : [])).map(url => "\n" + url).join("")),
         allowedMentions: { parse: [] }
       });
       const emojis = instagram.getEmojiSettings(req.guildId);
