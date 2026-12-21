@@ -521,7 +521,8 @@ router.get(
         channels,
         roles,
         members,
-        permissions: permissions.getManager(req.guildId)
+        permissions: permissions.getManager(req.guildId),
+        canSetManager: permissions.isGuildOwner(req.guild, req.discordUserId)
       });
     } catch (error) {
       console.error("[DASHBOARD OPTIONS]", error);
