@@ -1237,7 +1237,7 @@ router.put("/servers/:guildId/tickets/panels/:panelId", requireGuildAccess, veri
 router.post("/servers/:guildId/tickets/panels/:panelId/publish", requireGuildAccess, verifyGuildMembership, async (req, res) => {
   try {
     const channelId = String(req.body?.channelId || "");
-    if (!/^\\d{17,20}$/.test(channelId)) throw new Error("Selecione o canal onde o painel será publicado.");
+    if (!/^\d{17,20}$/.test(channelId)) throw new Error("Selecione o canal onde o painel será publicado.");
     const message = await tickets.publishTicketPanel(req.guild, req.params.panelId, channelId);
     return res.json({ success: true, messageId: message.id, channelId: message.channelId });
   } catch (error) {
