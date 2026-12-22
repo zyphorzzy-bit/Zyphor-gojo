@@ -34,7 +34,27 @@ function getWebhookSecret() {
 }
 
 function clean(value, max = 500) {
-  return String(value ?? "").trim().slice(0, max);
+  if (value == null) return "";
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return String(value).trim().slice(0, max);
+  }
+  if (Array.isArray(value)) {
+    return value.map(item => clean(item, max)).filter(Boolean).join(" · ").slice(0, max);
+  }
+  if (typeof value === "object") {
+    for (const key of ["message", "error", "erro", "detail", "descricao", "description", "msg", "mensagem", "title"]) {
+      if (value[key] != null && value[key] !== value) {
+        const message = clean(value[key], max);
+        if (message && message !== "[object Object]") return message;
+      }
+    }
+    try {
+      return JSON.stringify(value).slice(0, max);
+    } catch {
+      return "Resposta de erro em formato desconhecido.";
+    }
+  }
+  return String(value).trim().slice(0, max);
 }
 
 function makeIdempotencyKey(orderId) {
@@ -73,11 +93,16 @@ async function apiRequest(path, options = {}) {
     }
 
     if (!response.ok) {
-      throw new Error(clean(
-        data.message || data.erro || data.error ||
+      const providerError = clean(
+        data.message || data.erro || data.error || data.detail || data.mensagem ||
         `Erro na Wyvi Pay: HTTP ${response.status}`,
         500
-      ));
+      );
+      console.error("[WYVI API] Cobrança recusada:", {
+        status: response.status,
+        message: providerError
+      });
+      throw new Error(providerError || `Erro na Wyvi Pay: HTTP ${response.status}`);
     }
 
     return data;
