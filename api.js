@@ -1009,7 +1009,7 @@ router.get(
         success: true,
         logs: sanitizeValue(config),
         roles: [...req.guild.roles.cache.values()].filter(role => role.id !== req.guild.id && !role.managed).map(role => ({ id: role.id, name: role.name })),
-        channels: [...req.guild.channels.cache.values()].filter(channel => channel.isTextBased?.() && !channel.isThread?.()).map(channel => ({ id: channel.id, name: channel.name }))
+        channels: [...req.guild.channels.cache.values()].filter(channel => (channel.isTextBased?.() || channel.type === 15 || channel.type === 16) && !channel.isThread?.()).map(channel => ({ id: channel.id, name: channel.name, type: channel.type, isForum: channel.type === 15 || channel.type === 16 }))
       });
     } catch (error) {
       return res.status(500).json({ success: false, error: "Não foi possível carregar os logs." });
@@ -1037,7 +1037,7 @@ router.put(
         if (!body.channels || typeof body.channels !== "object" || Array.isArray(body.channels)) throw new Error("Canais de log inválidos.");
         for (const [key, id] of Object.entries(body.channels)) {
           const channel = typeof id === "string" ? req.guild.channels.cache.get(id) : null;
-          if (!["messages", "members", "moderation", "server", "voice", "security"].includes(key) || !channel?.isTextBased?.() || channel.isThread?.()) throw new Error("Um canal de log selecionado é inválido.");
+          if (!["messages", "members", "moderation", "server", "voice", "security"].includes(key) || !(channel?.isTextBased?.() || channel?.type === 15 || channel?.type === 16) || channel.isThread?.()) throw new Error("Selecione um canal de texto ou fórum válido para os logs.");
         }
         updates.channels = body.channels;
       }
