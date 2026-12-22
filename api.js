@@ -1461,6 +1461,13 @@ router.post(
           : createdAt + 300000;
 
         if (Number.isFinite(expiresAt) && Date.now() < expiresAt) {
+          if (Number(existingOrder.planDays) !== duration) {
+            return res.status(409).json({
+              success: false,
+              error: "Já existe um Pix pendente para outro período VIP. Aguarde expirar ou conclua esse pagamento antes de escolher outro período."
+            });
+          }
+
           return res.status(200).json({
             success: true,
             reused: true,
