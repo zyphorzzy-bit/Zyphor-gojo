@@ -1589,10 +1589,23 @@ router.post(
         throw error;
       }
     } catch (error) {
-      console.error("[VIP CHECKOUT]", error);
+      const errorMessage = typeof error?.message === "string" &&
+        error.message.trim() && error.message !== "[object Object]"
+        ? error.message.trim()
+        : "Falha ao gerar cobrança Pix. A resposta da Wyvi não trouxe uma mensagem legível.";
+      console.error("[VIP CHECKOUT]", {
+        message: errorMessage,
+        httpStatus: error?.httpStatus || null,
+        providerCode: error?.providerCode || null
+      });
       return res.status(400).json({
         success: false,
-        error: error.message || "Não foi possível criar o pagamento VIP."
+        error: errorMessage,
+        diagnostic: {
+          stage: "wyvi_pix_charge",
+          httpStatus: error?.httpStatus || null,
+          providerCode: error?.providerCode || null
+        }
       });
     }
   }
