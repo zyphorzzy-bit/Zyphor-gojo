@@ -1,6 +1,8 @@
 
 "use strict";
 
+const { MessageFlags, ContainerBuilder, TextDisplayBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
+
 const {
   createAudioPlayer,
   createAudioResource,
@@ -49,7 +51,10 @@ function createQueue(guildId, voiceChannel, textChannel) {
     volume: DEFAULT_VOLUME,
     playing: false,
     destroyed: false,
-    idleTimer: null
+    idleTimer: null,
+    controllerId: null,
+    panelMessage: null,
+    paused: false
   };
 
   connection.subscribe(player);
@@ -178,9 +183,13 @@ async function addToQueue({
     addedAt: new Date().toISOString()
   });
 
+  if (!queue.controllerId && requester) queue.controllerId = String(requester);
+
   if (!queue.playing && !queue.current) {
     await playNext(guildId);
   }
+
+  await updatePlayerPanel(queue);
 
   return {
     song,
@@ -208,6 +217,7 @@ async function playNext(guildId) {
       }
     }, 10 * 60 * 1000);
     queue.idleTimer.unref?.();
+    await updatePlayerPanel(queue);
     return null;
   }
 
@@ -227,7 +237,9 @@ async function playNext(guildId) {
     queue.current = song;
     queue.playing = true;
 
+    queue.paused = false;
     queue.player.play(resource);
+    await updatePlayerPanel(queue);
 
     return song;
   } catch (error) {
@@ -248,6 +260,8 @@ function pause(guildId) {
   }
 
   queue.player.pause();
+  queue.paused = true;
+  updatePlayerPanel(queue).catch(() => null);
 
   return true;
 }
@@ -265,6 +279,8 @@ function resume(guildId) {
     throw new Error("Não foi possível continuar a reprodução.");
   }
 
+  queue.paused = false;
+  updatePlayerPanel(queue).catch(() => null);
   return true;
 }
 
@@ -368,6 +384,72 @@ function getQueueInfo(guildId) {
   };
 }
 
+function buildPlayerPanel(queue) {
+  const current = queue.current;
+  const next = queue.songs.slice(0, 5);
+  const queueLines = next.length ? next.map((song, index) => `${index + 1}. ${song.title}`).join("\n") : "Fila vazia";
+  const status = queue.paused ? "Pausada" : queue.playing ? "Tocando" : "Aguardando música";
+  const container = new ContainerBuilder().addTextDisplayComponents(
+    new TextDisplayBuilder().setContent(
+      `## 🎵 ZYPhor MUSIC\n**Status:** ${status}\n**Agora:** ${current?.title || "Nenhuma música"}\n` +
+      `${current?.duration ? `**Duração:** ${current.duration}\n` : ""}` +
+      `**Pedido por:** ${current?.requester ? `<@${current.requester}>` : "—"}\n**Controlador:** ${queue.controllerId ? `<@${queue.controllerId}>` : "Aguardando alguém"}\n\n**Próximas músicas**\n${queueLines}`
+    )
+  );
+  container.addActionRowComponents(new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`gojo_music:${queue.guildId}:toggle`).setLabel(queue.paused ? "Continuar" : "Pausar").setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId(`gojo_music:${queue.guildId}:skip`).setLabel("Pular").setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(`gojo_music:${queue.guildId}:shuffle`).setLabel("Embaralhar").setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(`gojo_music:${queue.guildId}:stop`).setLabel("Parar").setStyle(ButtonStyle.Danger)
+  )));
+  return { flags: MessageFlags.IsComponentsV2, components: [container], allowedMentions: { parse: [] } };
+}
+
+async function updatePlayerPanel(queue) {
+  if (!queue || queue.destroyed || !queue.textChannel) return null;
+  const payload = buildPlayerPanel(queue);
+  if (queue.panelMessage) {
+    try { await queue.panelMessage.edit(payload); return queue.panelMessage; }
+    catch { queue.panelMessage = null; }
+  }
+  queue.panelMessage = await queue.textChannel.send(payload).catch(error => {
+    console.error("[GOJO MUSIC] Não foi possível publicar o painel:", error);
+    return null;
+  });
+  return queue.panelMessage;
+}
+
+async function handleInteraction(interaction) {
+  const match = String(interaction.customId || "").match(/^gojo_music:(\d{17,20}):(toggle|skip|shuffle|stop)$/);
+  if (!interaction.isButton?.() || !match) return false;
+  const [, guildId, action] = match;
+  if (!interaction.guild || interaction.guild.id !== guildId) return false;
+  const queue = getQueue(guildId);
+  if (!queue) { await interaction.reply({ content: "A fila de música não está mais ativa.", flags: MessageFlags.Ephemeral }); return true; }
+  if (!interaction.member?.voice?.channelId || interaction.member.voice.channelId !== queue.voiceChannel.id) {
+    await interaction.reply({ content: "Entre no mesmo canal de voz do Gojo para usar o painel.", flags: MessageFlags.Ephemeral }); return true;
+  }
+  if (queue.controllerId && queue.controllerId !== interaction.user.id) {
+    const controller = await interaction.guild.members.fetch(queue.controllerId).catch(() => null);
+    if (controller?.voice?.channelId === queue.voiceChannel.id) {
+      await interaction.reply({ content: `Somente <@${queue.controllerId}> controla este player.`, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } }); return true;
+    }
+    queue.controllerId = interaction.user.id;
+  } else if (!queue.controllerId) queue.controllerId = interaction.user.id;
+  try {
+    if (action === "toggle") { if (queue.paused) resume(guildId); else pause(guildId); }
+    else if (action === "skip") await skip(guildId);
+    else if (action === "shuffle") shuffleQueue(guildId);
+    else if (action === "stop") { await interaction.deferUpdate(); stop(guildId); return true; }
+    await interaction.update(buildPlayerPanel(queue));
+  } catch (error) {
+    const response = { content: String(error.message || "Não foi possível controlar a música."), flags: MessageFlags.Ephemeral };
+    if (interaction.deferred || interaction.replied) await interaction.followUp(response).catch(() => null);
+    else await interaction.reply(response).catch(() => null);
+  }
+  return true;
+}
+
 function destroyQueue(guildId) {
   const queue = getQueue(guildId);
 
@@ -415,5 +497,8 @@ module.exports = {
   clearQueue,
   shuffleQueue,
   getQueueInfo,
+  buildPlayerPanel,
+  updatePlayerPanel,
+  handleInteraction,
   destroyQueue
 };
