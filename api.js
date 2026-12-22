@@ -512,6 +512,53 @@ router.get("/health", (req, res) => {
 /* ROTAS AUTENTICADAS */
 
 router.use(rateLimit);
+
+/* ZYPHOR CHECKOUT — acesso pelo identificador UUID imprevisível do pedido */
+router.get("/public/checkout/:orderId", async (req, res) => {
+  try {
+    const orderId = String(req.params.orderId || "");
+    if (!/^[a-f0-9-]{36}$/i.test(orderId)) {
+      return res.status(400).json({ success: false, error: "Checkout inválido." });
+    }
+    const order = storage.getOrder(orderId);
+    if (!order || order.type !== "vip" || order.paymentProvider !== "wyvipay") {
+      return res.status(404).json({ success: false, error: "Checkout não encontrado." });
+    }
+    if (!order.wyvi?.pixCode) {
+      return res.status(409).json({ success: false, error: "Os dados Pix ainda não estão disponíveis." });
+    }
+    if (order.paymentStatus === "pending" && order.wyvi?.createdAt) {
+      const createdAt = new Date(order.wyvi.createdAt).getTime();
+      const providerExpiry = new Date(order.wyvi.expiresAt || "").getTime();
+      const deadline = Number.isFinite(providerExpiry) && providerExpiry > 0 ? providerExpiry : createdAt + 300000;
+      if (Number.isFinite(createdAt) && Date.now() >= deadline) {
+        order.paymentStatus = "expired";
+        order.status = "expired";
+        order.expiredAt = order.expiredAt || new Date().toISOString();
+        await storage.setOrder(order.id, order);
+      }
+    }
+    return res.json({
+      success: true,
+      orderId: order.id,
+      guildName: order.guildName || "Servidor",
+      plan: "VIP",
+      duration: Number(order.planDays || 30),
+      amount: Number(order.totalCents || 0) / 100,
+      pixCode: order.wyvi.pixCode,
+      qrCode: order.wyvi.qrCode || null,
+      expiresAt: order.wyvi.expiresAt || null,
+      paymentStatus: order.paymentStatus || "pending",
+      vipActivated: order.vipActivated === true,
+      roleDeliveryStatus: order.roleDeliveryStatus || "not_configured",
+      paidAt: order.paidAt || null
+    });
+  } catch (error) {
+    console.error("[PUBLIC CHECKOUT]", error);
+    return res.status(500).json({ success: false, error: "Não foi possível carregar o checkout." });
+  }
+});
+
 router.use(authenticate);
 
 /* STATUS DO PAGAMENTO VIP — somente o comprador do pedido pode consultar */
