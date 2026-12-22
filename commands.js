@@ -1734,9 +1734,9 @@ async function publishClearPanel(message, args = []) {
       { label: "100 mensagens", value: "100", description: "Apagar até 100 mensagens suas" }
     );
   const panel = v2(
-    "## 🧹 Central de Limpeza — CL\\n" +
-    "Selecione abaixo a quantidade de **mensagens enviadas por você** que deseja apagar neste canal.\\n\\n" +
-    "O Gojo só tentará remover mensagens suas. Mensagens antigas (com mais de 14 dias) não podem ser apagadas em massa pela API do Discord.\\n" +
+    "## 🧹 Central de Limpeza — CL\n" +
+    "Selecione abaixo a quantidade de **mensagens enviadas por você** que deseja apagar neste canal.\n\n" +
+    "O Gojo só tentará remover mensagens suas. Mensagens antigas (com mais de 14 dias) não podem ser apagadas em massa pela API do Discord.\n" +
     "O resultado será enviado por DM."
   );
   panel.components.push(new ActionRowBuilder().addComponents(menu));
@@ -1784,7 +1784,7 @@ async function handleClearOwnMessages(interaction) {
     failureReason = String(error?.message || "Erro ao limpar mensagens.").slice(0, 500);
   }
   const status = failed ? "Falha na limpeza" : deleted > 0 && failureReason ? "Limpeza parcial" : deleted > 0 ? "Limpeza concluída" : "Nenhuma mensagem removida";
-  const report = `## Resultado da limpeza — Gojo\\n**Servidor:** ${interaction.guild.name}\\n**Canal:** #${interaction.channel.name}\\n**Solicitado:** ${amount}\\n**Apagadas:** ${deleted}\\n**Status:** ${status}${failureReason ? `\\n**Detalhes:** ${failureReason}` : ""}`;
+  const report = `## Resultado da limpeza — Gojo\n**Servidor:** ${interaction.guild.name}\n**Canal:** #${interaction.channel.name}\n**Solicitado:** ${amount}\n**Apagadas:** ${deleted}\n**Status:** ${status}${failureReason ? `\n**Detalhes:** ${failureReason}` : ""}`;
   let dmSent = true;
   try {
     await interaction.user.send({ content: report, allowedMentions: { parse: [] } });
@@ -1792,7 +1792,7 @@ async function handleClearOwnMessages(interaction) {
     dmSent = false;
   }
   await interaction.editReply({
-    ...v2(`${deleted > 0 ? EMOJIS.online : EMOJIS.alerta} ${status}. ${deleted} mensagem(ns) removida(s).${failureReason ? `\\n${failureReason}` : ""}\\nDM: ${dmSent ? "relatório enviado" : "não foi possível enviar; confira suas configurações de privacidade"}`)
+    ...v2(`${deleted > 0 ? EMOJIS.online : EMOJIS.alerta} ${status}. ${deleted} mensagem(ns) removida(s).${failureReason ? `\n${failureReason}` : ""}\nDM: ${dmSent ? "relatório enviado" : "não foi possível enviar; confira suas configurações de privacidade"}`)
   });
   return true;
 }
