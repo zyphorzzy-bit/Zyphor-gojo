@@ -188,6 +188,13 @@ function registerEvents(client) {
         }
       }
 
+      // Prefix commands must run before AI so the AI channel cannot consume z. commands.
+      const prefix = prefixes.getPrefix(message.guild.id, message.content || "");
+      if (prefix) {
+        client.emit("gojoPrefixMessage", message, prefix);
+        return;
+      }
+
       const aiConfig = ai.getGuildConfig(message.guild.id);
       const ticketRecord = tickets.getTicketByChannel(message.guild.id, message.channel.id);
       const isAIChannel = aiConfig.enabled && aiConfig.channelId === message.channel.id;
@@ -234,14 +241,6 @@ function registerEvents(client) {
         return;
       }
 
-      const prefix = prefixes.getPrefix(
-        message.guild.id,
-        message.content || ""
-      );
-
-      if (prefix) {
-        client.emit("gojoPrefixMessage", message, prefix);
-      }
     } catch (error) {
       console.error(
         "[GOJO] Erro ao processar mensagem:",
