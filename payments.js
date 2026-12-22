@@ -100,10 +100,17 @@ async function apiRequest(path, options = {}) {
       const providerError = clean(rawError, 450) ||
         `A Wyvi Pay recusou a cobrança (HTTP ${response.status}).`;
       const providerCode = clean(data.code ?? data.codigo ?? data.error_code ?? data.tipo ?? "", 100);
+      let safeResponse = "";
+      try {
+        safeResponse = JSON.stringify(data).slice(0, 1200);
+      } catch {
+        safeResponse = clean(data, 1200);
+      }
       console.error("[WYVI API] Cobrança recusada:", {
         status: response.status,
         providerCode: providerCode || null,
-        message: providerError
+        message: providerError,
+        response: safeResponse || "(resposta vazia)"
       });
       const error = new Error(`Wyvi Pay HTTP ${response.status}${providerCode ? ` [${providerCode}]` : ""}: ${providerError}`);
       error.httpStatus = response.status;
