@@ -4,6 +4,16 @@ const { ChannelType, PermissionFlagsBits } = require("discord.js");
 const storage = require("./storage");
 const plans = require("./plans");
 
+function suggestUsernames(username) {
+  const base = String(username || "").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 24);
+  if (!base) return [];
+  const candidates = [
+    `${base}_`, `_${base}`, `${base}.`, `${base}x`, `its${base}`, `the${base}`,
+    `${base}01`, `${base}07`, `${base}zz`, `${base}br`
+  ];
+  return [...new Set(candidates)].filter(value => value !== base && value.length >= 2 && value.length <= 32).slice(0, 6);
+}
+
 function getConfig(guildId) {
   const server = storage.getServer(guildId);
   if (!server.usernameSniper) server.usernameSniper = { enabled: false, forumId: null, lastSeen: {} };
@@ -62,6 +72,8 @@ async function handleUserUpdate(oldUser, newUser, client) {
     }
     const before = oldUser.username;
     const after = newUser.username;
+    if (before === after) continue;
+    const ideas = suggestUsernames(after);
     const title = ("Nome alterado: " + before + " → " + after).slice(0, 100);
     const content = [
       "## Alteração de username detectada",
@@ -71,10 +83,13 @@ async function handleUserUpdate(oldUser, newUser, client) {
       "**ID:** " + newUser.id,
       "**Data:** <t:" + Math.floor(Date.now() / 1000) + ":F>",
       "",
-      "Registro informativo. O Gojo não tenta reservar nem reivindicar nomes."
+      "### Ideias de username",
+      ideas.length ? ideas.map((idea, index) => `${index + 1}. \`${idea}\``).join("\n") : "Não foi possível gerar sugestões para este nome.",
+      "",
+      "As sugestões são ideias, não uma confirmação de disponibilidade. O Gojo não tenta reservar nem reivindicar nomes."
     ].join("\n");
     await forum.threads.create({ name: title, message: { content, allowedMentions: { parse: [] } }, reason: "Registro de alteração de username" }).catch(error => console.error(`[GOJO USERNAME SNIPER] Falha ao publicar no servidor ${guild.id}:`, error));
   }
 }
 
-module.exports = { getConfig, enable, disable, handleUserUpdate };
+module.exports = { getConfig, enable, disable, handleUserUpdate, suggestUsernames };
