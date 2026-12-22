@@ -8,12 +8,14 @@ function getDatabase(guildId) {
     server.instagram = {
       enabled: true,
       feedChannelId: null,
+      submissionChannelId: null,
       approvalRequired: false,
       emojis: { like: "❤️", trash: "🗑️", instagram: "📸", heart: "💗", link: "🔗" },
       posts: []
     };
   }
 
+  server.instagram.submissionChannelId ??= null;
   server.instagram.emojis ||= { like: "❤️", trash: "🗑️", instagram: "📸", heart: "💗", link: "🔗" };
 
   if (!Array.isArray(server.instagram.posts)) {
@@ -286,11 +288,8 @@ async function configureInstagram(guildId, changes = {}) {
     db.approvalRequired = changes.approvalRequired;
   }
 
-  if (changes.feedChannelId !== undefined) {
-    db.feedChannelId = changes.feedChannelId
-      ? String(changes.feedChannelId)
-      : null;
-  }
+  if (changes.feedChannelId !== undefined) db.feedChannelId = changes.feedChannelId ? String(changes.feedChannelId) : null;
+  if (changes.submissionChannelId !== undefined) db.submissionChannelId = changes.submissionChannelId ? String(changes.submissionChannelId) : null;
 
   await storage.save();
   return db;
@@ -303,6 +302,7 @@ function getInstagramStatus(guildId) {
     enabled: db.enabled,
     approvalRequired: db.approvalRequired,
     feedChannelId: db.feedChannelId,
+    submissionChannelId: db.submissionChannelId || null,
     totalPosts: db.posts.length,
     approvedPosts: db.posts.filter(p => p.status === "approved").length,
     pendingPosts: db.posts.filter(p => p.status === "pending").length
