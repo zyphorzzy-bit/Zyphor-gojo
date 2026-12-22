@@ -16,6 +16,7 @@ const {
 const storage = require("./storage");
 const utils = require("./utils");
 const messageFormat = require("./message_format");
+const delivery = require("./delivery");
 
 const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL = MessageFlags.Ephemeral;
@@ -618,110 +619,38 @@ async function confirmVerifiedPayment(orderId, providerReference) {
 
 async function deliverOrder(client, orderId) {
   const order = await storage.getOrder(orderId);
-
-  if (!order) {
-    throw new Error("Pedido não encontrado.");
-  }
-
-  if (order.paymentStatus !== "paid") {
-    throw new Error("O pagamento ainda não foi confirmado.");
-  }
-
-  if (order.deliveryStatus === "delivered") {
-    return order;
-  }
-
-  const guild = await client.guilds
-    .fetch(order.guildId)
-    .catch(() => null);
-
-  if (!guild) {
-    throw new Error("Servidor não encontrado.");
-  }
-
-  const member = await guild.members
-    .fetch(order.userId)
-    .catch(() => null);
-
-  if (!member) {
-    throw new Error("Cliente não está mais no servidor.");
-  }
-
-  const dmLines = [];
-
-  for (const item of order.items) {
-    if (item.type === "role") {
-      const role = await guild.roles
-        .fetch(item.roleId)
-        .catch(() => null);
-
-      if (!role) {
-        throw new Error(`Cargo não encontrado: ${item.name}`);
-      }
-
-      if (!role.editable) {
-        throw new Error(`Não consigo atribuir o cargo: ${role.name}`);
-      }
-
-      const alreadyHasRole = member.roles.cache.has(role.id);
-
-      if (!alreadyHasRole) {
-        await member.roles.add(role, `Pedido pago: ${order.id}`);
-      }
-
-      dmLines.push(`Cargo entregue: **${role.name}**`);
-    } else if (item.type === "digital") {
-      dmLines.push(
-        `**${item.name}**\n${item.deliveryText}`
-      );
-    } else {
-      throw new Error(
-        `O produto "${item.name}" precisa de entrega manual.`
-      );
-    }
-  }
-
-  if (dmLines.length) {
-    await member.send({
-      content:
-        `## ${EMOJI.certo} Pedido entregue\n` +
-        `**Pedido:** \`${order.id}\`\n\n` +
-        dmLines.join("\n\n"),
-      allowedMentions: { parse: [] }
-    });
-  }
-
-  order.deliveryStatus = "delivered";
-  order.status = "delivered";
-  order.deliveredAt = new Date().toISOString();
-
-  await storage.setOrder(orderId, order);
-
-  return order;
+  if (!order) throw new Error("Pedido não encontrado.");
+  if (order.paymentStatus !== "paid") throw new Error("O pagamento ainda não foi confirmado.");
+  const result = await delivery.deliverOrder(client, orderId);
+  const refreshed = await storage.getOrder(orderId);
+  const hasManual = refreshed.items.some(item => item.type === "manual");
+  const hasFailed = result.results.some(item => item.status === "failed");
+  refreshed.deliveryStatus = result.success ? "delivered" : hasFailed ? "processing" : hasManual ? "manual_required" : "processing";
+  if (result.success) refreshed.deliveredAt = refreshed.deliveredAt || new Date().toISOString();
+  await storage.setOrder(orderId, refreshed);
+  return refreshed;
 }
 
-async function markManualDelivery(orderId, moderatorId, note = "") {
+async function markManualDelivery(orderId, moderatorId, note = "", itemIndex = null) {
   const order = await storage.getOrder(orderId);
-
-  if (!order) {
-    throw new Error("Pedido não encontrado.");
+  if (!order) throw new Error("Pedido não encontrado.");
+  if (order.paymentStatus !== "paid") throw new Error("Não é possível entregar um pedido não pago.");
+  const manualIndexes = order.items
+    .map((item, index) => item.type === "manual" ? index : -1)
+    .filter(index => index >= 0);
+  const targets = itemIndex === null ? manualIndexes : [Number(itemIndex)];
+  if (!targets.length) throw new Error("Este pedido não possui produtos com entrega manual.");
+  for (const index of targets) {
+    if (!Number.isInteger(index) || index < 0 || index >= order.items.length) throw new Error("Produto do pedido inválido.");
+    await delivery.markManualDelivery(orderId, index, moderatorId, note);
   }
-
-  if (order.paymentStatus !== "paid") {
-    throw new Error("Não é possível entregar um pedido não pago.");
-  }
-
-  order.deliveryStatus = "delivered";
-  order.status = "delivered";
-  order.deliveredAt = new Date().toISOString();
-  order.deliveryModeratorId = moderatorId;
-  order.deliveryNote = clean(note, 1000);
-
-  await storage.setOrder(orderId, order);
-
-  return order;
+  const refreshed = await storage.getOrder(orderId);
+  const allDelivered = refreshed.items.every((_, index) => delivery.getDelivery(orderId, index)?.status === "delivered");
+  refreshed.deliveryStatus = allDelivered ? "delivered" : "manual_required";
+  if (allDelivered) refreshed.deliveredAt = refreshed.deliveredAt || new Date().toISOString();
+  await storage.setOrder(orderId, refreshed);
+  return refreshed;
 }
-
 function buildPixResponse(order, pix) {
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
