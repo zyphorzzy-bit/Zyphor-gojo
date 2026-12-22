@@ -249,9 +249,13 @@ function verifyWebhook(rawBody, headers) {
     throw new Error("Webhook expirado.");
   }
 
+  const signedPayload = Buffer.concat([
+    Buffer.from(`${timestamp}.`, "utf8"),
+    rawBody
+  ]);
   const expected = crypto
     .createHmac("sha256", secret)
-    .update(`${timestamp}.${rawBody}`)
+    .update(signedPayload)
     .digest("hex");
 
   const received = String(signature).slice(3);
@@ -416,9 +420,12 @@ async function handlePaymentEvent(event, client) {
 
     // A cobrança só libera o pedido se o pagamento ocorreu dentro dos 5 minutos.
     const createdAt = new Date(order.wyvi.createdAt || order.createdAt).getTime();
+    const providerExpiry = new Date(order.wyvi.expiresAt || "").getTime();
     const paidAtValue = data.pago_em || data.paid_at || new Date().toISOString();
     const paidAtMs = new Date(paidAtValue).getTime();
-    const deadline = createdAt + 300000;
+    const deadline = Number.isFinite(providerExpiry) && providerExpiry > 0
+      ? providerExpiry
+      : createdAt + 300000;
 
     if (!Number.isFinite(createdAt) || !Number.isFinite(paidAtMs) || paidAtMs > deadline) {
       order.paymentStatus = "expired";
