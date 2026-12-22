@@ -566,7 +566,7 @@ async function notifyOrder(guild, order) {
         `**Pedido:** \`${order.id}\`\n` +
         `**Cliente:** <@${order.userId}>\n` +
         `**Total:** ${money(order.totalCents)}\n` +
-        `**Status:** Aguardando pagamento\n\n` +
+        `**Status:** ${order.paymentStatus === "failed" ? "Falha ao gerar Pix" : "Aguardando pagamento"}\n\n` +
         order.items.map(item =>
           `• ${item.name} — ${item.quantity}x`
         ).join("\n")
