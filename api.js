@@ -1584,6 +1584,20 @@ async function getMemberOAuthAccessToken(record) {
   return payload.access_token;
 }
 
+router.get("/owner/servers", requireGlobalOwner, async (req, res) => {
+  try {
+    const client = getDiscordClient(req);
+    if (!client) throw new Error("Cliente Discord indisponível.");
+    await client.guilds.fetch().catch(() => null);
+    const guilds = [...client.guilds.cache.values()]
+      .map(guild => ({ id: guild.id, name: guild.name, icon: guild.iconURL({ size: 64 }) }))
+      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+    return res.json({ success: true, servers: guilds });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: error.message || "Não foi possível listar os servidores do Gojo." });
+  }
+});
+
 /* CARGO AUTOMÁTICO PARA MEMBROS ADICIONADOS PELO OWNER PANEL */
 router.get("/owner/servers/:guildId/auto-role", requireGlobalOwner, async (req, res) => {
   try {
