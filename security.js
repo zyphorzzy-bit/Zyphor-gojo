@@ -322,7 +322,9 @@ async function configure(guildId, changes) {
       if (config[key].enabled === false) {
         const onlyEnable = Object.keys(value).length === 1 &&
           value.enabled === true;
-        if (!onlyEnable) {
+        const configureDisabledWordList =
+          key === "blockedWords" && typeof value.enabled === "boolean";
+        if (!onlyEnable && !configureDisabledWordList) {
           throw new Error("Este módulo está desativado. Reative-o antes de alterar suas configurações.");
         }
       }
