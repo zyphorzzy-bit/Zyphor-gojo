@@ -1227,6 +1227,7 @@ module.exports = {
   publishTicketPanel,
   buildPanelComponents,
   buildPanelMessage,
+  buildTicketWelcome,
   handleTicketInteraction,
   openTicket: createTicket,
   closeTicket,
