@@ -153,7 +153,7 @@ function registerEvents(client) {
       }
 
       const instagramConfig = instagram.getDatabase(message.guild.id);
-      if (instagramConfig.enabled && instagramConfig.feedChannelId && message.channel.id !== instagramConfig.feedChannelId && message.attachments.size > 0) {
+      if (instagramConfig.enabled && instagramConfig.submissionChannelId && message.channel.id === instagramConfig.submissionChannelId && message.attachments.size > 0) {
         const media = [...message.attachments.values()]
           .filter(item => /^(image|video)\//i.test(item.contentType || "") || /\.(png|jpe?g|gif|webp|mp4|mov|webm)(\?|$)/i.test(item.url))
           .slice(0, 4);
