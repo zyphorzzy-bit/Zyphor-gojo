@@ -938,14 +938,18 @@ router.post("/servers/:guildId/instagram/posts/:postId/approve", requireGuildAcc
 router.put("/servers/:guildId/instagram", requireGuildAccess, verifyGuildMembership, async (req, res) => {
   try {
     const body = req.body || {};
-    if (body.feedChannelId !== undefined && body.feedChannelId !== null) {
+    if ((body.feedChannelId !== undefined && body.feedChannelId !== null) || (body.submissionChannelId !== undefined && body.submissionChannelId !== null)) {
       await req.guild.channels.fetch().catch(() => null);
-      if (!req.guild.channels.cache.get(body.feedChannelId)?.isTextBased?.()) throw new Error("Selecione um canal de texto válido.");
+      for (const field of ["feedChannelId", "submissionChannelId"]) {
+        const id = body[field];
+        if (id !== undefined && id !== null && !req.guild.channels.cache.get(id)?.isTextBased?.()) throw new Error("Selecione um canal de texto válido para " + field + ".");
+      }
     }
     const config = await instagram.configureInstagram(req.guildId, {
       ...(typeof body.enabled === "boolean" ? { enabled: body.enabled } : {}),
       ...(typeof body.approvalRequired === "boolean" ? { approvalRequired: body.approvalRequired } : {}),
-      ...(body.feedChannelId !== undefined ? { feedChannelId: body.feedChannelId } : {})
+      ...(body.feedChannelId !== undefined ? { feedChannelId: body.feedChannelId } : {}),
+      ...(body.submissionChannelId !== undefined ? { submissionChannelId: body.submissionChannelId } : {})
     });
     const emojis = body.emojis && typeof body.emojis === "object" ? await instagram.configureEmojiSettings(req.guildId, body.emojis) : instagram.getEmojiSettings(req.guildId);
     return res.json({ success: true, instagram: sanitizeValue(instagram.getInstagramStatus(req.guildId)), emojiSettings: sanitizeValue(emojis) });
