@@ -322,6 +322,46 @@ function buildPanelMessage(panel, pageIndex = 0) {
   });
 }
 
+async function publishPanel(guild, panelId, channelId) {
+  if (!guild || !guild.id) {
+    throw new Error("Servidor inválido para publicar o painel.");
+  }
+
+  const config = getPanelConfig(guild.id);
+  const panel = config.items[panelId];
+
+  if (!panel) {
+    throw new Error("Painel não encontrado.");
+  }
+
+  const channel = await guild.channels.fetch(channelId).catch(() => null);
+
+  if (!channel || !channel.isTextBased() || typeof channel.send !== "function") {
+    throw new Error("Canal inválido ou sem suporte para mensagens.");
+  }
+
+  validatePanel(panel);
+
+  const message = await channel.send(
+    buildPanelMessage(panel, panel.currentPage || 0)
+  );
+
+  panel.channelId = channel.id;
+  panel.messageId = message.id;
+  panel.updatedAt = new Date().toISOString();
+
+  try {
+    await save();
+  } catch (error) {
+    await message.delete().catch(() => null);
+    panel.channelId = null;
+    panel.messageId = null;
+    throw error;
+  }
+
+  return message;
+}
+
 async function refreshPanel(guildId, panelId) {
   const config = getPanelConfig(guildId);
   const panel = config.items[panelId];
