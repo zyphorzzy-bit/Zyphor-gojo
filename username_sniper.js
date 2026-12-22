@@ -51,10 +51,15 @@ async function handleUserUpdate(oldUser, newUser, client) {
       continue;
     }
     if (!config.enabled || !config.forumId) continue;
-    const member = guild.members.cache.get(newUser.id);
+    let member = guild.members.cache.get(newUser.id);
+    if (!member) member = await guild.members.fetch({ user: newUser.id, force: false }).catch(() => null);
     if (!member) continue;
-    const forum = guild.channels.cache.get(config.forumId);
-    if (!forum || forum.type !== ChannelType.GuildForum) continue;
+    let forum = guild.channels.cache.get(config.forumId);
+    if (!forum) forum = await guild.channels.fetch(config.forumId).catch(() => null);
+    if (!forum || forum.type !== ChannelType.GuildForum) {
+      console.warn(`[GOJO USERNAME SNIPER] Fórum ausente/inválido no servidor ${guild.id}.`);
+      continue;
+    }
     const before = oldUser.username;
     const after = newUser.username;
     const title = ("Nome alterado: " + before + " → " + after).slice(0, 100);
@@ -68,7 +73,7 @@ async function handleUserUpdate(oldUser, newUser, client) {
       "",
       "Registro informativo. O Gojo não tenta reservar nem reivindicar nomes."
     ].join("\n");
-    await forum.threads.create({ name: title, message: { content, allowedMentions: { parse: [] } }, reason: "Registro de alteração de username" }).catch(error => console.error("[GOJO USERNAME SNIPER]", error));
+    await forum.threads.create({ name: title, message: { content, allowedMentions: { parse: [] } }, reason: "Registro de alteração de username" }).catch(error => console.error(`[GOJO USERNAME SNIPER] Falha ao publicar no servidor ${guild.id}:`, error));
   }
 }
 
