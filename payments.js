@@ -433,6 +433,26 @@ async function assignVipRole(order, client) {
   return order.roleDeliveryStatus;
 }
 
+async function retryPendingVipRoles(client) {
+  if (!client) return 0;
+  const orders = Object.values(storage.getData().orders || {}).filter(order =>
+    order && order.type === "vip" && order.paymentStatus === "paid" &&
+    order.vipActivated === true && order.roleDeliveryStatus === "pending"
+  );
+  let completed = 0;
+  for (const order of orders) {
+    const status = await assignVipRole(order, client);
+    if (status === "assigned" || status === "not_configured") {
+      order.deliveryStatus = "delivered";
+      order.deliveredAt = order.deliveredAt || new Date().toISOString();
+      delete order.deliveryError;
+      await storage.setOrder(order.id, order);
+      completed += 1;
+    }
+  }
+  return completed;
+}
+
 async function handlePaymentEvent(event, client) {
   const data = event.dados || event.data || {};
 
@@ -758,5 +778,6 @@ module.exports = {
   handleWebhookRequest,
   handlePaymentEvent,
   assignVipRole,
+  retryPendingVipRoles,
   apiRequest
 };
