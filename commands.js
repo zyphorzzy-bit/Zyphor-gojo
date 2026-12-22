@@ -1587,6 +1587,12 @@ async function handleMusicCommand(message, command, args) {
   const info = music.getQueueInfo(message.guild.id);
   const sub = command === "music" ? String(args.shift() || "help").toLowerCase() : command;
   const query = args.join(" ").trim();
+  if (!["play", "p", "tocar"].includes(sub) && info) {
+    if (!voiceChannel || voiceChannel.id !== info.voiceChannelId) {
+      await send(message, v2("Entre no mesmo canal de voz que o Gojo para controlar a reprodução."));
+      return true;
+    }
+  }
 
   try {
     if (["play", "p", "tocar"].includes(sub)) {
