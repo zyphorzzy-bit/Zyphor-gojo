@@ -324,6 +324,7 @@ function setVolume(guildId, volume) {
   if (resource?.volume) {
     resource.volume.setVolume(queue.volume);
   }
+  updatePlayerPanel(queue).catch(() => null);
 
   return value;
 }
@@ -345,7 +346,9 @@ function removeFromQueue(guildId, position) {
     throw new Error("Posição inválida na fila.");
   }
 
-  return queue.songs.splice(index, 1)[0];
+  const removed = queue.songs.splice(index, 1)[0];
+  updatePlayerPanel(queue).catch(() => null);
+  return removed;
 }
 
 function clearQueue(guildId) {
@@ -356,6 +359,7 @@ function clearQueue(guildId) {
   }
 
   queue.songs = [];
+  updatePlayerPanel(queue).catch(() => null);
 
   return true;
 }
@@ -374,6 +378,7 @@ function shuffleQueue(guildId) {
       [queue.songs[j], queue.songs[i]];
   }
 
+  updatePlayerPanel(queue).catch(() => null);
   return queue.songs;
 }
 
@@ -510,7 +515,7 @@ function destroyQueue(guildId) {
   queue.panelTimer = null;
   if (queue.panelMessage) {
     const ended = new ContainerBuilder().addTextDisplayComponents(
-      new TextDisplayBuilder().setContent("## 🎵 ZYPhor MUSIC\\nA reprodução foi encerrada.")
+      new TextDisplayBuilder().setContent("## 🎵 ZYPhor MUSIC\nA reprodução foi encerrada.")
     );
     queue.panelMessage.edit({ flags: MessageFlags.IsComponentsV2, components: [ended], allowedMentions: { parse: [] } }).catch(() => null);
   }
