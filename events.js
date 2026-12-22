@@ -10,6 +10,7 @@ const prefixes = require("./prefixes");
 const moderation = require("./moderation");
 const usernameSniper = require("./username_sniper");
 const ai = require("./ai");
+const voice = require("./voice");
 const tickets = require("./tickets");
 const instagram = require("./instagram");
 
@@ -227,8 +228,13 @@ function registerEvents(client) {
             username: message.member?.displayName || message.author.username,
             message: String(message.content || "").replace(client.user ? new RegExp("<@!?" + client.user.id + ">", "g") : /$^/, "").trim() || message.content
           });
+          const audio = await voice.synthesize(answer).catch(error => {
+            console.error("[GOJO VOICEHUE]", error);
+            return null;
+          });
           await message.reply({
             content: answer.slice(0, 1900),
+            files: audio ? [audio] : [],
             allowedMentions: { repliedUser: false, parse: [] }
           });
         } catch (error) {
