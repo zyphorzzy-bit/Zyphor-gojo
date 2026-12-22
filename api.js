@@ -1046,6 +1046,15 @@ router.put("/servers/:guildId/anti-ban", requireGuildAccess, verifyGuildMembersh
   }
 });
 
+/* PERSONALIZAÇÃO DAS DMs DE PUNIÇÃO */
+router.get("/servers/:guildId/punishment-dm", requireGuildAccess, verifyGuildMembership, (req, res) => {
+  try { return res.json({ success: true, punishmentDm: sanitizeValue(moderation.getPunishmentDmConfig(req.guildId)) }); }
+  catch (_) { return res.status(500).json({ success: false, error: "Não foi possível carregar as DMs de punição." }); }
+});
+router.put("/servers/:guildId/punishment-dm", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try { const body = req.body || {}; if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Configuração inválida."); const saved = await moderation.configurePunishmentDm(req.guildId, body); return res.json({ success: true, punishmentDm: sanitizeValue(saved) }); }
+  catch (error) { return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar as DMs de punição." }); }
+});
 /* LOGS AUTOMÁTICOS E USERNAME SNIPER */
 
 router.get(
