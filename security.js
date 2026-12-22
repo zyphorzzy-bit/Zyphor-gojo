@@ -303,15 +303,8 @@ async function configure(guildId, changes) {
   const sections = ["antiSpam", "antiFlood", "antiLinks", "antiMentions", "blockedWords"];
   const actions = ["delete", "warn", "timeout", "kick", "ban", "log"];
 
-  // Um módulo desligado fica bloqueado para alterações internas.
-  // A única alteração permitida é reativá-lo explicitamente.
-  if (config.enabled === false) {
-    const onlyEnable = Object.keys(changes).length === 1 &&
-      changes.enabled === true;
-    if (!onlyEnable) {
-      throw new Error("A proteção geral está desativada. Reative-a antes de alterar qualquer configuração.");
-    }
-  }
+  // As configurações podem ser editadas mesmo com a proteção geral desligada.
+  // Isso permite preparar os módulos e só depois reativar a proteção.
 
   for (const [key, value] of Object.entries(changes)) {
     // incidents é um registro interno de auditoria; nunca deve ser sobrescrito
@@ -326,15 +319,8 @@ async function configure(guildId, changes) {
         throw new Error("Seção inválida: " + key);
       }
 
-      if (config[key].enabled === false) {
-        const onlyEnable = Object.keys(value).length === 1 &&
-          value.enabled === true;
-        const configureDisabledWordList =
-          key === "blockedWords" && typeof value.enabled === "boolean";
-        if (!onlyEnable && !configureDisabledWordList) {
-          throw new Error("Este módulo está desativado. Reative-o antes de alterar suas configurações.");
-        }
-      }
+      // Um módulo desativado também pode ser configurado sem precisar ativá-lo.
+      // O campo enabled continua controlando se ele realmente será executado.
 
       const next = { ...config[key] };
       for (const [field, item] of Object.entries(value)) {
