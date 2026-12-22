@@ -58,6 +58,21 @@ for (const name of modules) {
 }
 
 async function runFunctionalChecks() {
+  const social = require("./social");
+  const socialCases = [
+    ["me dá um abraço @membro", "abracar"],
+    ["vou fazer carinho nele", "carinho"],
+    ["toca aqui!", "highfive"],
+    ["vamos dançar", "dancar"],
+    ["ele piscou pra mim", "piscar"]
+  ];
+  for (const [message, expected] of socialCases) {
+    if (social.detectAction(message) !== expected) {
+      throw new Error("Detector social falhou para: " + message);
+    }
+  }
+  console.log("[FUNCTIONAL OK] Detector de ações sociais.");
+
   const storage = require("./storage");
   const security = require("./security");
   const testGuildId = "999999999999999991";
@@ -150,8 +165,8 @@ runFunctionalChecks().catch(error => {
 });
 
 if (failed) {
-  console.error("\\n" + failed + " módulo(s) falharam ao carregar.");
+  console.error("\n" + failed + " módulo(s) falharam ao carregar.");
   process.exitCode = 1;
 } else {
-  console.log("\\nTodos os " + modules.length + " módulos carregaram sem erro.");
+  console.log("\nTodos os " + modules.length + " módulos carregaram sem erro.");
 }
