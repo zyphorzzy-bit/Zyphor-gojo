@@ -1033,7 +1033,7 @@ async function handleConfigModal(interaction) {
       const maxMentions = parseInteger(
         getField(interaction, "security_mentions"),
         "Limite de menções",
-        1,
+        2,
         50
       );
 
