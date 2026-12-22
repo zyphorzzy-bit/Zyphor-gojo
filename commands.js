@@ -80,15 +80,22 @@ function makeInput(
   placeholder,
   required = true,
   style = TextInputStyle.Short,
-  maxLength = 100
+  maxLength = 100,
+  initialValue = ""
 ) {
-  return new TextInputBuilder()
+  const input = new TextInputBuilder()
     .setCustomId(customId)
     .setLabel(label)
     .setPlaceholder(String(placeholder || "").slice(0, 100))
     .setStyle(style)
     .setRequired(required)
     .setMaxLength(maxLength);
+
+  if (initialValue !== undefined && initialValue !== null && String(initialValue).length) {
+    input.setValue(String(initialValue).slice(0, maxLength));
+  }
+
+  return input;
 }
 
 function makeModal(customId, title, fields) {
@@ -772,7 +779,7 @@ async function showBlockedWordsConfig(interaction) {
   await interaction.showModal(
     makeModal("gojo_config_modal_blocked_words", "Filtro de palavras", [
       makeInput("blocked_words_enabled", "Filtro ativado? sim/não", cfg.enabled ? "sim" : "não"),
-      makeInput("blocked_words_list", "Palavras separadas por vírgula", (cfg.words || []).join(", ").slice(0, 4000) || "Ex: palavra1, palavra2", false, TextInputStyle.Paragraph, 4000),
+      makeInput("blocked_words_list", "Palavras separadas por vírgula", "Ex: palavra1, palavra2", false, TextInputStyle.Paragraph, 4000, (cfg.words || []).join(", ")),
       makeInput("blocked_words_action", "Ação: delete, warn, timeout, kick, ban ou log", cfg.action || "warn")
     ])
   );
