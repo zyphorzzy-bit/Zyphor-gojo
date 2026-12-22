@@ -433,13 +433,13 @@ function buildPlayerPanel(queue) {
     new ButtonBuilder().setCustomId(`gojo_music:${queue.guildId}:previous`).setLabel("Anterior").setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId(`gojo_music:${queue.guildId}:skip`).setLabel("Pular").setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId(`gojo_music:${queue.guildId}:stop`).setLabel("Parar").setStyle(ButtonStyle.Danger)
-  )));
+  ));
   container.addActionRowComponents(new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(`gojo_music:${queue.guildId}:vol_down`).setLabel("Volume −").setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId(`gojo_music:${queue.guildId}:vol_up`).setLabel("Volume +").setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId(`gojo_music:${queue.guildId}:shuffle`).setLabel("Embaralhar").setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId(`gojo_music:${queue.guildId}:clear`).setLabel("Limpar fila").setStyle(ButtonStyle.Secondary)
-  )));
+  ));
   return { flags: MessageFlags.IsComponentsV2, components: [container], allowedMentions: { parse: [] } };
 }
 
