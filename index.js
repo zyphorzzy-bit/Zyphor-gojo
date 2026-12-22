@@ -151,6 +151,8 @@ function interactionErrorMessage() {
 
 async function handleInteraction(interaction) {
   try {
+    if (await require("./social").handleInteraction(interaction)) return;
+
     if (await tickets.handleTicketInteraction(interaction)) {
       return;
     }
