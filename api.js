@@ -1433,6 +1433,54 @@ router.post(
         });
       }
 
+      // Reaproveita uma cobrança pendente válida para evitar Pix duplicado.
+      const existingOrder = Object.values(storage.getData().orders || {})
+        .filter(order =>
+          order.type === "vip" &&
+          String(order.guildId) === String(req.guildId) &&
+          String(order.userId) === String(req.discordUserId) &&
+          order.paymentStatus === "pending" &&
+          order.paymentProvider === "wyvipay" &&
+          order.wyvi?.txid &&
+          order.wyvi?.pixCode
+        )
+        .sort((a, b) =>
+          new Date(b.createdAt || 0).getTime() -
+          new Date(a.createdAt || 0).getTime()
+        )[0];
+
+      if (existingOrder) {
+        const createdAt = new Date(
+          existingOrder.wyvi.createdAt || existingOrder.createdAt
+        ).getTime();
+        const providerExpiry = new Date(
+          existingOrder.wyvi.expiresAt || ""
+        ).getTime();
+        const expiresAt = Number.isFinite(providerExpiry) && providerExpiry > 0
+          ? providerExpiry
+          : createdAt + 300000;
+
+        if (Number.isFinite(expiresAt) && Date.now() < expiresAt) {
+          return res.status(200).json({
+            success: true,
+            reused: true,
+            orderId: existingOrder.id,
+            plan: "vip",
+            duration: Number(existingOrder.planDays),
+            amount: Number(existingOrder.totalCents) / 100,
+            totalCents: Number(existingOrder.totalCents),
+            pixCode: existingOrder.wyvi.pixCode,
+            qrCode: existingOrder.wyvi.qrCode || null,
+            expiresAt: existingOrder.wyvi.expiresAt || new Date(expiresAt).toISOString()
+          });
+        }
+
+        existingOrder.paymentStatus = "expired";
+        existingOrder.status = "expired";
+        existingOrder.expiredAt = existingOrder.expiredAt || new Date().toISOString();
+        await storage.setOrder(existingOrder.id, existingOrder);
+      }
+
       const definition = plans.getPlanDefinition("vip");
       const amount = duration === 365
         ? Number(definition.prices?.yearly)
