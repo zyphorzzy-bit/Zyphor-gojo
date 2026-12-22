@@ -1605,10 +1605,10 @@ async function handleMusicCommand(message, command, args) {
       const queued = result.position > 1 || result.queue.current?.url !== result.song.url;
       await send(message, v2(
         (queued ? "## Música adicionada à fila" : "## Tocando agora") +
-        "\\n**" + result.song.title + "**" +
-        (result.song.duration ? "\\n**Duração:** " + result.song.duration : "") +
-        "\\n**Pedido por:** <@" + message.author.id + ">" +
-        (queued ? "\\n**Posição:** " + result.position : "")
+        "\n**" + result.song.title + "**" +
+        (result.song.duration ? "\n**Duração:** " + result.song.duration : "") +
+        "\n**Pedido por:** <@" + message.author.id + ">" +
+        (queued ? "\n**Posição:** " + result.position : "")
       ));
       return true;
     }
@@ -1640,11 +1640,11 @@ async function handleMusicCommand(message, command, args) {
     }
     if (["queue", "fila"].includes(sub)) {
       if (!info) throw new Error("Não existe uma fila ativa.");
-      const upcoming = info.songs.slice(0, 15).map((song, i) => (i + 1) + ". **" + song.title + "**").join("\\n");
+      const upcoming = info.songs.slice(0, 15).map((song, i) => (i + 1) + ". **" + song.title + "**").join("\n");
       await send(message, v2(
-        "## Fila de músicas\\n**Tocando:** " + (info.current?.title || "Nada") +
-        "\\n**Volume:** " + info.volume + "%" +
-        "\\n\\n**Próximas:**\\n" + (upcoming || "Fila vazia.")
+        "## Fila de músicas\n**Tocando:** " + (info.current?.title || "Nada") +
+        "\n**Volume:** " + info.volume + "%" +
+        "\n\n**Próximas:**\n" + (upcoming || "Fila vazia.")
       ));
       return true;
     }
@@ -1660,9 +1660,9 @@ async function handleMusicCommand(message, command, args) {
       return true;
     }
     await send(message, v2(
-      "## Comandos de música\\n" +
-      "`z.play nome ou link` — Tocar música\\n" +
-      "`z.pause` · `z.resume` · `z.skip` · `z.stop`\\n" +
+      "## Comandos de música\n" +
+      "`z.play nome ou link` — Tocar música\n" +
+      "`z.pause` · `z.resume` · `z.skip` · `z.stop`\n" +
       "`z.queue` · `z.volume 50` · `z.shuffle` · `z.leave`"
     ));
     return true;
@@ -1691,6 +1691,11 @@ async function handlePrefixMessage(message) {
   const parts = input.split(/\s+/);
   const command = parts.shift().toLowerCase();
   const args = parts;
+
+  if (["music", "play", "p", "tocar", "pause", "pausar", "resume", "continuar", "skip", "pular", "stop", "parar", "queue", "fila", "volume", "vol", "shuffle", "embaralhar", "leave", "sair"].includes(command)) {
+    await handleMusicCommand(message, command, args);
+    return true;
+  }
 
   if (command === "ping") {
     await handlePing(message);
