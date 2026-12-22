@@ -76,7 +76,7 @@ async function runFunctionalChecks() {
   const commands = require("./commands");
   const blockedWordCases = [
     ["termo um, termo dois; termo três", ["termo um", "termo dois", "termo três"]],
-    ["primeira linha\\nsegunda linha", ["primeira linha", "segunda linha"]],
+    ["primeira linha\nsegunda linha", ["primeira linha", "segunda linha"]],
     ["  repetido, repetido ; único  ", ["repetido", "único"]],
     ["", []]
   ];
