@@ -62,6 +62,17 @@ async function runFunctionalChecks() {
   const security = require("./security");
   const testGuildId = "999999999999999991";
 
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const dataFiles = ["data.json", "data.backup.json"].map(file => {
+    const target = path.join(__dirname, file);
+    return {
+      target,
+      existed: fs.existsSync(target),
+      content: fs.existsSync(target) ? fs.readFileSync(target) : null
+    };
+  });
+
   storage.load();
   try {
     await security.configure(testGuildId, {
@@ -123,11 +134,12 @@ async function runFunctionalChecks() {
     const data = storage.getData();
     delete data.servers[testGuildId];
     await storage.save();
-    const fs = require("node:fs");
-    const path = require("node:path");
-    for (const file of ["data.json", "data.backup.json"]) {
-      const target = path.join(__dirname, file);
-      if (fs.existsSync(target)) fs.unlinkSync(target);
+    for (const file of dataFiles) {
+      if (file.existed) {
+        fs.writeFileSync(file.target, file.content);
+      } else if (fs.existsSync(file.target)) {
+        fs.unlinkSync(file.target);
+      }
     }
   }
 }
