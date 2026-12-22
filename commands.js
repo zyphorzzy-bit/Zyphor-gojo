@@ -1713,6 +1713,90 @@ async function handleMusicCommand(message, command, args) {
   }
 }
 
+async function publishClearPanel(message, args = []) {
+  if (!message.guild || !canManage(message.guild, message.member)) {
+    await send(message, v2(`${EMOJIS.alerta} Apenas a posse ou a equipe autorizada pode publicar o painel de CL.`));
+    return true;
+  }
+  const target = message.mentions.channels.first() || message.channel;
+  if (!target?.isTextBased?.() || !target.send) {
+    await send(message, v2(`${EMOJIS.alerta} Escolha um canal de texto válido.`));
+    return true;
+  }
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId("gojo_clear_own_messages")
+    .setPlaceholder("Escolha quantas mensagens suas deseja apagar")
+    .addOptions(
+      { label: "10 mensagens", value: "10", description: "Apagar até 10 mensagens suas" },
+      { label: "25 mensagens", value: "25", description: "Apagar até 25 mensagens suas" },
+      { label: "50 mensagens", value: "50", description: "Apagar até 50 mensagens suas" },
+      { label: "75 mensagens", value: "75", description: "Apagar até 75 mensagens suas" },
+      { label: "100 mensagens", value: "100", description: "Apagar até 100 mensagens suas" }
+    );
+  const panel = v2(
+    "## 🧹 Central de Limpeza — CL\\n" +
+    "Selecione abaixo a quantidade de **mensagens enviadas por você** que deseja apagar neste canal.\\n\\n" +
+    "O Gojo só tentará remover mensagens suas. Mensagens antigas (com mais de 14 dias) não podem ser apagadas em massa pela API do Discord.\\n" +
+    "O resultado será enviado por DM."
+  );
+  panel.components.push(new ActionRowBuilder().addComponents(menu));
+  await target.send(panel);
+  await send(message, v2(`${EMOJIS.online} Painel de CL publicado em ${target}.`));
+  return true;
+}
+
+async function handleClearOwnMessages(interaction) {
+  if (!interaction.isStringSelectMenu() || interaction.customId !== "gojo_clear_own_messages") return false;
+  if (!interaction.guild || !interaction.channel || !interaction.channel.messages) {
+    await interaction.reply({ ...v2("Este painel só funciona dentro de um servidor.", true) });
+    return true;
+  }
+  const amount = Number(interaction.values[0]);
+  if (![10, 25, 50, 75, 100].includes(amount)) {
+    await interaction.reply(v2("Quantidade inválida.", true));
+    return true;
+  }
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  let deleted = 0;
+  let failed = false;
+  let failureReason = "";
+  try {
+    const me = interaction.guild.members.me || await interaction.guild.members.fetchMe();
+    if (!me.permissionsIn(interaction.channel).has("ManageMessages")) {
+      throw new Error("O Gojo não tem a permissão Gerenciar mensagens neste canal.");
+    }
+    const fetched = await interaction.channel.messages.fetch({ limit: 100 });
+    const own = fetched.filter(msg => msg.author?.id === interaction.user.id && !msg.pinned).first(amount);
+    if (!own.length) {
+      failureReason = "Não encontrei mensagens suas recentes para apagar neste canal.";
+    } else {
+      const eligible = own.filter(msg => Date.now() - msg.createdTimestamp < 14 * 24 * 60 * 60 * 1000);
+      const tooOld = own.length - eligible.length;
+      if (eligible.length) {
+        const result = await interaction.channel.bulkDelete(eligible, true);
+        deleted = result.size;
+      }
+      if (tooOld) failureReason = `${tooOld} mensagem(ns) eram antigas demais para a limpeza em massa.`;
+      if (deleted < eligible.length) failureReason = (failureReason ? failureReason + " " : "") + "Nem todas as mensagens elegíveis puderam ser removidas.";
+    }
+  } catch (error) {
+    failed = true;
+    failureReason = String(error?.message || "Erro ao limpar mensagens.").slice(0, 500);
+  }
+  const status = failed ? "Falha na limpeza" : deleted > 0 && failureReason ? "Limpeza parcial" : deleted > 0 ? "Limpeza concluída" : "Nenhuma mensagem removida";
+  const report = `## Resultado da limpeza — Gojo\\n**Servidor:** ${interaction.guild.name}\\n**Canal:** #${interaction.channel.name}\\n**Solicitado:** ${amount}\\n**Apagadas:** ${deleted}\\n**Status:** ${status}${failureReason ? `\\n**Detalhes:** ${failureReason}` : ""}`;
+  let dmSent = true;
+  try {
+    await interaction.user.send({ content: report, allowedMentions: { parse: [] } });
+  } catch {
+    dmSent = false;
+  }
+  await interaction.editReply({
+    ...v2(`${deleted > 0 ? EMOJIS.online : EMOJIS.alerta} ${status}. ${deleted} mensagem(ns) removida(s).${failureReason ? `\\n${failureReason}` : ""}\\nDM: ${dmSent ? "relatório enviado" : "não foi possível enviar; confira suas configurações de privacidade"}`)
+  });
+  return true;
+}
+
 async function handlePrefixMessage(message) {
   if (!message || message.author?.bot) return false;
 
@@ -1765,7 +1849,7 @@ async function handlePrefixMessage(message) {
     return true;
   }
 
-  if (command === "painel") {
+  if (command === "clpanel" || command === "painelcl") {\n    await publishClearPanel(message, args);\n    return true;\n  }\n\n  if (command === "painel") {
     if (!isOwner(message.author.id)) {
       await send(
         message,
@@ -1944,7 +2028,7 @@ async function handleSlashInteraction(interaction) {
 
 // INTERAÇÕES DO CONFIG
 
-async function handleConfigInteraction(interaction) {
+async function handleConfigInteraction(interaction) {\n  if (await handleClearOwnMessages(interaction)) return true;
   if (interaction.isModalSubmit() && interaction.customId === "gojo_feedback_submit") {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     try {
