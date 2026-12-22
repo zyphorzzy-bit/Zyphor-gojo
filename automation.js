@@ -54,9 +54,14 @@ async function runMaintenance() {
     );
 
     if (global.client?.isReady()) {
+      const payments = require("./payments");
       await safeTask(
         "reprocessamento de cargos VIP pendentes",
-        () => require("./payments").retryPendingVipRoles(global.client)
+        () => payments.retryPendingVipRoles(global.client)
+      );
+      await safeTask(
+        "reprocessamento de entregas da loja",
+        () => payments.retryPendingShopDeliveries(global.client)
       );
     }
 
