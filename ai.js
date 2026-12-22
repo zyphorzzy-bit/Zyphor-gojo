@@ -99,7 +99,7 @@ function getGuildConfig(guildId) {
   const server = storage.getServer(String(guildId));
   if (!server.ai || typeof server.ai !== "object") {
     server.ai = {
-      enabled: false,
+      enabled: true,
       mentionEnabled: true,
       channelId: null,
       staffChannelId: null,
