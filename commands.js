@@ -214,13 +214,13 @@ function helpMessage() {
     `\`z.serverinfo\` — Informações do servidor.\n` +
     `\`z.avatar @usuário\` — Ver o avatar.\n\n` +
     `### Música\n` +
-    `\\`z.play <nome ou link>\\` — Tocar ou adicionar música à fila.\n` +
-    `\\`z.music play <nome ou link>\\` — Mesmo comando de reprodução.\n` +
-    `\\`z.pause\\` / \\`z.resume\\` — Pausar ou continuar.\n` +
-    `\\`z.skip\\` / \\`z.stop\\` — Pular ou parar.\n` +
-    `\\`z.queue\\` — Ver a fila.\n` +
-    `\\`z.volume <0-100>\\` — Ajustar volume.\n` +
-    `\\`z.shuffle\\` / \\`z.leave\\` — Embaralhar ou desconectar.\n\n` +
+    `\`z.play <nome ou link>\` — Tocar ou adicionar música à fila.\n` +
+    `\`z.music play <nome ou link>\` — Mesmo comando de reprodução.\n` +
+    `\`z.pause\` / \`z.resume\` — Pausar ou continuar.\n` +
+    `\`z.skip\` / \`z.stop\` — Pular ou parar.\n` +
+    `\`z.queue\` — Ver a fila.\n` +
+    `\`z.volume <0-100>\` — Ajustar volume.\n` +
+    `\`z.shuffle\` / \`z.leave\` — Embaralhar ou desconectar.\n\n` +
     `### Economia ZCoins\n` +
     `\`z.saldo [@usuário]\` — Consultar carteira.\n` +
     `\`z.daily\` — Resgatar recompensa diária.\n` +
