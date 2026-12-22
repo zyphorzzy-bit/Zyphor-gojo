@@ -453,6 +453,25 @@ async function retryPendingVipRoles(client) {
   return completed;
 }
 
+async function retryPendingShopDeliveries(client) {
+  if (!client) return 0;
+  const orders = Object.values(storage.getData().orders || {}).filter(order =>
+    order && order.type !== "vip" && order.paymentStatus === "paid" &&
+    order.deliveryStatus !== "delivered" && Array.isArray(order.items) &&
+    order.items.some(item => ["digital", "role"].includes(String(item.type || "").toLowerCase()))
+  );
+  let completed = 0;
+  for (const order of orders) {
+    try {
+      const result = await shop.deliverOrder(client, order.id);
+      if (result.deliveryStatus === "delivered") completed += 1;
+    } catch (error) {
+      console.error("[GOJO SHOP RETRY]", order.id, error.message || error);
+    }
+  }
+  return completed;
+}
+
 async function handlePaymentEvent(event, client) {
   const data = event.dados || event.data || {};
 
@@ -779,5 +798,6 @@ module.exports = {
   handlePaymentEvent,
   assignVipRole,
   retryPendingVipRoles,
+  retryPendingShopDeliveries,
   apiRequest
 };
