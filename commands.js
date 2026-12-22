@@ -175,6 +175,15 @@ function getField(interaction, id) {
   return interaction.fields.getTextInputValue(id).trim();
 }
 
+function parseBlockedWords(rawWords) {
+  return [...new Set(
+    String(rawWords || "")
+      .split(/[\\n,;]+/)
+      .map(word => word.normalize("NFKC").trim())
+      .filter(Boolean)
+  )];
+}
+
 async function send(message, payload) {
   if (!message?.channel?.send) return null;
 
@@ -1007,7 +1016,7 @@ async function handleConfigModal(interaction) {
     if (id === "gojo_config_modal_blocked_words") {
       const enabled = parseBoolean(getField(interaction, "blocked_words_enabled"), false);
       const rawWords = interaction.fields.getTextInputValue("blocked_words_list") || "";
-      const words = [...new Set(rawWords.split(/[\n,;]+/).map(word => word.normalize("NFKC").trim()).filter(Boolean))];
+      const words = parseBlockedWords(rawWords);
       if (words.length > 200) throw new Error("Você pode cadastrar no máximo 200 palavras.");
       if (words.some(word => word.length < 2 || word.length > 80)) throw new Error("Cada termo precisa ter entre 2 e 80 caracteres.");
       const action = getField(interaction, "blocked_words_action").toLowerCase();
@@ -2265,5 +2274,6 @@ module.exports = {
   handleConfigInteraction,
   helpMessage,
   configMenu,
-  ownerPanel
+  ownerPanel,
+  parseBlockedWords
 };
