@@ -148,7 +148,7 @@ async function handleInteraction(interaction) {
   catch (error) { console.warn("[GOJO SOCIAL] GIF indisponível:", error.message); }
   const embed = new EmbedBuilder()
     .setColor(0x22d3ee)
-    .setDescription("**" + interaction.user.username + "** retribuiu " + action.label + " **" + initiator.username + "**!")
+    .setDescription("**" + interaction.user.username + "** retribuiu a interação de **" + initiator.username + "**!")
     .setFooter({ text: "ZYPhor • Gojo" });
   if (gif) embed.setImage(gif);
   await interaction.channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
