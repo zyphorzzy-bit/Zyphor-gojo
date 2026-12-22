@@ -53,6 +53,13 @@ async function runMaintenance() {
       () => plans.cleanExpiredPlans()
     );
 
+    if (global.client?.isReady()) {
+      await safeTask(
+        "reprocessamento de cargos VIP pendentes",
+        () => require("./payments").retryPendingVipRoles(global.client)
+      );
+    }
+
     const data = storage.getData();
     const now = Date.now();
 
