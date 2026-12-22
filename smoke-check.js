@@ -73,6 +73,49 @@ async function runFunctionalChecks() {
   }
   console.log("[FUNCTIONAL OK] Detector de ações sociais.");
 
+  const payments = require("./payments");
+  const crypto = require("node:crypto");
+  const previousSecret = process.env.WYVI_WEBHOOK_SECRET;
+  const webhookSecret = "whsec_gojo_ci_test_secret";
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const rawBody = Buffer.from(JSON.stringify({
+    id: "ci-event-001",
+    evento: "cobranca.paga",
+    dados: { referencia: "ci-order-001" }
+  }));
+  const signature = crypto
+    .createHmac("sha256", webhookSecret)
+    .update(Buffer.concat([Buffer.from(timestamp + ".", "utf8"), rawBody]))
+    .digest("hex");
+  process.env.WYVI_WEBHOOK_SECRET = webhookSecret;
+  try {
+    const verified = payments.verifyWebhook(rawBody, {
+      "x-wyvi-assinatura": "v1=" + signature,
+      "x-wyvi-carimbo": timestamp,
+      "x-wyvi-entrega": "ci-event-001",
+      "x-wyvi-evento": "cobranca.paga"
+    });
+    if (verified.deliveryId !== "ci-event-001" || verified.eventName !== "cobranca.paga") {
+      throw new Error("Verificação do webhook retornou identificadores incorretos.");
+    }
+    let tamperedRejected = false;
+    try {
+      payments.verifyWebhook(Buffer.from(rawBody.toString() + " "), {
+        "x-wyvi-assinatura": "v1=" + signature,
+        "x-wyvi-carimbo": timestamp,
+        "x-wyvi-entrega": "ci-event-001",
+        "x-wyvi-evento": "cobranca.paga"
+      });
+    } catch {
+      tamperedRejected = true;
+    }
+    if (!tamperedRejected) throw new Error("Webhook adulterado foi aceito.");
+    console.log("[FUNCTIONAL OK] Assinatura do webhook Wyvi e rejeição de corpo adulterado.");
+  } finally {
+    if (previousSecret === undefined) delete process.env.WYVI_WEBHOOK_SECRET;
+    else process.env.WYVI_WEBHOOK_SECRET = previousSecret;
+  }
+
   const storage = require("./storage");
   const security = require("./security");
   const testGuildId = "999999999999999991";
