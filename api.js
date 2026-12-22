@@ -532,7 +532,11 @@ router.get("/orders/:orderId/status", async (req, res) => {
     }
     if (order.paymentStatus === "pending" && order.wyvi?.createdAt) {
       const createdAt = new Date(order.wyvi.createdAt).getTime();
-      if (Number.isFinite(createdAt) && Date.now() >= createdAt + 300000) {
+      const providerExpiry = new Date(order.wyvi.expiresAt || "").getTime();
+      const deadline = Number.isFinite(providerExpiry) && providerExpiry > 0
+        ? providerExpiry
+        : createdAt + 300000;
+      if (Number.isFinite(createdAt) && Date.now() >= deadline) {
         order.paymentStatus = "expired";
         order.status = "expired";
         order.expiredAt = new Date().toISOString();
