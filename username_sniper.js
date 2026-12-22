@@ -53,6 +53,11 @@ async function disable(guildId) {
 
 async function handleUserUpdate(oldUser, newUser, client) {
   if (oldUser.username === newUser.username && oldUser.globalName === newUser.globalName) return;
+
+  const releasedCandidate = String(oldUser.username || "").trim();
+  const newUsername = String(newUser.username || "").trim();
+  if (!releasedCandidate || releasedCandidate === newUsername) return;
+
   for (const guild of client.guilds.cache.values()) {
     const config = getConfig(guild.id);
     if (config.enabled && !plans.hasFeature(guild.id, "username_sniper")) {
@@ -61,34 +66,65 @@ async function handleUserUpdate(oldUser, newUser, client) {
       continue;
     }
     if (!config.enabled || !config.forumId) continue;
+
     let member = guild.members.cache.get(newUser.id);
     if (!member) member = await guild.members.fetch({ user: newUser.id, force: false }).catch(() => null);
     if (!member) continue;
+
     let forum = guild.channels.cache.get(config.forumId);
     if (!forum) forum = await guild.channels.fetch(config.forumId).catch(() => null);
     if (!forum || forum.type !== ChannelType.GuildForum) {
       console.warn(`[GOJO USERNAME SNIPER] Fórum ausente/inválido no servidor ${guild.id}.`);
       continue;
     }
-    const before = oldUser.username;
-    const after = newUser.username;
-    if (before === after) continue;
-    const ideas = suggestUsernames(after);
-    const title = ("Nome alterado: " + before + " → " + after).slice(0, 100);
+
+    if (!config.posts || typeof config.posts !== "object" || Array.isArray(config.posts)) {
+      config.posts = {};
+    }
+
+    const key = releasedCandidate.toLowerCase();
+    const ideas = suggestUsernames(releasedCandidate);
     const content = [
-      "## Alteração de username detectada",
-      "**Usuário:** <@" + newUser.id + ">",
-      "**Antes:** `" + before + "`",
-      "**Agora:** `" + after + "`",
+      "## Username observado em uma troca",
+      "**Username monitorado:** `@" + releasedCandidate + "`",
+      "**Novo username da conta:** `@" + newUsername + "`",
+      "**Conta:** <@" + newUser.id + ">",
       "**ID:** " + newUser.id,
-      "**Data:** <t:" + Math.floor(Date.now() / 1000) + ":F>",
+      "**Detectado em:** <t:" + Math.floor(Date.now() / 1000) + ":F>",
       "",
-      "### Ideias de username",
-      ideas.length ? ideas.map((idea, index) => `${index + 1}. \`${idea}\``).join("\n") : "Não foi possível gerar sugestões para este nome.",
+      "### Ideias de variações",
+      ideas.length ? ideas.map((idea, index) => `${index + 1}. \`${idea}\``).join("\\n") : "Não foi possível gerar sugestões para este nome.",
       "",
-      "As sugestões são ideias, não uma confirmação de disponibilidade. O Gojo não tenta reservar nem reivindicar nomes."
-    ].join("\n");
-    await forum.threads.create({ name: title, message: { content, allowedMentions: { parse: [] } }, reason: "Registro de alteração de username" }).catch(error => console.error(`[GOJO USERNAME SNIPER] Falha ao publicar no servidor ${guild.id}:`, error));
+      "O Gojo observou a troca, mas isso **não confirma que o username já está disponível**. A liberação pode levar tempo e não é garantida."
+    ].join("\\n");
+
+    let thread = null;
+    const existingThreadId = config.posts[key];
+    if (existingThreadId) {
+      thread = await forum.threads.fetch(existingThreadId).catch(() => null);
+      if (thread?.archived) {
+        await thread.setArchived(false, "Nova atualização do Username Sniper").catch(() => null);
+      }
+    }
+
+    try {
+      if (thread) {
+        await thread.send({ content, allowedMentions: { parse: [] } });
+      } else {
+        const created = await forum.threads.create({
+          name: releasedCandidate.slice(0, 100),
+          message: {
+            content,
+            allowedMentions: { parse: [] }
+          },
+          reason: "Registro de username observado pelo Username Sniper"
+        });
+        config.posts[key] = created.id;
+        await storage.save();
+      }
+    } catch (error) {
+      console.error(`[GOJO USERNAME SNIPER] Falha ao publicar @${releasedCandidate} no servidor ${guild.id}:`, error);
+    }
   }
 }
 
