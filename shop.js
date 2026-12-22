@@ -365,6 +365,19 @@ async function removeFromCart(guildId, userId, productId) {
   return cart;
 }
 
+async function restoreCartFromOrder(guildId, userId, items) {
+  const shop = getShop(guildId);
+  const cart = getCart(shop, userId);
+  for (const item of Array.isArray(items) ? items : []) {
+    const product = shop.products[item.productId];
+    const quantity = Number(item.quantity);
+    if (!product || !Number.isInteger(quantity) || quantity < 1) continue;
+    cart.items[item.productId] = Math.min(MAX_QUANTITY, (cart.items[item.productId] || 0) + quantity);
+  }
+  cart.updatedAt = new Date().toISOString();
+  await save();
+  return cart;
+}
 async function clearCart(guildId, userId) {
   const shop = getShop(guildId);
 
@@ -880,6 +893,18 @@ async function handleInteraction(interaction) {
           error
         );
 
+        order.paymentStatus = "failed";
+        order.status = "failed";
+        order.deliveryStatus = "charge_failed";
+        order.paymentError = clean(error.message || error, 500);
+        order.failedAt = new Date().toISOString();
+        await storage.setOrder(order.id, order).catch(saveError => {
+          console.error("[GOJO SHOP] Falha ao registrar cobrança recusada:", saveError);
+        });
+        await restoreCartFromOrder(interaction.guild.id, interaction.user.id, order.items).catch(restoreError => {
+          console.error("[GOJO SHOP] Falha ao restaurar carrinho:", restoreError);
+        });
+
         await notifyOrder(interaction.guild, order).catch(
           notifyError => console.error(
             "[GOJO SHOP] Falha ao notificar pedido:",
@@ -969,6 +994,7 @@ module.exports = {
   addToCart,
   removeFromCart,
   clearCart,
+  restoreCartFromOrder,
   createOrder,
   notifyOrder,
   confirmVerifiedPayment,
