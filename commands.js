@@ -994,13 +994,13 @@ async function handleConfigModal(interaction) {
     if (id === "gojo_config_modal_blocked_words") {
       const enabled = parseBoolean(getField(interaction, "blocked_words_enabled"), false);
       const rawWords = interaction.fields.getTextInputValue("blocked_words_list") || "";
-      const words = [...new Set(rawWords.split(/[\\n,;]+/).map(word => word.normalize("NFKC").trim()).filter(Boolean))];
+      const words = [...new Set(rawWords.split(/[\n,;]+/).map(word => word.normalize("NFKC").trim()).filter(Boolean))];
       if (words.length > 200) throw new Error("Você pode cadastrar no máximo 200 palavras.");
       if (words.some(word => word.length < 2 || word.length > 80)) throw new Error("Cada termo precisa ter entre 2 e 80 caracteres.");
       const action = getField(interaction, "blocked_words_action").toLowerCase();
       if (!["delete", "warn", "timeout", "kick", "ban", "log"].includes(action)) throw new Error("Ação inválida. Use delete, warn, timeout, kick, ban ou log.");
       await security.configure(interaction.guildId, { blockedWords: { enabled, words, action } });
-      await interaction.editReply(v2("Filtro de palavras salvo!\\n**Status:** " + (enabled ? "Ativado" : "Desativado") + "\\n**Termos cadastrados:** " + words.length + "\\n**Ação:** " + action, true));
+      await interaction.editReply(v2("Filtro de palavras salvo!\n**Status:** " + (enabled ? "Ativado" : "Desativado") + "\n**Termos cadastrados:** " + words.length + "\n**Ação:** " + action, true));
       return true;
     }
     if (id === "gojo_config_modal_security") {
