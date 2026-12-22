@@ -53,6 +53,7 @@ function createQueue(guildId, voiceChannel, textChannel) {
     destroyed: false,
     idleTimer: null,
     controllerId: null,
+    history: [],
     panelMessage: null,
     panelTimer: null,
     paused: false
@@ -63,6 +64,8 @@ function createQueue(guildId, voiceChannel, textChannel) {
   player.on(AudioPlayerStatus.Idle, () => {
     if (queue.destroyed) return;
 
+    if (queue.current) queue.history.push(queue.current);
+    queue.history = queue.history.slice(-20);
     queue.playing = false;
     queue.current = null;
 
@@ -72,6 +75,8 @@ function createQueue(guildId, voiceChannel, textChannel) {
   player.on("error", error => {
     console.error("[GOJO MUSIC] Erro no player:", error);
 
+    if (queue.current) queue.history.push(queue.current);
+    queue.history = queue.history.slice(-20);
     queue.playing = false;
     queue.current = null;
 
@@ -420,9 +425,15 @@ function buildPlayerPanel(queue) {
   }
   container.addActionRowComponents(new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(`gojo_music:${queue.guildId}:toggle`).setLabel(queue.paused ? "Continuar" : "Pausar").setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId(`gojo_music:${queue.guildId}:previous`).setLabel("Anterior").setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId(`gojo_music:${queue.guildId}:skip`).setLabel("Pular").setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId(`gojo_music:${queue.guildId}:shuffle`).setLabel("Embaralhar").setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId(`gojo_music:${queue.guildId}:stop`).setLabel("Parar").setStyle(ButtonStyle.Danger)
+  )));
+  container.addActionRowComponents(new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`gojo_music:${queue.guildId}:vol_down`).setLabel("Volume −").setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(`gojo_music:${queue.guildId}:vol_up`).setLabel("Volume +").setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(`gojo_music:${queue.guildId}:shuffle`).setLabel("Embaralhar").setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(`gojo_music:${queue.guildId}:clear`).setLabel("Limpar fila").setStyle(ButtonStyle.Secondary)
   )));
   return { flags: MessageFlags.IsComponentsV2, components: [container], allowedMentions: { parse: [] } };
 }
@@ -448,7 +459,7 @@ async function updatePlayerPanel(queue) {
 }
 
 async function handleInteraction(interaction) {
-  const match = String(interaction.customId || "").match(/^gojo_music:(\d{17,20}):(toggle|skip|shuffle|stop)$/);
+  const match = String(interaction.customId || "").match(/^gojo_music:(\d{17,20}):(toggle|previous|skip|shuffle|stop|vol_down|vol_up|clear)$/);
   if (!interaction.isButton?.() || !match) return false;
   const [, guildId, action] = match;
   if (!interaction.guild || interaction.guild.id !== guildId) return false;
@@ -466,8 +477,20 @@ async function handleInteraction(interaction) {
   } else if (!queue.controllerId) queue.controllerId = interaction.user.id;
   try {
     if (action === "toggle") { if (queue.paused) resume(guildId); else pause(guildId); }
+    else if (action === "previous") {
+      const previous = queue.history.pop();
+      if (!previous) throw new Error("Não há música anterior no histórico.");
+      if (queue.current) queue.songs.unshift(queue.current);
+      queue.songs.unshift(previous);
+      queue.current = null;
+      queue.playing = false;
+      queue.player.stop();
+    }
     else if (action === "skip") await skip(guildId);
     else if (action === "shuffle") shuffleQueue(guildId);
+    else if (action === "vol_down") setVolume(guildId, Math.max(0, Math.round(queue.volume * 100) - 10));
+    else if (action === "vol_up") setVolume(guildId, Math.min(100, Math.round(queue.volume * 100) + 10));
+    else if (action === "clear") clearQueue(guildId);
     else if (action === "stop") { await interaction.deferUpdate(); stop(guildId); return true; }
     await interaction.update(buildPlayerPanel(queue));
   } catch (error) {
@@ -483,6 +506,14 @@ function destroyQueue(guildId) {
 
   if (!queue) return false;
 
+  if (queue.panelTimer) clearInterval(queue.panelTimer);
+  queue.panelTimer = null;
+  if (queue.panelMessage) {
+    const ended = new ContainerBuilder().addTextDisplayComponents(
+      new TextDisplayBuilder().setContent("## 🎵 ZYPhor MUSIC\\nA reprodução foi encerrada.")
+    );
+    queue.panelMessage.edit({ flags: MessageFlags.IsComponentsV2, components: [ended], allowedMentions: { parse: [] } }).catch(() => null);
+  }
   queue.destroyed = true;
   if (queue.idleTimer) clearTimeout(queue.idleTimer);
   queue.idleTimer = null;
