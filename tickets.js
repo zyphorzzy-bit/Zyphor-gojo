@@ -428,7 +428,7 @@ function buildTicketWelcome(record) {
       {
         label: "Renomear ticket",
         value: "rename",
-        emoji: parseEmoji(`<:${EMOJIS.config.name}:${EMOJIS.config.id}>`)
+        emoji: parseEmoji(`<:${EMOJIS.suporte.name}:${EMOJIS.suporte.id}>`)
       },
       {
         label: "Assumir atendimento",
@@ -656,7 +656,7 @@ async function createTicket(interaction, panelId, menuId) {
       ...buildTicketWelcome(record),
       allowedMentions: {
         users: [user.id],
-        roles: record.supportRoleId ? [record.supportRoleId] : [],
+        roles: [],
         parse: []
       }
     });
