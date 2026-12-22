@@ -63,15 +63,15 @@ function isValidImageUrl(value) {
 function createWelcomeMessage(config, member, goodbye = false) {
   const p = goodbye ? "goodbye" : "";
   const read = key => config[p ? p + key[0].toUpperCase() + key.slice(1) : key];
-  const fields = read(goodbye ? "goodbyeFieldsEnabled" : "fieldsEnabled") === false ? [] : (Array.isArray(read("fields")) ? read("fields") : []);
+  const fields = config[goodbye ? "goodbyeFieldsEnabled" : "fieldsEnabled"] === false ? [] : (Array.isArray(read("fields")) ? read("fields") : []);
   return messageFormat.buildMessage({
     format: goodbye ? config.goodbyeFormat : config.format,
-    title: read(goodbye ? "goodbyeTitleEnabled" : "titleEnabled") === false ? "" : formatMessage(read("title") || "", member),
-    description: read(goodbye ? "goodbyeDescriptionEnabled" : "descriptionEnabled") === false ? "" : formatMessage(read("description") || read("message") || "", member),
-    author: read(goodbye ? "goodbyeAuthorEnabled" : "authorEnabled") === false ? "" : formatMessage(read("author") || "", member),
-    footer: read(goodbye ? "goodbyeFooterEnabled" : "footerEnabled") === false ? "" : formatMessage(read("footer") || "", member),
-    thumbnail: read(goodbye ? "goodbyeThumbnailEnabled" : "thumbnailEnabled") === false ? null : (isValidImageUrl(read("thumbnail")) ? read("thumbnail") : null),
-    image: read(goodbye ? "goodbyeImageEnabled" : "imageEnabled") === false ? null : (isValidImageUrl(read("image")) ? read("image") : null),
+    title: config[goodbye ? "goodbyeTitleEnabled" : "titleEnabled"] === false ? "" : formatMessage(read("title") || "", member),
+    description: config[goodbye ? "goodbyeDescriptionEnabled" : "descriptionEnabled"] === false ? "" : formatMessage(read("description") || read("message") || "", member),
+    author: config[goodbye ? "goodbyeAuthorEnabled" : "authorEnabled"] === false ? "" : formatMessage(read("author") || "", member),
+    footer: config[goodbye ? "goodbyeFooterEnabled" : "footerEnabled"] === false ? "" : formatMessage(read("footer") || "", member),
+    thumbnail: config[goodbye ? "goodbyeThumbnailEnabled" : "thumbnailEnabled"] === false ? null : (isValidImageUrl(read("thumbnail")) ? read("thumbnail") : null),
+    image: config[goodbye ? "goodbyeImageEnabled" : "imageEnabled"] === false ? null : (isValidImageUrl(read("image")) ? read("image") : null),
     color: Number.isInteger(read("color")) ? read("color") : 0x22d3ee,
     fields: fields.map(f => ({ name: formatMessage(f.name || "", member), value: formatMessage(f.value || "", member), inline: Boolean(f.inline) })),
     allowedMentions: { parse: [], users: goodbye ? [] : [member.id], roles: [], repliedUser: false }
