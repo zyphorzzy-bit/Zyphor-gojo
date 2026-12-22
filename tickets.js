@@ -656,7 +656,7 @@ async function createTicket(interaction, panelId, menuId) {
       ...buildTicketWelcome(record),
       allowedMentions: {
         users: [user.id],
-        roles: record.supportRoleId ? [record.supportRoleId] : [],
+        roles: [],
         parse: []
       }
     });
