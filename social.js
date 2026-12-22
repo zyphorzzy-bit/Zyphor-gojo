@@ -39,39 +39,42 @@ function detectAction(content) {
 }
 
 async function getGif(action) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5500);
-  try {
-    const tenorKey = process.env.TENOR_API_KEY;
-    if (tenorKey) {
-      try {
-        const query = encodeURIComponent(action.search);
-        const response = await fetch(
-          "https://tenor.googleapis.com/v2/search?q=" + query +
-          "&key=" + encodeURIComponent(tenorKey) +
-          "&client_key=zyphor_gojo&limit=12&media_filter=gif&contentfilter=medium",
-          { signal: controller.signal }
-        );
-        if (response.ok) {
-          const data = await response.json();
-          const gifs = (data.results || []).map(item =>
-            item.media_formats?.gif?.url || item.media_formats?.mediumgif?.url
-          ).filter(url => typeof url === "string" && /^https:\/\//i.test(url));
-          if (gifs.length) return gifs[Math.floor(Math.random() * gifs.length)];
-        }
-      } catch (error) {
-        console.warn("[GOJO SOCIAL] Tenor indisponível; usando GIF alternativo:", error.message);
-      }
+  const providers = [
+    {
+      name: "waifu.pics",
+      url: "https://api.waifu.pics/sfw/" + encodeURIComponent(action.endpoint),
+      read: data => data.url
+    },
+    {
+      name: "nekos.best",
+      url: "https://nekos.best/api/v2/" + encodeURIComponent(action.endpoint),
+      read: data => data.results?.[0]?.url
     }
+  ];
 
-    const response = await fetch("https://api.waifu.pics/sfw/" + action.endpoint, { signal: controller.signal });
-    if (!response.ok) throw new Error("GIF API HTTP " + response.status);
-    const data = await response.json();
-    if (typeof data.url !== "string" || !/^https:\/\//i.test(data.url)) throw new Error("GIF inválido");
-    return data.url;
-  } finally {
-    clearTimeout(timer);
+  for (const provider of providers) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    try {
+      const response = await fetch(provider.url, {
+        signal: controller.signal,
+        headers: { Accept: "application/json" }
+      });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const data = await response.json();
+      const url = provider.read(data);
+      if (typeof url !== "string" || !/^https:\/\//i.test(url)) {
+        throw new Error("GIF/imagem inválido");
+      }
+      return url;
+    } catch (error) {
+      console.warn("[GOJO SOCIAL] " + provider.name + " indisponível:", error.message);
+    } finally {
+      clearTimeout(timer);
+    }
   }
+
+  throw new Error("Nenhuma fonte gratuita de GIF respondeu.");
 }
 
 function buildRow(actionKey, initiatorId, targetId, disabled = false) {
