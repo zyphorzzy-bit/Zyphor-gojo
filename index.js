@@ -166,6 +166,9 @@ async function handleInteraction(interaction) {
     if (await shop.handleInteraction(interaction)) {
       return;
     }
+    if (await require("./music").handleInteraction(interaction)) {
+      return;
+    }
 
     if (await commands.handleSlashInteraction(interaction)) {
       return;
