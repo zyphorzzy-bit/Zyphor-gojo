@@ -1,7 +1,7 @@
 
 "use strict";
 
-const { MessageFlags, ContainerBuilder, TextDisplayBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
+const { MessageFlags, ContainerBuilder, TextDisplayBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MediaGalleryItemBuilder } = require("discord.js");
 
 const {
   createAudioPlayer,
@@ -54,6 +54,7 @@ function createQueue(guildId, voiceChannel, textChannel) {
     idleTimer: null,
     controllerId: null,
     panelMessage: null,
+    panelTimer: null,
     paused: false
   };
 
@@ -121,6 +122,7 @@ async function searchSong(query) {
       title: info.video_details.title,
       url: info.video_details.url,
       duration: info.video_details.durationRaw,
+      durationInSec: info.video_details.durationInSec,
       thumbnail: info.video_details.thumbnails?.[0]?.url,
       source: "youtube"
     }];
@@ -133,6 +135,7 @@ async function searchSong(query) {
       title: song.title,
       url: song.url,
       duration: song.durationRaw,
+      durationInSec: song.durationInSec,
       thumbnail: song.thumbnails?.[0]?.url,
       source: song.source
     }));
@@ -384,18 +387,37 @@ function getQueueInfo(guildId) {
   };
 }
 
+function formatPlaybackTime(seconds) {
+  const value = Math.max(0, Math.floor(Number(seconds) || 0));
+  const minutes = Math.floor(value / 60);
+  const remainder = value % 60;
+  return `${minutes}:${String(remainder).padStart(2, "0")}`;
+}
+
 function buildPlayerPanel(queue) {
   const current = queue.current;
   const next = queue.songs.slice(0, 5);
   const queueLines = next.length ? next.map((song, index) => `${index + 1}. ${song.title}`).join("\n") : "Fila vazia";
   const status = queue.paused ? "Pausada" : queue.playing ? "Tocando" : "Aguardando música";
+  const resource = queue.player.state.resource;
+  const elapsed = Math.floor(Number(resource?.playbackDuration || 0) / 1000);
+  const duration = Number(current?.durationInSec || 0);
+  const progress = duration > 0 ? Math.min(1, elapsed / duration) : 0;
+  const filled = Math.round(progress * 12);
+  const bar = duration > 0 ? "█".repeat(filled) + "░".repeat(12 - filled) : "────────────";
+  const timing = duration > 0 ? `\n${formatPlaybackTime(elapsed)} ${bar} ${formatPlaybackTime(duration)}` : "";
   const container = new ContainerBuilder().addTextDisplayComponents(
     new TextDisplayBuilder().setContent(
-      `## 🎵 ZYPhor MUSIC\n**Status:** ${status}\n**Agora:** ${current?.title || "Nenhuma música"}\n` +
+      `## 🎵 ZYPhor MUSIC\n**Status:** ${status}\n**Agora:** ${current?.title || "Nenhuma música"}${timing}\n` +
       `${current?.duration ? `**Duração:** ${current.duration}\n` : ""}` +
       `**Pedido por:** ${current?.requester ? `<@${current.requester}>` : "—"}\n**Controlador:** ${queue.controllerId ? `<@${queue.controllerId}>` : "Aguardando alguém"}\n\n**Próximas músicas**\n${queueLines}`
     )
   );
+  if (current?.thumbnail && /^https:\/\//i.test(current.thumbnail)) {
+    container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(
+      new MediaGalleryItemBuilder().setURL(current.thumbnail)
+    ));
+  }
   container.addActionRowComponents(new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(`gojo_music:${queue.guildId}:toggle`).setLabel(queue.paused ? "Continuar" : "Pausar").setStyle(ButtonStyle.Primary),
     new ButtonBuilder().setCustomId(`gojo_music:${queue.guildId}:skip`).setLabel("Pular").setStyle(ButtonStyle.Secondary),
@@ -407,6 +429,12 @@ function buildPlayerPanel(queue) {
 
 async function updatePlayerPanel(queue) {
   if (!queue || queue.destroyed || !queue.textChannel) return null;
+  if (!queue.panelTimer) {
+    queue.panelTimer = setInterval(() => {
+      if (queue.current && !queue.destroyed) updatePlayerPanel(queue).catch(() => null);
+    }, 15000);
+    queue.panelTimer.unref?.();
+  }
   const payload = buildPlayerPanel(queue);
   if (queue.panelMessage) {
     try { await queue.panelMessage.edit(payload); return queue.panelMessage; }
