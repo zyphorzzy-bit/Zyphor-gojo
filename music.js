@@ -48,7 +48,8 @@ function createQueue(guildId, voiceChannel, textChannel) {
     current: null,
     volume: DEFAULT_VOLUME,
     playing: false,
-    destroyed: false
+    destroyed: false,
+    idleTimer: null
   };
 
   connection.subscribe(player);
@@ -162,6 +163,11 @@ async function addToQueue({
     queue = createQueue(guildId, voiceChannel, textChannel);
   }
 
+  if (queue.idleTimer) {
+    clearTimeout(queue.idleTimer);
+    queue.idleTimer = null;
+  }
+
   if (queue.songs.length >= MAX_QUEUE_SIZE) {
     throw new Error("A fila atingiu o limite de músicas.");
   }
@@ -178,7 +184,7 @@ async function addToQueue({
 
   return {
     song,
-    position: queue.songs.length,
+    position: queue.songs.length + (queue.current ? 1 : 0),
     queue
   };
 }
@@ -193,6 +199,15 @@ async function playNext(guildId) {
   if (!song) {
     queue.current = null;
     queue.playing = false;
+    if (queue.idleTimer) clearTimeout(queue.idleTimer);
+    queue.idleTimer = setTimeout(() => {
+      const latest = getQueue(guildId);
+      if (latest && !latest.current && latest.songs.length === 0) {
+        destroyQueue(guildId);
+        latest.textChannel?.send("💤 Fiquei 10 minutos sem músicas na fila e saí do canal de voz.").catch(() => null);
+      }
+    }, 10 * 60 * 1000);
+    queue.idleTimer.unref?.();
     return null;
   }
 
@@ -359,6 +374,8 @@ function destroyQueue(guildId) {
   if (!queue) return false;
 
   queue.destroyed = true;
+  if (queue.idleTimer) clearTimeout(queue.idleTimer);
+  queue.idleTimer = null;
   queue.songs = [];
   queue.current = null;
 
