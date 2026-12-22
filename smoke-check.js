@@ -73,6 +73,21 @@ async function runFunctionalChecks() {
   }
   console.log("[FUNCTIONAL OK] Detector de ações sociais.");
 
+  const commands = require("./commands");
+  const blockedWordCases = [
+    ["termo um, termo dois; termo três", ["termo um", "termo dois", "termo três"]],
+    ["primeira linha\\nsegunda linha", ["primeira linha", "segunda linha"]],
+    ["  repetido, repetido ; único  ", ["repetido", "único"]],
+    ["", []]
+  ];
+  for (const [raw, expected] of blockedWordCases) {
+    const actual = commands.parseBlockedWords(raw);
+    if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+      throw new Error("Parser de palavras bloqueadas falhou para: " + JSON.stringify(raw));
+    }
+  }
+  console.log("[FUNCTIONAL OK] Filtro de palavras: vírgula, ponto e vírgula, quebra de linha e lista vazia.");
+
   const tickets = require("./tickets");
   const ticketPayload = tickets.buildTicketWelcome({
     id: "ci-ticket",
