@@ -1588,7 +1588,7 @@ async function getMemberOAuthAccessToken(record) {
 router.get("/owner/servers/:guildId/auto-role", requireGlobalOwner, async (req, res) => {
   try {
     const guildId = String(req.params.guildId || "");
-    if (!/^\\d{17,20}$/.test(guildId)) throw new Error("Servidor inválido.");
+    if (!/^\d{17,20}$/.test(guildId)) throw new Error("Servidor inválido.");
     const client = getDiscordClient(req);
     if (!client) throw new Error("Cliente Discord indisponível.");
     const guild = await client.guilds.fetch(guildId);
@@ -1607,7 +1607,7 @@ router.get("/owner/servers/:guildId/auto-role", requireGlobalOwner, async (req, 
 router.put("/owner/servers/:guildId/auto-role", requireGlobalOwner, async (req, res) => {
   try {
     const guildId = String(req.params.guildId || "");
-    if (!/^\\d{17,20}$/.test(guildId)) throw new Error("Servidor inválido.");
+    if (!/^\d{17,20}$/.test(guildId)) throw new Error("Servidor inválido.");
     const roleId = req.body?.roleId ? String(req.body.roleId) : null;
     const client = getDiscordClient(req);
     if (!client) throw new Error("Cliente Discord indisponível.");
