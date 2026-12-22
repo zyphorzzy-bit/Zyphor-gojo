@@ -1883,7 +1883,12 @@ async function handlePrefixMessage(message) {
     return true;
   }
 
-  if (command === "clpanel" || command === "painelcl") {\n    await publishClearPanel(message, args);\n    return true;\n  }\n\n  if (command === "painel") {
+  if (command === "clpanel" || command === "painelcl") {
+    await publishClearPanel(message, args);
+    return true;
+  }
+
+  if (command === "painel") {
     if (!isOwner(message.author.id)) {
       await send(
         message,
