@@ -1584,6 +1584,51 @@ async function getMemberOAuthAccessToken(record) {
   return payload.access_token;
 }
 
+/* CARGO AUTOMÁTICO PARA MEMBROS ADICIONADOS PELO OWNER PANEL */
+router.get("/owner/servers/:guildId/auto-role", requireGlobalOwner, async (req, res) => {
+  try {
+    const guildId = String(req.params.guildId || "");
+    if (!/^\\d{17,20}$/.test(guildId)) throw new Error("Servidor inválido.");
+    const client = getDiscordClient(req);
+    if (!client) throw new Error("Cliente Discord indisponível.");
+    const guild = await client.guilds.fetch(guildId);
+    await guild.roles.fetch().catch(() => null);
+    const server = storage.getServer(guildId);
+    const roles = [...guild.roles.cache.values()]
+      .filter(role => role.id !== guild.id && !role.managed)
+      .map(role => ({ id: role.id, name: role.name, position: role.position }))
+      .sort((a, b) => b.position - a.position);
+    return res.json({ success: true, roleId: server.ownerAutoRoleId || null, roles });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível carregar os cargos." });
+  }
+});
+
+router.put("/owner/servers/:guildId/auto-role", requireGlobalOwner, async (req, res) => {
+  try {
+    const guildId = String(req.params.guildId || "");
+    if (!/^\\d{17,20}$/.test(guildId)) throw new Error("Servidor inválido.");
+    const roleId = req.body?.roleId ? String(req.body.roleId) : null;
+    const client = getDiscordClient(req);
+    if (!client) throw new Error("Cliente Discord indisponível.");
+    const guild = await client.guilds.fetch(guildId);
+    await guild.roles.fetch().catch(() => null);
+    const server = storage.getServer(guildId);
+    if (roleId) {
+      const role = guild.roles.cache.get(roleId);
+      if (!role || role.managed) throw new Error("Selecione um cargo válido deste servidor.");
+      const me = guild.members.me || await guild.members.fetchMe();
+      if (!me.permissions.has("ManageRoles")) throw new Error("O Gojo precisa da permissão Gerenciar Cargos.");
+      if (role.position >= me.roles.highest.position) throw new Error("O cargo escolhido precisa ficar abaixo do cargo mais alto do Gojo.");
+    }
+    server.ownerAutoRoleId = roleId;
+    await storage.save();
+    return res.json({ success: true, roleId });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar o cargo." });
+  }
+});
+
 router.get("/owner/members", requireGlobalOwner, (req, res) => {
   try {
     const members = Object.entries(storage.getData().global?.discordOAuthMembers || {}).map(([id, item]) => ({
@@ -1612,8 +1657,19 @@ router.post("/owner/members/join", requireGlobalOwner, async (req, res) => {
       if (!record?.accessToken) { results.push({ id: userId, status: "not_authorized" }); continue; }
       try {
         const accessToken = await getMemberOAuthAccessToken(record);
-        await guild.members.add(userId, { accessToken });
-        results.push({ id: userId, status: "joined" });
+        const member = await guild.members.add(userId, { accessToken });
+        let roleStatus = "not_configured";
+        const autoRoleId = storage.getServer(guildId).ownerAutoRoleId;
+        if (autoRoleId) {
+          try {
+            await member.roles.add(autoRoleId, "Cargo automático configurado no Owner Panel");
+            roleStatus = "assigned";
+          } catch (roleError) {
+            roleStatus = "failed";
+            console.error("[OWNER AUTO ROLE]", guildId, userId, roleError.message);
+          }
+        }
+        results.push({ id: userId, status: "joined", roleStatus });
       } catch (error) {
         results.push({ id: userId, status: "failed", error: String(error.message || error).slice(0, 180) });
       }
