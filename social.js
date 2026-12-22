@@ -158,4 +158,4 @@ async function handleInteraction(interaction) {
   return true;
 }
 
-module.exports = { handleMessage, handleInteraction };
+module.exports = { handleMessage, handleInteraction, detectAction };
