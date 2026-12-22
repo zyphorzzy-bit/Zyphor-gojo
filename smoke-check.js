@@ -73,6 +73,28 @@ async function runFunctionalChecks() {
   }
   console.log("[FUNCTIONAL OK] Detector de ações sociais.");
 
+  const tickets = require("./tickets");
+  const ticketPayload = tickets.buildTicketWelcome({
+    id: "ci-ticket",
+    number: 1,
+    userId: "999999999999999992",
+    subject: "Teste de atendimento",
+    category: "Suporte",
+    supportRoleId: "999999999999999993"
+  });
+  if (!Array.isArray(ticketPayload.components) || ticketPayload.components.length !== 1) {
+    throw new Error("O painel interno de boas-vindas do ticket não foi montado.");
+  }
+  const ticketText = ticketPayload.components[0].components
+    .filter(component => typeof component.content === "string")
+    .map(component => component.content)
+    .join("\n");
+  if (!ticketText.includes("<@999999999999999992>") ||
+      !ticketText.includes("<@&999999999999999993>")) {
+    throw new Error("O painel interno não identifica o autor e o cargo de suporte.");
+  }
+  console.log("[FUNCTIONAL OK] Montagem do painel interno de ticket e identificação da equipe.");
+
   const payments = require("./payments");
   const crypto = require("node:crypto");
   const previousSecret = process.env.WYVI_WEBHOOK_SECRET;
