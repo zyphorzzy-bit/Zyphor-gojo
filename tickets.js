@@ -41,6 +41,7 @@ const EMOJIS = {
 };
 
 const locks = new Set();
+const assignmentLocks = new Set();
 
 function emojiMarkup(key) {
   const e = EMOJIS[key];
@@ -435,6 +436,11 @@ function buildTicketWelcome(record) {
         emoji: parseEmoji(`<:${EMOJIS.positivo.name}:${EMOJIS.positivo.id}>`)
       },
       {
+        label: "Liberar atendimento",
+        value: "release",
+        emoji: parseEmoji(`<:${EMOJIS.negativo.name}:${EMOJIS.negativo.id}>`)
+      },
+      {
         label: "Transferir atendimento",
         value: "transfer",
         emoji: parseEmoji(`<:${EMOJIS.voltard.name}:${EMOJIS.voltard.id}>`)
@@ -769,21 +775,54 @@ async function handleTicketManagement(interaction, recordId) {
   }
 
   if (action === "assume") {
-    record.assignedTo = interaction.user.id;
+    if (record.assignedTo && record.assignedTo !== interaction.user.id) {
+      return interaction.reply({
+        content: `${emojiMarkup("alerta")} Este atendimento já foi assumido por <@${record.assignedTo}>. O responsável atual precisa liberar o ticket antes de outra pessoa assumir.` ,
+        flags: EPHEMERAL,
+        allowedMentions: { parse: [] }
+      });
+    }
 
+    if (assignmentLocks.has(recordId)) {
+      return interaction.reply({
+        content: `${emojiMarkup("alerta")} Outra pessoa está assumindo este atendimento. Tente novamente em instantes.`,
+        flags: EPHEMERAL
+      });
+    }
+
+    assignmentLocks.add(recordId);
+    try {
+      record.assignedTo = interaction.user.id;
+      await save();
+      await interaction.reply({
+        content: `${emojiMarkup("certo")} Você assumiu este atendimento.`,
+        flags: EPHEMERAL
+      });
+      await sendLog(interaction.guild, config, `**Ticket #${record.number} assumido por:** <@${interaction.user.id}>`);
+    } finally {
+      assignmentLocks.delete(recordId);
+    }
+    return;
+  }
+
+  if (action === "release") {
+    if (!record.assignedTo) {
+      return interaction.reply({ content: `${emojiMarkup("alerta")} Este atendimento ainda não foi assumido.`, flags: EPHEMERAL });
+    }
+    if (record.assignedTo !== interaction.user.id) {
+      return interaction.reply({
+        content: `${emojiMarkup("erro")} Somente <@${record.assignedTo}> pode liberar o atendimento.`,
+        flags: EPHEMERAL,
+        allowedMentions: { parse: [] }
+      });
+    }
+    record.assignedTo = null;
     await save();
-
     await interaction.reply({
-      content: `${emojiMarkup("certo")} Você assumiu este atendimento.`,
+      content: `${emojiMarkup("certo")} Você liberou o atendimento para outro membro da equipe.`,
       flags: EPHEMERAL
     });
-
-    await sendLog(
-      interaction.guild,
-      config,
-      `**Ticket #${record.number} assumido por:** <@${interaction.user.id}>`
-    );
-
+    await sendLog(interaction.guild, config, `**Ticket #${record.number} liberado por:** <@${interaction.user.id}>`);
     return;
   }
 
