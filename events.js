@@ -13,6 +13,7 @@ const ai = require("./ai");
 const voice = require("./voice");
 const tickets = require("./tickets");
 const instagram = require("./instagram");
+const social = require("./social");
 
 function registerEvents(client) {
   client.on(Events.GuildMemberAdd, async member => {
@@ -188,6 +189,8 @@ function registerEvents(client) {
           }
         }
       }
+
+      if (await social.handleMessage(message)) return;
 
       // Prefix commands must run before AI so the AI channel cannot consume z. commands.
       const prefix = prefixes.getPrefix(message.guild.id, message.content || "");
