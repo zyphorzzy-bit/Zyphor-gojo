@@ -85,10 +85,7 @@ async function runFunctionalChecks() {
   if (!Array.isArray(ticketPayload.components) || ticketPayload.components.length !== 1) {
     throw new Error("O painel interno de boas-vindas do ticket não foi montado.");
   }
-  const ticketText = ticketPayload.components[0].components
-    .filter(component => typeof component.content === "string")
-    .map(component => component.content)
-    .join("\n");
+  const ticketText = JSON.stringify(ticketPayload.components[0].toJSON());
   if (!ticketText.includes("<@999999999999999992>") ||
       !ticketText.includes("<@&999999999999999993>")) {
     throw new Error("O painel interno não identifica o autor e o cargo de suporte.");
