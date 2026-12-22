@@ -9,8 +9,17 @@ const tickets = require("./tickets");
 
 const API_URL = "https://api.groq.com/openai/v1/chat/completions";
 
-const DEFAULT_MODEL =
-  process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+const DEPRECATED_MODELS = Object.freeze({
+  "llama-3.3-70b-versatile": "openai/gpt-oss-120b",
+  "llama-3.1-8b-instant": "openai/gpt-oss-20b"
+});
+
+function normalizeModel(model) {
+  const value = String(model || "").trim();
+  return DEPRECATED_MODELS[value] || value || "openai/gpt-oss-120b";
+}
+
+const DEFAULT_MODEL = normalizeModel(process.env.GROQ_MODEL);
 
 const MAX_HISTORY = 16;
 const MAX_MESSAGE_LENGTH = 4000;
@@ -60,8 +69,26 @@ function getDatabase() {
     data.ai.conversations = {};
   }
 
-  if (!data.ai.settings) {
+  if (!data.ai.settings || typeof data.ai.settings !== "object") {
     data.ai.settings = {};
+  }
+
+  const previousModel = data.ai.settings.model;
+  data.ai.settings = {
+    enabled: true,
+    model: DEFAULT_MODEL,
+    temperature: 0.8,
+    maxTokens: MAX_RESPONSE_TOKENS,
+    ...data.ai.settings
+  };
+
+  const migratedModel = normalizeModel(data.ai.settings.model);
+  data.ai.settings.model = migratedModel;
+
+  if (previousModel && previousModel !== migratedModel) {
+    storage.save().catch(error => {
+      console.error("[GOJO AI] Falha ao migrar modelo antigo:", error);
+    });
   }
 
   return data.ai;
@@ -159,11 +186,11 @@ function setAISettings(changes = {}) {
   const settings = database.settings;
 
   if (typeof changes.model === "string") {
-    if (!/^[a-zA-Z0-9._-]{2,100}$/.test(changes.model)) {
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*(?:\/[a-zA-Z0-9][a-zA-Z0-9._-]*)?$/.test(changes.model) || changes.model.length > 120) {
       throw new Error("Nome de modelo inválido.");
     }
 
-    settings.model = changes.model;
+    settings.model = normalizeModel(changes.model);
   }
 
   if (changes.temperature !== undefined) {
