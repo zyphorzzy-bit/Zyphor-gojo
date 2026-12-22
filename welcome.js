@@ -19,6 +19,8 @@ function getWelcomeConfig(guildId) {
     channelId: null,
     message: "Seja bem-vindo(a), {user}! Você é o membro {memberCount} de {server}!",
     image: null,
+    titleEnabled: true, descriptionEnabled: true, authorEnabled: true, thumbnailEnabled: true, imageEnabled: true, footerEnabled: true, fieldsEnabled: true,
+    goodbyeTitleEnabled: true, goodbyeDescriptionEnabled: true, goodbyeAuthorEnabled: true, goodbyeThumbnailEnabled: true, goodbyeImageEnabled: true, goodbyeFooterEnabled: true, goodbyeFieldsEnabled: true,
     title: "Boas-vindas!", author: "", footer: "", thumbnail: "", color: 0x22d3ee, fields: [], deleteAfterSeconds: 0,
     goodbyeEnabled: false,
     goodbyeFormat: "v2",
@@ -29,7 +31,7 @@ function getWelcomeConfig(guildId) {
   };
   server.welcome.format ??= "v2";
   server.welcome.goodbyeFormat ??= server.welcome.format;
-  const defaults = { title: "Boas-vindas!", author: "", footer: "", thumbnail: "", color: 0x22d3ee, fields: [], deleteAfterSeconds: 0, goodbyeTitle: "Até logo!", goodbyeDescription: "", goodbyeAuthor: "", goodbyeFooter: "", goodbyeThumbnail: "", goodbyeColor: 0x22d3ee, goodbyeFields: [], goodbyeDeleteAfterSeconds: 0 };
+  const defaults = { titleEnabled: true, descriptionEnabled: true, authorEnabled: true, thumbnailEnabled: true, imageEnabled: true, footerEnabled: true, fieldsEnabled: true, goodbyeTitleEnabled: true, goodbyeDescriptionEnabled: true, goodbyeAuthorEnabled: true, goodbyeThumbnailEnabled: true, goodbyeImageEnabled: true, goodbyeFooterEnabled: true, goodbyeFieldsEnabled: true, title: "Boas-vindas!", author: "", footer: "", thumbnail: "", color: 0x22d3ee, fields: [], deleteAfterSeconds: 0, goodbyeTitle: "Até logo!", goodbyeDescription: "", goodbyeAuthor: "", goodbyeFooter: "", goodbyeThumbnail: "", goodbyeColor: 0x22d3ee, goodbyeFields: [], goodbyeDeleteAfterSeconds: 0 };
   for (const [key, value] of Object.entries(defaults)) if (server.welcome[key] === undefined) server.welcome[key] = value;
   return server.welcome;
 }
@@ -61,15 +63,15 @@ function isValidImageUrl(value) {
 function createWelcomeMessage(config, member, goodbye = false) {
   const p = goodbye ? "goodbye" : "";
   const read = key => config[p ? p + key[0].toUpperCase() + key.slice(1) : key];
-  const fields = Array.isArray(read("fields")) ? read("fields") : [];
+  const fields = read(goodbye ? "goodbyeFieldsEnabled" : "fieldsEnabled") === false ? [] : (Array.isArray(read("fields")) ? read("fields") : []);
   return messageFormat.buildMessage({
     format: goodbye ? config.goodbyeFormat : config.format,
-    title: formatMessage(read("title") || "", member),
-    description: formatMessage(read("description") || read("message") || "", member),
-    author: formatMessage(read("author") || "", member),
-    footer: formatMessage(read("footer") || "", member),
-    thumbnail: isValidImageUrl(read("thumbnail")) ? read("thumbnail") : null,
-    image: isValidImageUrl(read("image")) ? read("image") : null,
+    title: read(goodbye ? "goodbyeTitleEnabled" : "titleEnabled") === false ? "" : formatMessage(read("title") || "", member),
+    description: read(goodbye ? "goodbyeDescriptionEnabled" : "descriptionEnabled") === false ? "" : formatMessage(read("description") || read("message") || "", member),
+    author: read(goodbye ? "goodbyeAuthorEnabled" : "authorEnabled") === false ? "" : formatMessage(read("author") || "", member),
+    footer: read(goodbye ? "goodbyeFooterEnabled" : "footerEnabled") === false ? "" : formatMessage(read("footer") || "", member),
+    thumbnail: read(goodbye ? "goodbyeThumbnailEnabled" : "thumbnailEnabled") === false ? null : (isValidImageUrl(read("thumbnail")) ? read("thumbnail") : null),
+    image: read(goodbye ? "goodbyeImageEnabled" : "imageEnabled") === false ? null : (isValidImageUrl(read("image")) ? read("image") : null),
     color: Number.isInteger(read("color")) ? read("color") : 0x22d3ee,
     fields: fields.map(f => ({ name: formatMessage(f.name || "", member), value: formatMessage(f.value || "", member), inline: Boolean(f.inline) })),
     allowedMentions: { parse: [], users: goodbye ? [] : [member.id], roles: [], repliedUser: false }
@@ -182,7 +184,9 @@ async function updateWelcomeConfig(guildId, changes) {
     "goodbyeEnabled",
     "goodbyeChannelId",
     "goodbyeMessage", "goodbyeTitle", "goodbyeDescription", "goodbyeAuthor", "goodbyeFooter", "goodbyeThumbnail", "goodbyeColor", "goodbyeFields", "goodbyeDeleteAfterSeconds",
-    "goodbyeImage", "format", "goodbyeFormat"
+    "goodbyeImage", "format", "goodbyeFormat",
+    "titleEnabled", "descriptionEnabled", "authorEnabled", "thumbnailEnabled", "imageEnabled", "footerEnabled", "fieldsEnabled",
+    "goodbyeTitleEnabled", "goodbyeDescriptionEnabled", "goodbyeAuthorEnabled", "goodbyeThumbnailEnabled", "goodbyeImageEnabled", "goodbyeFooterEnabled", "goodbyeFieldsEnabled"
   ];
 
   for (const [key, value] of Object.entries(changes)) {
@@ -191,6 +195,8 @@ async function updateWelcomeConfig(guildId, changes) {
       config[key] = messageFormat.normalizeFormat(value);
       continue;
     }
+
+    if (/^(goodbye)?(Title|Description|Author|Thumbnail|Image|Footer|Fields)Enabled$/.test(key) && typeof value !== "boolean") throw new Error("Opção inválida para " + key + ".");
 
     if (
       ["enabled", "goodbyeEnabled"].includes(key) &&
