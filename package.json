@@ -7,7 +7,8 @@
   "private": true,
   "scripts": {
     "start": "node index.js",
-    "check": "node -e \"const fs=require('node:fs');const path=require('node:path');const cp=require('node:child_process');const skip=new Set(['node_modules','.git']);function walk(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){if(e.isDirectory()){if(!skip.has(e.name))walk(path.join(dir,e.name));}else if(e.isFile()&&e.name.endsWith('.js')){const f=path.join(dir,e.name);console.log('Verificando '+f);cp.execFileSync(process.execPath,['--check',f],{stdio:'inherit'});}}}walk('.');console.log('Sintaxe de todos os arquivos JavaScript OK')\""
+    "check": "node -e \"const fs=require('node:fs');const path=require('node:path');const cp=require('node:child_process');const skip=new Set(['node_modules','.git']);function walk(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){if(e.isDirectory()){if(!skip.has(e.name))walk(path.join(dir,e.name));}else if(e.isFile()&&e.name.endsWith('.js')){const f=path.join(dir,e.name);console.log('Verificando '+f);cp.execFileSync(process.execPath,['--check',f],{stdio:'inherit'});}}}walk('.');console.log('Sintaxe de todos os arquivos JavaScript OK')\"",
+    "smoke": "node smoke-check.js"
   },
   "engines": {
     "node": ">=22.12.0"
