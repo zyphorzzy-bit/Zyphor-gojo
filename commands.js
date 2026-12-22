@@ -178,7 +178,7 @@ function getField(interaction, id) {
 function parseBlockedWords(rawWords) {
   return [...new Set(
     String(rawWords || "")
-      .split(/[\\n,;]+/)
+      .split(/[\n,;]+/)
       .map(word => word.normalize("NFKC").trim())
       .filter(Boolean)
   )];
