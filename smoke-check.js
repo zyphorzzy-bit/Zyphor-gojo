@@ -118,6 +118,7 @@ async function runFunctionalChecks() {
 
   const storage = require("./storage");
   const security = require("./security");
+  const ai = require("./ai");
   const testGuildId = "999999999999999991";
 
   const fs = require("node:fs");
@@ -133,6 +134,12 @@ async function runFunctionalChecks() {
 
   storage.load();
   try {
+    const defaultAI = ai.getGuildConfig(testGuildId);
+    if (defaultAI.enabled !== true || defaultAI.mentionEnabled !== true) {
+      throw new Error("A IA não está ativada por padrão em um servidor novo.");
+    }
+    console.log("[FUNCTIONAL OK] IA ativada por padrão em servidores novos.");
+
     await security.configure(testGuildId, {
       enabled: false,
       blockedWords: {
