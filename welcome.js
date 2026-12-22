@@ -46,15 +46,17 @@ function formatMessage(template, member) {
 }
 
 function isValidImageUrl(value) {
-  if (!value) return false;
+  if (typeof value !== "string" || !value.trim()) return false;
 
   try {
-    const url = new URL(value);
-
-    return (
-      url.protocol === "https:" &&
-      /\.(png|jpe?g|gif|webp)(\?.*)?$/i.test(url.href)
-    );
+    const url = new URL(value.trim());
+    // Discord and common image CDNs often use signed URLs without a file
+    // extension, so validate the secure URL shape instead of its pathname.
+    return url.protocol === "https:" &&
+      Boolean(url.hostname) &&
+      !url.username &&
+      !url.password &&
+      (!url.port || url.port === "443");
   } catch {
     return false;
   }
