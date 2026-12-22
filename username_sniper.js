@@ -93,10 +93,10 @@ async function handleUserUpdate(oldUser, newUser, client) {
       "**Detectado em:** <t:" + Math.floor(Date.now() / 1000) + ":F>",
       "",
       "### Ideias de variações",
-      ideas.length ? ideas.map((idea, index) => `${index + 1}. \`${idea}\``).join("\\n") : "Não foi possível gerar sugestões para este nome.",
+      ideas.length ? ideas.map((idea, index) => `${index + 1}. \`${idea}\``).join("\n") : "Não foi possível gerar sugestões para este nome.",
       "",
       "O Gojo observou a troca, mas isso **não confirma que o username já está disponível**. A liberação pode levar tempo e não é garantida."
-    ].join("\\n");
+    ].join("\n");
 
     let thread = null;
     const existingThreadId = config.posts[key];
