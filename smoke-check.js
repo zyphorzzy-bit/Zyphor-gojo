@@ -57,9 +57,89 @@ for (const name of modules) {
   }
 }
 
+async function runFunctionalChecks() {
+  const storage = require("./storage");
+  const security = require("./security");
+  const testGuildId = "999999999999999991";
+
+  storage.load();
+  try {
+    await security.configure(testGuildId, {
+      enabled: false,
+      blockedWords: {
+        enabled: false,
+        words: ["teste inicial"],
+        action: "warn"
+      }
+    });
+
+    await security.configure(testGuildId, {
+      blockedWords: {
+        enabled: true,
+        words: ["palavra ruim", "termo,composto"],
+        action: "warn"
+      },
+      enabled: true,
+      antiSpam: { enabled: false },
+      antiFlood: { enabled: false },
+      antiLinks: { enabled: false },
+      antiMentions: { enabled: false }
+    });
+
+    const member = {
+      roles: { cache: { some: () => false } },
+      permissions: { has: () => false }
+    };
+    const baseMessage = {
+      guild: { id: testGuildId },
+      author: { id: "999999999999999992", bot: false },
+      member,
+      channel: { id: "999999999999999993" },
+      mentions: {
+        users: { size: 0 },
+        roles: { size: 0 },
+        everyone: false
+      }
+    };
+
+    const matched = security.analyzeMessage({
+      ...baseMessage,
+      content: "Isso contém PALAVRA RUIM no meio."
+    });
+    if (!matched.some(item => item.type === "blocked_word")) {
+      throw new Error("O filtro de palavras não detectou um termo configurado.");
+    }
+
+    const clean = security.analyzeMessage({
+      ...baseMessage,
+      content: "Mensagem normal para o teste."
+    });
+    if (clean.some(item => item.type === "blocked_word")) {
+      throw new Error("O filtro marcou uma mensagem sem palavra bloqueada.");
+    }
+
+    console.log("[FUNCTIONAL OK] Configuração de segurança e filtro de palavras.");
+  } finally {
+    const data = storage.getData();
+    delete data.servers[testGuildId];
+    await storage.save();
+    const fs = require("node:fs");
+    const path = require("node:path");
+    for (const file of ["data.json", "data.backup.json"]) {
+      const target = path.join(__dirname, file);
+      if (fs.existsSync(target)) fs.unlinkSync(target);
+    }
+  }
+}
+
+runFunctionalChecks().catch(error => {
+  console.error("[FUNCTIONAL FAIL] " + (error.stack || error.message || error));
+  process.exitCode = 1;
+});
+
 if (failed) {
-  console.error("\n" + failed + " módulo(s) falharam ao carregar.");
+  console.error("\\n" + failed + " módulo(s) falharam ao carregar.");
   process.exitCode = 1;
 } else {
-  console.log("\nTodos os " + modules.length + " módulos carregaram sem erro.");
+  console.log("\\nTodos os " + modules.length + " módulos carregaram sem erro.");
 }
