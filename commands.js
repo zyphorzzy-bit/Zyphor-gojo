@@ -275,6 +275,11 @@ function configMenu() {
         description: "Anti-spam, flood e links"
       },
       {
+        label: "Filtro de palavras",
+        value: "blocked_words",
+        description: "Cadastrar palavras bloqueadas"
+      },
+      {
         label: "Boas-vindas",
         value: "welcome",
         description: "Mensagens de entrada e saída"
@@ -756,6 +761,16 @@ async function showSecurityConfig(interaction) {
   );
 }
 
+async function showBlockedWordsConfig(interaction) {
+  const cfg = security.getConfig(interaction.guildId).blockedWords;
+  await interaction.showModal(
+    makeModal("gojo_config_modal_blocked_words", "Filtro de palavras", [
+      makeInput("blocked_words_enabled", "Filtro ativado? sim/não", cfg.enabled ? "sim" : "não"),
+      makeInput("blocked_words_list", "Palavras separadas por vírgula", (cfg.words || []).join(", ").slice(0, 4000) || "Ex: palavra1, palavra2", false, TextInputStyle.Paragraph, 4000),
+      makeInput("blocked_words_action", "Ação: delete, warn, timeout, kick, ban ou log", cfg.action || "warn")
+    ])
+  );
+}
 async function showWelcomeConfig(interaction) {
   const cfg = welcome.getWelcomeConfig(interaction.guildId);
 
@@ -821,6 +836,7 @@ async function handleConfigModal(interaction) {
     "gojo_config_modal_tickets",
     "gojo_config_modal_verification",
     "gojo_config_modal_security",
+    "gojo_config_modal_blocked_words",
     "gojo_config_modal_welcome",
     "gojo_config_modal_giveaways",
     "gojo_config_modal_shop",
@@ -975,6 +991,18 @@ async function handleConfigModal(interaction) {
       return true;
     }
 
+    if (id === "gojo_config_modal_blocked_words") {
+      const enabled = parseBoolean(getField(interaction, "blocked_words_enabled"), false);
+      const rawWords = interaction.fields.getTextInputValue("blocked_words_list") || "";
+      const words = [...new Set(rawWords.split(/[\\n,;]+/).map(word => word.normalize("NFKC").trim()).filter(Boolean))];
+      if (words.length > 200) throw new Error("Você pode cadastrar no máximo 200 palavras.");
+      if (words.some(word => word.length < 2 || word.length > 80)) throw new Error("Cada termo precisa ter entre 2 e 80 caracteres.");
+      const action = getField(interaction, "blocked_words_action").toLowerCase();
+      if (!["delete", "warn", "timeout", "kick", "ban", "log"].includes(action)) throw new Error("Ação inválida. Use delete, warn, timeout, kick, ban ou log.");
+      await security.configure(interaction.guildId, { blockedWords: { enabled, words, action } });
+      await interaction.editReply(v2("Filtro de palavras salvo!\\n**Status:** " + (enabled ? "Ativado" : "Desativado") + "\\n**Termos cadastrados:** " + words.length + "\\n**Ação:** " + action, true));
+      return true;
+    }
     if (id === "gojo_config_modal_security") {
       const enabled = parseBoolean(
         getField(interaction, "security_enabled"),
@@ -2122,6 +2150,11 @@ async function handleConfigInteraction(interaction) {\n  if (await handleClearOw
 
     if (category === "security") {
       await showSecurityConfig(interaction);
+      return true;
+    }
+
+    if (category === "blocked_words") {
+      await showBlockedWordsConfig(interaction);
       return true;
     }
 
