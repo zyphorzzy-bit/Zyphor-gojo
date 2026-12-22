@@ -778,9 +778,9 @@ async function showBlockedWordsConfig(interaction) {
   const cfg = security.getConfig(interaction.guildId).blockedWords;
   await interaction.showModal(
     makeModal("gojo_config_modal_blocked_words", "Filtro de palavras", [
-      makeInput("blocked_words_enabled", "Filtro ativado? sim/não", cfg.enabled ? "sim" : "não"),
-      makeInput("blocked_words_list", "Palavras separadas por vírgula", "Ex: palavra1, palavra2", false, TextInputStyle.Paragraph, 4000, (cfg.words || []).join(", ")),
-      makeInput("blocked_words_action", "Ação: delete, warn, timeout, kick, ban ou log", cfg.action || "warn")
+      makeInput("blocked_words_enabled", "Filtro ativado? sim/não", "sim ou não", true, TextInputStyle.Short, 100, cfg.enabled ? "sim" : "não"),
+      makeInput("blocked_words_list", "Palavras separadas por vírgula", "Ex: palavra1, palavra2 (opcional)", false, TextInputStyle.Paragraph, 4000, (cfg.words || []).join(", ")),
+      makeInput("blocked_words_action", "Ação: delete, warn, timeout, kick, ban ou log", "Padrão: warn", true, TextInputStyle.Short, 100, cfg.action || "warn")
     ])
   );
 }
