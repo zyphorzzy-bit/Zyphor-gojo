@@ -171,7 +171,13 @@ async function record(guildId, type, details = {}) {
   const channel = guild && channelId && !config.ignoredChannels.includes(channelId)
     ? guild.channels.cache.get(channelId)
     : null;
-  if (channel?.isTextBased()) {
+  if (channel?.type === ChannelType.GuildForum || channel?.type === ChannelType.GuildMedia) {
+    const label = EVENT_LABELS[type] || String(type).replace(/[_-]+/g, " ");
+    const supplied = details && typeof details._content === "string" ? details._content : "";
+    const safeDetails = Object.entries(details || {}).filter(([key, value]) => key !== "_content" && value !== undefined && value !== null && typeof value !== "object").slice(0, 12).map(([key, value]) => `**${key}:** ${String(value).slice(0, 300)}`).join("\n");
+    const embed = new EmbedBuilder().setColor(String(type).startsWith("moderation_") ? 0xE05D5D : String(type).startsWith("security") ? 0xE5A63B : 0x22C7D8).setAuthor({ name: "ZYPhor • Central de Registros", iconURL: guild.iconURL?.({ size: 128 }) || undefined }).setTitle(label).setDescription((supplied || safeDetails || "Evento registrado.").slice(0, 3800)).setFooter({ text: `Gojo Logs • ${guild.name}` }).setTimestamp(new Date(entry.timestamp));
+    await channel.threads.create({ name: `${label} • ${new Date(entry.timestamp).toLocaleString("pt-BR")}`.slice(0, 100), message: { embeds: [embed], allowedMentions: { parse: [] } }, reason: "Registro automático do Gojo" }).catch(error => console.error("[GOJO LOGS FORUM]", error));
+  } else if (channel?.isTextBased()) {
     const label = EVENT_LABELS[type] || String(type).replace(/[_-]+/g, " ").replace(/\\b\\w/g, letter => letter.toUpperCase());
     const supplied = details && typeof details._content === "string" ? details._content : "";
     const safeDetails = Object.entries(details || {})
