@@ -516,10 +516,17 @@ async function handlePaymentEvent(event, client) {
         await storage.setOrder(order.id, order);
       }
 
-      await assignVipRole(order, client);
+      const roleStatus = await assignVipRole(order, client);
 
-      order.deliveryStatus = "delivered";
-      order.deliveredAt = order.deliveredAt || new Date().toISOString();
+      // The plan may be active while role assignment is still pending.
+      // Do not mark the order fully delivered until role assignment succeeds.
+      order.deliveryStatus = roleStatus === "pending" ? "role_pending" : "delivered";
+      if (order.deliveryStatus === "delivered") {
+        order.deliveredAt = order.deliveredAt || new Date().toISOString();
+        delete order.deliveryError;
+      } else {
+        order.deliveryError = order.roleDeliveryError || "Atribuição do cargo pendente.";
+      }
 
       await storage.setOrder(order.id, order);
 
@@ -527,7 +534,8 @@ async function handlePaymentEvent(event, client) {
         success: true,
         orderId: order.id,
         paymentStatus: "paid",
-        deliveryStatus: "delivered",
+        deliveryStatus: order.deliveryStatus,
+        roleDeliveryStatus: roleStatus,
         plan: "vip",
         planDays: order.planDays
       };
