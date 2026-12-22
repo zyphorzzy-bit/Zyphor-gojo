@@ -144,10 +144,11 @@ async function setupGuild(guild) {
 function typeForEvent(type) {
   if (String(type).startsWith("security")) return "security";
   if (["message_delete", "message_edit"].includes(type)) return "messages";
-  if (["member_join", "member_leave", "member_update"].includes(type)) return "members";
+  if (["member_join", "member_leave", "member_update", "welcome_sent", "goodbye_sent", "welcome_error", "goodbye_error"].includes(type)) return "members";
   if (String(type).startsWith("voice")) return "voice";
-  if (["channel_create", "channel_delete", "role_create", "role_delete"].includes(type)) return "server";
-  return "moderation";
+  if (["channel_create", "channel_delete", "role_create", "role_delete", "guild_update", "emoji_update", "sticker_update"].includes(type)) return "server";
+  if (String(type).startsWith("moderation_")) return "moderation";
+  return "server";
 }
 
 async function record(guildId, type, details = {}) {
@@ -233,5 +234,6 @@ module.exports = {
   getHistory,
   clearHistory,
   getChannel,
-  cleanExpiredLogs
+  cleanExpiredLogs,
+  createServerLog: async (guildId, type, details = {}) => record(guildId, type, details)
 };
