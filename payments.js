@@ -35,28 +35,26 @@ function getWebhookSecret() {
 
 function clean(value, max = 500) {
   if (value == null) return "";
-  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
-    return String(value).trim().slice(0, max);
-  }
+  if (typeof value === "string") return value.trim().slice(0, max);
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
   if (Array.isArray(value)) {
     return value.map(item => clean(item, max)).filter(Boolean).join(" · ").slice(0, max);
   }
   if (typeof value === "object") {
-    for (const key of ["message", "error", "erro", "detail", "descricao", "description", "msg", "mensagem", "title"]) {
+    for (const key of ["message", "mensagem", "error_description", "description", "detail", "detalhes", "erro", "error", "msg", "title", "code", "codigo", "errors"]) {
       if (value[key] != null && value[key] !== value) {
         const message = clean(value[key], max);
         if (message && message !== "[object Object]") return message;
       }
     }
     try {
-      return JSON.stringify(value).slice(0, max);
-    } catch {
-      return "Resposta de erro em formato desconhecido.";
-    }
+      const serialized = JSON.stringify(value);
+      if (serialized && serialized !== "{}") return serialized.slice(0, max);
+    } catch {}
+    return "A Wyvi Pay retornou um objeto de erro sem detalhes legíveis.";
   }
-  return String(value).trim().slice(0, max);
+  return String(value).slice(0, max);
 }
-
 function makeIdempotencyKey(orderId) {
   const id = clean(orderId, 80).replace(/[^a-zA-Z0-9_-]/g, "");
   if (!id) throw new Error("ID do pedido inválido.");
@@ -89,20 +87,28 @@ async function apiRequest(path, options = {}) {
     try {
       data = text ? JSON.parse(text) : {};
     } catch {
-      throw new Error("A Wyvi Pay retornou uma resposta inválida.");
+      const excerpt = clean(text, 350);
+      const error = new Error(`Wyvi Pay HTTP ${response.status}: resposta não veio em JSON. ${excerpt}`);
+      error.httpStatus = response.status;
+      error.providerCode = "invalid_json";
+      throw error;
     }
 
     if (!response.ok) {
-      const providerError = clean(
-        data.message || data.erro || data.error || data.detail || data.mensagem ||
-        `Erro na Wyvi Pay: HTTP ${response.status}`,
-        500
-      );
+      const rawError = data.message ?? data.mensagem ?? data.erro ?? data.error ??
+        data.detail ?? data.details ?? data.errors ?? data;
+      const providerError = clean(rawError, 450) ||
+        `A Wyvi Pay recusou a cobrança (HTTP ${response.status}).`;
+      const providerCode = clean(data.code ?? data.codigo ?? data.error_code ?? data.tipo ?? "", 100);
       console.error("[WYVI API] Cobrança recusada:", {
         status: response.status,
+        providerCode: providerCode || null,
         message: providerError
       });
-      throw new Error(providerError || `Erro na Wyvi Pay: HTTP ${response.status}`);
+      const error = new Error(`Wyvi Pay HTTP ${response.status}${providerCode ? ` [${providerCode}]` : ""}: ${providerError}`);
+      error.httpStatus = response.status;
+      error.providerCode = providerCode || null;
+      throw error;
     }
 
     return data;
