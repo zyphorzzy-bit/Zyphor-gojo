@@ -443,7 +443,7 @@ function buildTicketWelcome(record) {
       {
         label: "Transferir atendimento",
         value: "transfer",
-        emoji: parseEmoji(`<:${EMOJIS.voltard.name}:${EMOJIS.voltard.id}>`)
+        emoji: parseEmoji(`<:${EMOJIS.avancar.name}:${EMOJIS.avancar.id}>`)
       },
       {
         label: "Adicionar participante",
