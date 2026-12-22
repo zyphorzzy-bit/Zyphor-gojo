@@ -1208,6 +1208,43 @@ router.put("/servers/:guildId/tickets", requireGuildAccess, verifyGuildMembershi
   }
 });
 
+
+router.post("/servers/:guildId/tickets/panels", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const panelId = String(body.panelId || "").trim();
+    const panel = await tickets.createPanel(req.guildId, panelId, body.panel || {});
+    return res.json({ success: true, panel: sanitizeValue(panel), panelId });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível criar o painel." });
+  }
+});
+router.put("/servers/:guildId/tickets/panels/:panelId", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    const body = req.body || {};
+    if (body.channelId !== undefined && body.channelId !== null) {
+      const channel = await req.guild.channels.fetch(body.channelId).catch(() => null);
+      if (!channel?.isTextBased?.()) throw new Error("Selecione um canal de publicação válido.");
+    }
+    const changes = { ...body };
+    delete changes.channelId;
+    const panel = await tickets.updatePanel(req.guildId, req.params.panelId, changes);
+    return res.json({ success: true, panel: sanitizeValue(panel) });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar o painel." });
+  }
+});
+router.post("/servers/:guildId/tickets/panels/:panelId/publish", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    const channelId = String(req.body?.channelId || "");
+    if (!/^\\d{17,20}$/.test(channelId)) throw new Error("Selecione o canal onde o painel será publicado.");
+    const message = await tickets.publishTicketPanel(req.guild, req.params.panelId, channelId);
+    return res.json({ success: true, messageId: message.id, channelId: message.channelId });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível publicar o painel." });
+  }
+});
+
 /* IDENTIDADE PERSONALIZADA POR SERVIDOR */
 
 router.get(
