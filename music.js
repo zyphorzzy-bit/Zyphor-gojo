@@ -418,7 +418,7 @@ function buildPlayerPanel(queue) {
   const timing = duration > 0 ? `\n${formatPlaybackTime(elapsed)} ${bar} ${formatPlaybackTime(duration)}` : "";
   const container = new ContainerBuilder().addTextDisplayComponents(
     new TextDisplayBuilder().setContent(
-      `## 🎵 ZYPhor MUSIC\n**Status:** ${status}\n**Agora:** ${current?.title || "Nenhuma música"}${timing}\n` +
+      `## ZYPhor MUSIC\n**Status:** ${status}\n**Agora:** ${current?.title || "Nenhuma música"}${timing}\n` +
       `${current?.duration ? `**Duração:** ${current.duration}\n` : ""}` +
       `**Pedido por:** ${current?.requester ? `<@${current.requester}>` : "—"}\n**Controlador:** ${queue.controllerId ? `<@${queue.controllerId}>` : "Aguardando alguém"}\n\n**Próximas músicas**\n${queueLines}`
     )
@@ -515,7 +515,7 @@ function destroyQueue(guildId) {
   queue.panelTimer = null;
   if (queue.panelMessage) {
     const ended = new ContainerBuilder().addTextDisplayComponents(
-      new TextDisplayBuilder().setContent("## 🎵 ZYPhor MUSIC\nA reprodução foi encerrada.")
+      new TextDisplayBuilder().setContent("## ZYPhor MUSIC\nA reprodução foi encerrada.")
     );
     queue.panelMessage.edit({ flags: MessageFlags.IsComponentsV2, components: [ended], allowedMentions: { parse: [] } }).catch(() => null);
   }
