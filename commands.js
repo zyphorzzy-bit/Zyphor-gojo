@@ -27,6 +27,7 @@ const welcome = require("./welcome");
 const giveaways = require("./giveaways");
 const shop = require("./shop");
 const economy = require("./economy");
+const music = require("./music");
 const messageFormat = require("./message_format");
 
 const PREFIX = "z.";
@@ -212,6 +213,14 @@ function helpMessage() {
     `\`z.userinfo @usuário\` — Consultar um membro.\n` +
     `\`z.serverinfo\` — Informações do servidor.\n` +
     `\`z.avatar @usuário\` — Ver o avatar.\n\n` +
+    `### Música\n` +
+    `\\`z.play <nome ou link>\\` — Tocar ou adicionar música à fila.\n` +
+    `\\`z.music play <nome ou link>\\` — Mesmo comando de reprodução.\n` +
+    `\\`z.pause\\` / \\`z.resume\\` — Pausar ou continuar.\n` +
+    `\\`z.skip\\` / \\`z.stop\\` — Pular ou parar.\n` +
+    `\\`z.queue\\` — Ver a fila.\n` +
+    `\\`z.volume <0-100>\\` — Ajustar volume.\n` +
+    `\\`z.shuffle\\` / \\`z.leave\\` — Embaralhar ou desconectar.\n\n` +
     `### Economia ZCoins\n` +
     `\`z.saldo [@usuário]\` — Consultar carteira.\n` +
     `\`z.daily\` — Resgatar recompensa diária.\n` +
@@ -1566,6 +1575,101 @@ async function handleEconomyCommand(message, command, args) {
   }
 
   return false;
+}
+
+async function handleMusicCommand(message, command, args) {
+  if (!message.guild || !message.member) {
+    await send(message, v2("A música só funciona dentro de um servidor."));
+    return true;
+  }
+
+  const voiceChannel = message.member.voice?.channel;
+  const info = music.getQueueInfo(message.guild.id);
+  const sub = command === "music" ? String(args.shift() || "help").toLowerCase() : command;
+  const query = args.join(" ").trim();
+
+  try {
+    if (["play", "p", "tocar"].includes(sub)) {
+      if (!voiceChannel) throw new Error("Entre em um canal de voz primeiro.");
+      const me = message.guild.members.me || await message.guild.members.fetchMe();
+      const perms = voiceChannel.permissionsFor(me);
+      if (!perms?.has(["Connect", "Speak"])) throw new Error("Preciso das permissões Conectar e Falar nesse canal.");
+      if (!query) throw new Error("Use: `z.play nome da música` ou envie um link compatível.");
+      const result = await music.addToQueue({
+        guildId: message.guild.id,
+        voiceChannel,
+        textChannel: message.channel,
+        query,
+        requester: message.author.id
+      });
+      const queued = result.position > 1 || result.queue.current?.url !== result.song.url;
+      await send(message, v2(
+        (queued ? "## Música adicionada à fila" : "## Tocando agora") +
+        "\\n**" + result.song.title + "**" +
+        (result.song.duration ? "\\n**Duração:** " + result.song.duration : "") +
+        "\\n**Pedido por:** <@" + message.author.id + ">" +
+        (queued ? "\\n**Posição:** " + result.position : "")
+      ));
+      return true;
+    }
+
+    if (["pause", "pausar"].includes(sub)) {
+      music.pause(message.guild.id);
+      await send(message, v2("⏸️ Reprodução pausada."));
+      return true;
+    }
+    if (["resume", "continuar"].includes(sub)) {
+      music.resume(message.guild.id);
+      await send(message, v2("▶️ Reprodução continuada."));
+      return true;
+    }
+    if (["skip", "pular"].includes(sub)) {
+      await music.skip(message.guild.id);
+      await send(message, v2("⏭️ Música pulada."));
+      return true;
+    }
+    if (["stop", "parar"].includes(sub)) {
+      music.stop(message.guild.id);
+      await send(message, v2("⏹️ Reprodução parada e fila limpa."));
+      return true;
+    }
+    if (["leave", "sair"].includes(sub)) {
+      music.leave(message.guild.id);
+      await send(message, v2("Saí do canal de voz."));
+      return true;
+    }
+    if (["queue", "fila"].includes(sub)) {
+      if (!info) throw new Error("Não existe uma fila ativa.");
+      const upcoming = info.songs.slice(0, 15).map((song, i) => (i + 1) + ". **" + song.title + "**").join("\\n");
+      await send(message, v2(
+        "## Fila de músicas\\n**Tocando:** " + (info.current?.title || "Nada") +
+        "\\n**Volume:** " + info.volume + "%" +
+        "\\n\\n**Próximas:**\\n" + (upcoming || "Fila vazia.")
+      ));
+      return true;
+    }
+    if (["volume", "vol"].includes(sub)) {
+      const value = Number(args[0]);
+      const volume = music.setVolume(message.guild.id, value);
+      await send(message, v2("🔊 Volume ajustado para **" + volume + "%**."));
+      return true;
+    }
+    if (["shuffle", "embaralhar"].includes(sub)) {
+      music.shuffleQueue(message.guild.id);
+      await send(message, v2("🔀 Fila embaralhada."));
+      return true;
+    }
+    await send(message, v2(
+      "## Comandos de música\\n" +
+      "`z.play nome ou link` — Tocar música\\n" +
+      "`z.pause` · `z.resume` · `z.skip` · `z.stop`\\n" +
+      "`z.queue` · `z.volume 50` · `z.shuffle` · `z.leave`"
+    ));
+    return true;
+  } catch (error) {
+    await send(message, v2(EMOJIS.alerta + " " + String(error.message || "Falha na música.").slice(0, 900)));
+    return true;
+  }
 }
 
 async function handlePrefixMessage(message) {
