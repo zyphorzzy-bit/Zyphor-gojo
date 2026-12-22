@@ -228,14 +228,20 @@ function registerEvents(client) {
             username: message.member?.displayName || message.author.username,
             message: String(message.content || "").replace(client.user ? new RegExp("<@!?" + client.user.id + ">", "g") : /$^/, "").trim() || message.content
           });
-          const audio = await voice.synthesize(answer).catch(error => {
-            console.error("[GOJO VOICEHUE]", error);
-            return null;
-          });
           await message.reply({
             content: answer.slice(0, 1900),
-            files: audio ? [audio] : [],
             allowedMentions: { repliedUser: false, parse: [] }
+          });
+
+          // A resposta em texto é enviada primeiro; a voz é complementar.
+          voice.synthesize(answer).then(audio => {
+            if (!audio) return null;
+            return message.reply({
+              files: [audio],
+              allowedMentions: { repliedUser: false, parse: [] }
+            });
+          }).catch(error => {
+            console.error("[GOJO VOICEHUE]", error);
           });
         } catch (error) {
           console.error("[GOJO AI]", error);
