@@ -459,14 +459,22 @@ async function handlePaymentEvent(event, client) {
       }
 
       if (!order.vipActivated) {
-        await plans.setServerPlan(order.guildId, "vip", {
-          days: Number(order.planDays),
-          source: "wyvipay",
-          updatedBy: order.userId,
-          reference: order.id
-        });
+        const server = storage.getServer(String(order.guildId));
+        const alreadyActivatedForThisOrder =
+          server.plan?.id === "vip" &&
+          String(server.plan.reference || "") === String(order.id);
+
+        if (!alreadyActivatedForThisOrder) {
+          await plans.setServerPlan(order.guildId, "vip", {
+            days: Number(order.planDays),
+            source: "wyvipay",
+            updatedBy: order.userId,
+            reference: order.id
+          });
+        }
+
         order.vipActivated = true;
-        order.vipActivatedAt = new Date().toISOString();
+        order.vipActivatedAt = order.vipActivatedAt || new Date().toISOString();
         await storage.setOrder(order.id, order);
       }
 
