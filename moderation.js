@@ -1,7 +1,11 @@
 "use strict";
 
 const {
-  PermissionFlagsBits
+  PermissionFlagsBits,
+  EmbedBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle
 } = require("discord.js");
 
 const storage = require("./storage");
@@ -67,36 +71,52 @@ async function configureAntiBan(guildId, changes = {}) {
   return config;
 }
 
-async function notifyPunished(member, action, reason, duration, moderatorId = null) {
-  const labels = { ban: "Banimento", kick: "Expulsão", timeout: "Timeout", untimeout: "Timeout removido", warn: "Aviso" };
-  const durationText = action === "timeout" && duration
-    ? `\\n**Duração:** ${Math.round(Number(duration) / 60000)} minuto(s)`
-    : "";
-  const content =
-    `## Notificação de moderação — ${member.guild.name}\\n` +
-    `**Ação:** ${labels[action] || action}\\n` +
-    `**Motivo:** ${utils.truncate(reason || "Não informado", 500)}` +
-    durationText +
-    `\\n**Responsável:** ${moderatorId ? `<@${moderatorId}>` : "Gojo / Automod"}\\n` +
-    `**Data:** <t:${Math.floor(Date.now() / 1000)}:F>`;
-  try {
-    await member.send({ content, allowedMentions: { parse: [] } });
-    return true;
-  } catch (error) {
-    console.warn(`[GOJO] Não foi possível enviar DM de moderação para ${member.id}.`);
-    await logs.createServerLog(member.guild.id, "moderation_dm_failed", {
-      targetId: member.id,
-      moderatorId,
-      action,
-      reason: utils.truncate(reason || "Não informado", 500),
-      error: utils.truncate(error?.message || "Falha ao enviar DM", 300)
-    }).catch(logError => {
-      console.error("[GOJO] Falha ao registrar erro de DM:", logError);
-    });
-    return false;
-  }
+function getPunishmentDmConfig(guildId) {
+  const server = storage.getServer(String(guildId));
+  if (!server.punishmentDm || typeof server.punishmentDm !== "object") server.punishmentDm = { enabled: true, title: "Você recebeu uma punição", imageUrl: "", supportEnabled: true, supportLabel: "Suporte", supportUrl: "https://discord.gg/7NMvAFPNgD" };
+  const c = server.punishmentDm;
+  c.enabled = c.enabled !== false; c.title = String(c.title || "Você recebeu uma punição").slice(0, 256);
+  c.imageUrl = String(c.imageUrl || ""); c.supportEnabled = c.supportEnabled !== false;
+  c.supportLabel = String(c.supportLabel || "Suporte").slice(0, 80); c.supportUrl = String(c.supportUrl || "https://discord.gg/7NMvAFPNgD");
+  return c;
 }
 
+async function configurePunishmentDm(guildId, changes = {}) {
+  if (!changes || typeof changes !== "object" || Array.isArray(changes)) throw new Error("Configuração de DM inválida.");
+  const allowed = new Set(["enabled", "title", "imageUrl", "supportEnabled", "supportLabel", "supportUrl"]);
+  for (const key of Object.keys(changes)) if (!allowed.has(key)) throw new Error("Campo não permitido: " + key);
+  const c = getPunishmentDmConfig(guildId);
+  for (const key of ["enabled", "supportEnabled"]) if (changes[key] !== undefined) { if (typeof changes[key] !== "boolean") throw new Error("Estado de ativação inválido."); c[key] = changes[key]; }
+  if (changes.title !== undefined) { if (typeof changes.title !== "string" || changes.title.length > 256) throw new Error("Título inválido."); c.title = changes.title.trim() || "Você recebeu uma punição"; }
+  if (changes.imageUrl !== undefined) { if (typeof changes.imageUrl !== "string" || changes.imageUrl.length > 2048) throw new Error("URL da imagem inválida."); const v = changes.imageUrl.trim(); if (v && new URL(v).protocol !== "https:") throw new Error("A imagem precisa usar HTTPS."); c.imageUrl = v; }
+  if (changes.supportLabel !== undefined) { if (typeof changes.supportLabel !== "string" || changes.supportLabel.length > 80) throw new Error("Nome do botão inválido."); c.supportLabel = changes.supportLabel.trim() || "Suporte"; }
+  if (changes.supportUrl !== undefined) { if (typeof changes.supportUrl !== "string" || changes.supportUrl.length > 2048 || new URL(changes.supportUrl).protocol !== "https:") throw new Error("O link de suporte precisa ser uma URL HTTPS válida."); c.supportUrl = new URL(changes.supportUrl).toString(); }
+  await storage.save(); return c;
+}
+
+function formatDuration(ms) { const n = Math.max(1, Math.round(Number(ms) / 60000)); if (!Number.isFinite(n)) return "Não aplicável"; if (n < 60) return n + " minuto(s)"; if (n < 1440) return Math.floor(n / 60) + " hora(s)"; return Math.floor(n / 1440) + " dia(s)"; }
+
+async function notifyPunished(member, action, reason, duration, moderatorId = null) {
+  const c = getPunishmentDmConfig(member.guild.id); if (!c.enabled) return { sent: false, skipped: true };
+  const labels = { ban: "Banimento", kick: "Expulsão", timeout: "Timeout", untimeout: "Timeout removido", warn: "Advertência" };
+  const durationText = action === "ban" ? "Permanente" : action === "timeout" ? formatDuration(duration) : "Não aplicável";
+  const embed = new EmbedBuilder().setColor(action === "ban" ? 0xD94B55 : action === "warn" ? 0xE0A33B : 0x55BFE8).setTitle(c.title).setDescription("Uma ação de moderação foi aplicada à sua conta.").addFields(
+    { name: "Punição", value: labels[action] || action, inline: true },
+    { name: "Servidor", value: String(member.guild.name).slice(0, 100), inline: true },
+    { name: "Motivo", value: String(reason || "Não informado").slice(0, 1024) },
+    { name: "Responsável", value: moderatorId ? "<@" + moderatorId + ">" : "Gojo / Automod", inline: true },
+    { name: "Data", value: "<t:" + Math.floor(Date.now() / 1000) + ":F>", inline: true },
+    { name: "Duração", value: durationText, inline: true }
+  ).setFooter({ text: "ZYPhor • Gojo Moderation" });
+  if (c.imageUrl) embed.setImage(c.imageUrl);
+  const components = c.supportEnabled && c.supportUrl ? [new ActionRowBuilder().addComponents(new ButtonBuilder().setLabel(c.supportLabel || "Suporte").setStyle(ButtonStyle.Link).setURL(c.supportUrl))] : [];
+  try { await member.send({ embeds: [embed], components, allowedMentions: { parse: [] } }); return { sent: true }; }
+  catch (error) {
+    console.warn("[GOJO] Não foi possível enviar DM de moderação para " + member.id + ".");
+    await logs.createServerLog(member.guild.id, "moderation_dm_failed", { targetId: member.id, moderatorId, action, reason: String(reason || "Não informado").slice(0, 500), error: String(error?.message || "Falha ao enviar DM").slice(0, 300) }).catch(logError => console.error("[GOJO] Falha ao registrar erro de DM:", logError));
+    return { sent: false, error: error?.message || "Falha ao enviar DM" };
+  }
+}
 function checkModerator(member, target) {
   if (!member || !target || !member.guild || !target.guild) {
     throw new Error("Membro ou moderador inválido.");
@@ -372,6 +392,8 @@ async function clearWarnings(guildId, userId) {
 module.exports = {
   getAntiBanConfig,
   configureAntiBan,
+  getPunishmentDmConfig,
+  configurePunishmentDm,
   punish,
   warn,
   kick,
