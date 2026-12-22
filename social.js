@@ -6,7 +6,7 @@ const ACTIONS = {
   abracar: { label: "abraçou", endpoint: "hug", button: "Retribuir abraço", aliases: ["abraçar", "abraca", "abraço", "abraco", "hug", "hugs"] },
   carinho: { label: "fez carinho em", endpoint: "pat", button: "Retribuir carinho", aliases: ["carinho", "fazer carinho", "pat", "cafune", "cafuné"] },
   highfive: { label: "bateu aqui com", endpoint: "highfive", button: "Retribuir high-five", aliases: ["highfive", "high-five", "bate aqui", "toca aqui"] },
-  acenar: { label: "acenou para", endpoint: "wave", button: "Acenar de volta", aliases: ["acenar", "acenou", "oi", "wave"] },
+  acenar: { label: "acenou para", endpoint: "wave", button: "Acenar de volta", aliases: ["acenar", "acenou", "wave"] },
   dancar: { label: "dançou com", endpoint: "dance", button: "Dançar também", aliases: ["dançar", "dancar", "dance", "dança", "danca"] },
   sorrir: { label: "sorriu para", endpoint: "smile", button: "Sorrir de volta", aliases: ["sorrir", "sorriu", "smile"] }
 };
