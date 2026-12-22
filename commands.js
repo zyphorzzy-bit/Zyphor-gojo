@@ -28,6 +28,7 @@ const giveaways = require("./giveaways");
 const shop = require("./shop");
 const economy = require("./economy");
 const music = require("./music");
+const community = require("./community");
 const messageFormat = require("./message_format");
 
 const PREFIX = "z.";
@@ -1306,6 +1307,40 @@ async function handleUtilityCommand(message, command) {
 
 // COMANDOS DE PREFIXO
 
+async function handleCommunityCommand(message, command) {
+  if (!message.guild) { await send(message, v2("Os recursos da comunidade funcionam dentro de servidores.")); return true; }
+  try {
+    if (command === "comunidade") {
+      const stats = community.getCommunityStats(message.guild.id);
+      await send(message, v2(`## Comunidade ZYPhor\n**Membros registrados:** ${stats.members}\n**Anúncios ativos:** ${stats.activeListings}\n**Trocas abertas:** ${stats.openTrades}\n**Torneios abertos:** ${stats.openTournaments}\n**Eventos abertos:** ${stats.openEvents}`));
+      return true;
+    }
+    if (command === "reputacao" || command === "rep") {
+      const target = message.mentions.users.first() || message.author;
+      const member = community.getMember(target.id);
+      await send(message, v2(`## Reputação de ${target.username}\n**Pontos:** ${member.reputation}\n**Trocas concluídas:** ${member.completedTrades}\n**Conquistas:** ${member.achievements.length}`));
+      return true;
+    }
+    if (command === "rankingrep") {
+      const ranking = community.getCommunityRanking(10);
+      const rows = ranking.length ? ranking.map((entry, index) => `**${index + 1}.** <@${entry.userId}> — ${entry.reputation} pontos`).join("\n") : "Ainda não há reputações registradas.";
+      await send(message, v2(`## Ranking de reputação\n${rows}`));
+      return true;
+    }
+    if (command === "vitrine") {
+      const target = message.mentions.users.first() || message.author;
+      const showcase = community.getShowcase(target.id);
+      const rows = showcase.items.length ? showcase.items.map((item, index) => `${index + 1}. ${String(item).slice(0, 150)}`).join("\n") : "Esta vitrine ainda está vazia.";
+      await send(message, v2(`## Vitrine de ${target.username}\n${rows}`));
+      return true;
+    }
+  } catch (error) {
+    await send(message, v2(`${EMOJIS.alerta} ${String(error.message || "Erro na comunidade.").slice(0, 700)}`));
+    return true;
+  }
+  return false;
+}
+
 async function handlePing(message) {
   const latency = Date.now() - message.createdTimestamp;
   const apiLatency = Math.round(message.client.ws.ping);
@@ -1746,6 +1781,11 @@ async function handlePrefixMessage(message) {
 
   if (command === "ia") {
     await handleAI(message, args.join(" "));
+    return true;
+  }
+
+  if (["comunidade", "reputacao", "rep", "rankingrep", "vitrine"].includes(command)) {
+    await handleCommunityCommand(message, command);
     return true;
   }
 
