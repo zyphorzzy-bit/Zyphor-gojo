@@ -192,15 +192,24 @@ async function handleInteraction(interaction) {
       if (!perms?.has([PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks])) {
         throw new Error("O Gojo precisa das permissões Ver canal, Enviar mensagens e Inserir links nesse canal.");
       }
-      if (draft.audience === "everyone" || draft.audience === "here" || draft.audience === "role") {
+      if (draft.audience === "everyone" || draft.audience === "here") {
         if (!perms.has(PermissionsBitField.Flags.MentionEveryone)) {
-          throw new Error("O Gojo não tem a permissão Mencionar @everyone, @here e todos os cargos.");
+          throw new Error("O Gojo precisa da permissão Mencionar @everyone e @here.");
         }
       }
-      const content = draft.audience === "everyone" ? "@everyone" : draft.audience === "here" ? "@here" : draft.audience === "role" ? "<@&" + draft.roleId + ">" : "";
-      const allowedMentions = draft.audience === "everyone" ? { parse: ["everyone"] } :
-        draft.audience === "here" ? { parse: ["everyone"] } :
-        draft.audience === "role" ? { parse: [], roles: [draft.roleId] } : { parse: [] };
+
+      let role = null;
+      if (draft.audience === "role") {
+        role = await interaction.guild.roles.fetch(draft.roleId).catch(() => null);
+        if (!role) throw new Error("O cargo selecionado não existe mais.");
+        if (!role.mentionable && !perms.has(PermissionsBitField.Flags.MentionEveryone)) {
+          throw new Error("O cargo não permite menções e o Gojo não tem a permissão Mencionar @everyone e cargos.");
+        }
+      }
+
+      const content = draft.audience === "everyone" ? "@everyone" : draft.audience === "here" ? "@here" : draft.audience === "role" ? "<@&" + role.id + ">" : "";
+      const allowedMentions = draft.audience === "everyone" || draft.audience === "here" ? { parse: ["everyone"] } :
+        draft.audience === "role" ? { parse: [], roles: [role.id] } : { parse: [] };
       const embed = new EmbedBuilder()
         .setColor(0x22c7d8)
         .setTitle(draft.title.slice(0, 256))
