@@ -30,6 +30,7 @@ const economy = require("./economy");
 const music = require("./music");
 const community = require("./community");
 const messageFormat = require("./message_format");
+const announcements = require("./announcements");
 
 const PREFIX = "z.";
 
@@ -298,6 +299,11 @@ function configMenu() {
         label: "Economia",
         value: "economy",
         description: "Configurar moedas e recompensas"
+      },
+      {
+        label: "Avisos",
+        value: "announcements",
+        description: "Criar e publicar avisos pelo Gojo"
       },
       {
         label: "IA",
@@ -2056,7 +2062,9 @@ async function handleSlashInteraction(interaction) {
 
 // INTERAÇÕES DO CONFIG
 
-async function handleConfigInteraction(interaction) {\n  if (await handleClearOwnMessages(interaction)) return true;
+async function handleConfigInteraction(interaction) {
+  if (await announcements.handleInteraction(interaction)) return true;
+  if (await handleClearOwnMessages(interaction)) return true;
   if (interaction.isModalSubmit() && interaction.customId === "gojo_feedback_submit") {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     try {
@@ -2160,6 +2168,11 @@ async function handleConfigInteraction(interaction) {\n  if (await handleClearOw
 
     if (category === "welcome") {
       await showWelcomeConfig(interaction);
+      return true;
+    }
+
+    if (category === "announcements") {
+      await announcements.openConfig(interaction);
       return true;
     }
 
