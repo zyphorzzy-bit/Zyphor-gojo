@@ -314,6 +314,13 @@ async function configure(guildId, changes) {
   }
 
   for (const [key, value] of Object.entries(changes)) {
+    // incidents é um registro interno de auditoria; nunca deve ser sobrescrito
+    // quando outro módulo envia a configuração completa de segurança.
+    if (key === "incidents") {
+      if (!Array.isArray(value)) throw new Error("Registro interno de segurança inválido.");
+      continue;
+    }
+
     if (sections.includes(key)) {
       if (!value || typeof value !== "object" || Array.isArray(value)) {
         throw new Error("Seção inválida: " + key);
