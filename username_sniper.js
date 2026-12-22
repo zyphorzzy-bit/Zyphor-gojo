@@ -109,7 +109,12 @@ async function handleUserUpdate(oldUser, newUser, client) {
 
     try {
       if (thread) {
-        await thread.send({ content, allowedMentions: { parse: [] } });
+        const starter = await thread.fetchStarterMessage().catch(() => null);
+        if (starter) {
+          await starter.edit({ content, allowedMentions: { parse: [] } });
+        } else {
+          await thread.send({ content, allowedMentions: { parse: [] } });
+        }
       } else {
         const created = await forum.threads.create({
           name: releasedCandidate.slice(0, 100),
