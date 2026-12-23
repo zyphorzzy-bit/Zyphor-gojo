@@ -15,6 +15,7 @@ const {
 const storage = require("./storage");
 const messageFormat = require("./message_format");
 const CUSTOM_EMOJIS = require("./emojis");
+const CUSTOM_EMOJIS = require("./emojis");
 
 const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL = MessageFlags.Ephemeral;
