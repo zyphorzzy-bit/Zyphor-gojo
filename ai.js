@@ -124,6 +124,9 @@ function getGuildConfig(guildId) {
 
 async function configureGuild(guildId, changes = {}) {
   const config = getGuildConfig(guildId);
+  if (!config.enabled && !(changes && changes.enabled === true && Object.keys(changes).length === 1)) {
+    throw new Error("A IA está desativada neste servidor. Ative-a antes de alterar as configurações.");
+  }
   for (const key of ["enabled", "mentionEnabled", "ticketEnabled", "allowConfigurationActions", "voiceEnabled"]) {
     if (changes[key] !== undefined) {
       if (typeof changes[key] !== "boolean") throw new Error("Configuração inválida: " + key);
