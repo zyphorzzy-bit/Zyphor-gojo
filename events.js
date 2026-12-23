@@ -231,27 +231,27 @@ function registerEvents(client) {
             username: message.member?.displayName || message.author.username,
             message: String(message.content || "").replace(client.user ? new RegExp("<@!?" + client.user.id + ">", "g") : /$^/, "").trim() || message.content
           });
-          await message.reply({
-            content: answer.slice(0, 1900),
-            allowedMentions: { repliedUser: false, parse: [] }
-          });
-
-          // A resposta em texto é enviada primeiro; a voz é complementar.
-          voice.synthesize(answer).then(audio => {
-            if (!audio) return null;
-            return message.reply({
-              files: [audio],
-              allowedMentions: { repliedUser: false, parse: [] }
-            });
-          }).catch(error => {
-            console.error("[GOJO VOICEHUE]", error);
-          });
+          if (aiConfig.voiceEnabled === true) {
+            // Modo áudio: uma única mensagem, sem texto paralelo.
+            const audio = await voice.synthesize(answer);
+            if (!audio) {
+              console.error("[GOJO VOICEHUE] Modo áudio ativo, mas o provedor não retornou áudio.");
+              return;
+            }
+            await message.reply({ files: [audio], allowedMentions: { repliedUser: false, parse: [] } });
+          } else {
+            // Modo texto: uma única mensagem escrita.
+            await message.reply({ content: answer.slice(0, 1900), allowedMentions: { repliedUser: false, parse: [] } });
+          }
         } catch (error) {
           console.error("[GOJO AI]", error);
-          await message.reply({
-            content: "Não consegui responder agora. A equipe já pode verificar a configuração da IA.",
-            allowedMentions: { repliedUser: false, parse: [] }
-          }).catch(() => null);
+          // Não enviar fallback escrito quando o modo escolhido é áudio.
+          if (aiConfig.voiceEnabled !== true) {
+            await message.reply({
+              content: "Não consegui responder agora. A equipe já pode verificar a configuração da IA.",
+              allowedMentions: { repliedUser: false, parse: [] }
+            }).catch(() => null);
+          }
         }
         return;
       }
