@@ -6,6 +6,7 @@ const modules = [
   "api",
   "automation",
   "community",
+  "cards",
   "config",
   "delivery",
   "economy",
@@ -234,6 +235,12 @@ async function runFunctionalChecks() {
     const xpProfile=progression.getProfile(testGuildId,xpUser);
     if(xpProfile.totalXp!==xpResult.amount||!xpProfile.achievements.includes("first_step"))throw Error("Perfil ou primeira conquista não foi salvo.");
     console.log("[FUNCTIONAL OK] Recompensa de XP, cooldown, perfil e primeira conquista.");
+
+    const cards = require("./cards");
+    const preview = cards.getPackPreview(testGuildId, "999999999999999997", "basico");
+    if (preview.cards.length !== 4 || preview.cards.some(card => !card || !card.id)) throw new Error("Pacote inválido: esperado quatro cartas fixas.");
+    if (cards.getCollection(testGuildId, "999999999999999997").length !== 0) throw new Error("Coleção nova deveria começar vazia.");
+    console.log("[FUNCTIONAL OK] Catálogo, prévia fixa e coleção de cartas.");
 
     const defaultAI = ai.getGuildConfig(testGuildId);
     if (defaultAI.enabled !== true || defaultAI.mentionEnabled !== true) {

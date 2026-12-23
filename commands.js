@@ -28,6 +28,7 @@ const giveaways = require("./giveaways");
 const shop = require("./shop");
 const economy = require("./economy");
 const progression = require("./progression");
+const cards = require("./cards");
 const music = require("./music");
 const community = require("./community");
 const messageFormat = require("./message_format");
@@ -249,6 +250,10 @@ function helpMessage() {
     `\`z.ranking\` — Ver o top 10 de saldos.\n` +
     `\`z.extrato\` — Ver suas movimentações.\n` +
     `\`z.coins add/remove @usuário quantidade motivo\` — Administrar saldos.\n\n` +
+    `### Cartas\n` +
+    `\`z.pacotes\` — Ver pacotes disponíveis e seus conteúdos.\n` +
+    `\`z.abrirpacote básico|avançado\` — Abrir pacote de quatro cartas usando ZCoins.\n` +
+    `\`z.cartas [@usuário]\` — Ver coleção e raridade das cartas.\n\n` +
     `### Níveis e conquistas\n` +
     `\`z.perfil [@usuário]\` — Ver nível, XP e conquistas.\n` +
     `\`z.topnivel\` — Ranking de níveis.\n` +
@@ -1370,6 +1375,36 @@ if(command==="topnivel"){const r=progression.getLeaderboard(message.guild.id,10)
 if(command==="conquistas"){const all=progression.getAchievements(),p=progression.getProfile(message.guild.id,message.author.id),rows=all.map(a=>`${p.achievements.includes(a.id)?"✓":"○"} **${a.name}** — ${a.description}`).join("\n");await send(message,v2(`## Conquistas\n${rows}`));return true;}
 }catch(error){await send(message,v2(`${UI.alerta} ${String(error.message||"Não foi possível consultar seu progresso.").slice(0,700)}`));return true;}return false;}
 
+async function handleCardsCommand(message, command, args) {
+ if (!message.guild) { await send(message, v2("As cartas funcionam dentro de servidores.")); return true; }
+ try {
+  if (command === "pacotes") {
+   const rows = cards.getPacks().map(p => "**" + p.name + "** — " + p.price.toLocaleString("pt-BR") + " ZCoins · 4 cartas garantidas").join("\n");
+   await send(message, v2("## Pacotes de cartas\n" + rows + "\n\nUse z.abrirpacote básico ou z.abrirpacote avançado. Os conteúdos são fixos, sem sorteio pago."));
+   return true;
+  }
+  if (command === "cartas") {
+   const target = message.mentions.users.first() || message.author;
+   const collection = cards.getCollection(message.guild.id, target.id);
+   const stats = cards.getCollectionStats(message.guild.id, target.id);
+   const rows = collection.length ? collection.map(card => "• **" + card.name + "** · " + card.rarity + " · Poder " + card.power + " · x" + card.quantity).join("\n") : "A coleção ainda está vazia. Consulte z.pacotes.";
+   await send(message, v2("## Coleção de " + target.username + "\n**Cartas únicas:** " + stats.unique + "/" + stats.catalogSize + "\n**Cartas totais:** " + stats.total + "\n**Pacotes abertos:** " + stats.packsOpened + "\n\n" + rows));
+   return true;
+  }
+  if (command === "abrirpacote") {
+   const packId = (args[0] || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+   const result = await cards.openPack(message.guild.id, message.author.id, packId);
+   const rows = result.cards.map(card => "• **" + card.name + "** · " + card.rarity + " · Poder " + card.power).join("\n");
+   await send(message, v2("## Pacote aberto: " + result.pack + "\n**Custo:** " + result.price.toLocaleString("pt-BR") + " ZCoins\n**Cartas recebidas:**\n" + rows + "\n\nSua coleção foi atualizada. Consulte com z.cartas."));
+   return true;
+  }
+ } catch (error) {
+  await send(message, v2(UI.alerta + " " + String(error.message || "Não foi possível acessar as cartas.").slice(0, 800)));
+  return true;
+ }
+ return false;
+}
+
 // COMANDOS DE PREFIXO
 
 async function handleCommunityCommand(message, command) {
@@ -1952,6 +1987,8 @@ async function handlePrefixMessage(message) {
     await handleCommunityCommand(message, command);
     return true;
   }
+
+  if (["cartas", "pacotes", "abrirpacote"].includes(command)) { await handleCardsCommand(message, command, args); return true; }
 
   if (["perfil", "nivel", "nível", "topnivel", "conquistas"].includes(command)) { await handleProgressionCommand(message, command); return true; }
 
