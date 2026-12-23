@@ -14,6 +14,7 @@ const voice = require("./voice");
 const tickets = require("./tickets");
 const instagram = require("./instagram");
 const social = require("./social");
+const economy = require("./economy");
 
 function registerEvents(client) {
   client.on(Events.GuildMemberAdd, async member => {
@@ -199,6 +200,12 @@ function registerEvents(client) {
         return;
       }
 
+      await economy.rewardMessageActivity(
+        message.guild.id,
+        message.author.id,
+        message.content
+      ).catch(error => console.error("[GOJO ECONOMY] Recompensa de chat falhou:", error));
+
       const aiConfig = ai.getGuildConfig(message.guild.id);
       const ticketRecord = tickets.getTicketByChannel(message.guild.id, message.channel.id);
       const isAIChannel = aiConfig.enabled && aiConfig.channelId === message.channel.id;
@@ -278,7 +285,29 @@ function registerEvents(client) {
   client.on(Events.GuildRoleDelete, async role => { await logs.publish(role.guild, "role_delete", "Cargo removido: " + role.name, { roleId: role.id }).catch(() => null); });
   client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
     const member = newState.member || oldState.member;
-    if (!member) return;
+    if (!member || member.user?.bot) return;
+    const wasEligible = Boolean(oldState.channelId) && !oldState.selfMute && !oldState.selfDeaf && !oldState.serverMute && !oldState.serverDeaf;
+    const isEligible = Boolean(newState.channelId) && !newState.selfMute && !newState.selfDeaf && !newState.serverMute && !newState.serverDeaf;
+    const changedChannel = oldState.channelId && newState.channelId && oldState.channelId !== newState.channelId;
+    try {
+      const account = economy.getAccount(member.guild.id, member.id);
+      if ((wasEligible && (!isEligible || changedChannel)) && account.voiceActivityStartedAt) {
+        const result = await economy.rewardVoiceSession(member.guild.id, member.id, account.voiceActivityStartedAt, Date.now());
+        if (result) {
+          await logs.record(member.guild.id, "economy_voice_reward", {
+            userId: member.id, amount: result.amount, balance: result.balance
+          }).catch(() => null);
+        }
+        account.voiceActivityStartedAt = null;
+        await require("./storage").save();
+      }
+      if (isEligible && (!wasEligible || changedChannel)) {
+        account.voiceActivityStartedAt = Date.now();
+        await require("./storage").save();
+      }
+    } catch (error) {
+      console.error("[GOJO ECONOMY] Recompensa de voz falhou:", error);
+    }
     const action = !oldState.channelId && newState.channelId ? "entrou na voz" : oldState.channelId && !newState.channelId ? "saiu da voz" : oldState.channelId !== newState.channelId ? "mudou de canal de voz" : null;
     if (action) await logs.publish(member.guild, "voice_update", member.user.tag + " " + action, { userId: member.id, from: oldState.channelId, to: newState.channelId }).catch(() => null);
   });
