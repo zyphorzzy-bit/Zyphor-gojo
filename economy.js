@@ -327,36 +327,53 @@ async function creditAutomatic(guildId, userId, amount, reason) {
 
 async function rewardMessageActivity(guildId, userId, messageContent, now = Date.now()) {
   const content = String(messageContent || "").trim();
-  if (content.length < 8 || /^([\p{Emoji}\p{P}\s]){0,}$/u.test(content)) return null;
-  const economy = getEconomy(guildId);
-  if (!economy.settings.enabled) return null;
-  const account = getAccount(guildId, userId);
-  account.activity ||= { activeMs: 0, lastMessageAt: 0, lastMessageRewardAt: 0, lastHourlyRewardAt: 0, lastSocialRewardAt: 0 };
-  const activity = account.activity;
-  if (now - Number(activity.lastMessageRewardAt || 0) < ACTIVITY_REWARDS.messageCooldownMs) return null;
+  if (content.length < 8 || /^([\\p{Emoji}\\p{P}\\s]){0,}$/u.test(content)) return null;
 
-  const previous = Number(activity.lastMessageAt || 0);
-  if (previous && now > previous && now - previous <= ACTIVITY_REWARDS.maxMessageGapMs) {
-    activity.activeMs = Math.min(ACTIVITY_REWARDS.hourlyActiveMs, Number(activity.activeMs || 0) + (now - previous));
-  } else if (previous && now - previous > ACTIVITY_REWARDS.maxMessageGapMs) {
-    activity.activeMs = 0;
-  }
-  activity.lastMessageAt = now;
-  activity.lastMessageRewardAt = now;
+  return withLock(`${guildId}:economy`, async () => {
+    const economy = getEconomy(guildId);
+    if (!economy.settings.enabled) return null;
 
-  let reward = ACTIVITY_REWARDS.messageReward;
-  let reason = "Participação ativa no chat";
-  const hourlyReady = activity.activeMs >= ACTIVITY_REWARDS.hourlyActiveMs &&
-    now - Number(activity.lastHourlyRewardAt || 0) >= ACTIVITY_REWARDS.hourlyActiveMs;
-  if (hourlyReady) {
-    reward += ACTIVITY_REWARDS.hourlyReward;
-    reason = "Bônus por 1 hora de conversa ativa";
-    activity.activeMs = 0;
-    activity.lastHourlyRewardAt = now;
-  }
+    const account = getAccount(guildId, userId);
+    account.activity ||= { activeMs: 0, lastMessageAt: 0, lastMessageRewardAt: 0, lastHourlyRewardAt: 0, lastSocialRewardAt: 0 };
+    const activity = account.activity;
+    const lastRewardAt = Number(activity.lastMessageRewardAt || 0);
+    if (now < lastRewardAt || now - lastRewardAt < ACTIVITY_REWARDS.messageCooldownMs) return null;
 
-  const result = await creditAutomatic(guildId, userId, reward, reason);
-  return result ? { ...result, reason } : null;
+    const previous = Number(activity.lastMessageAt || 0);
+    if (previous && now > previous && now - previous <= ACTIVITY_REWARDS.maxMessageGapMs) {
+      activity.activeMs = Math.min(ACTIVITY_REWARDS.hourlyActiveMs, Number(activity.activeMs || 0) + (now - previous));
+    } else if (previous && now - previous > ACTIVITY_REWARDS.maxMessageGapMs) {
+      activity.activeMs = 0;
+    }
+    activity.lastMessageAt = now;
+    activity.lastMessageRewardAt = now;
+
+    let reward = ACTIVITY_REWARDS.messageReward;
+    let reason = "Participação ativa no chat";
+    const hourlyReady = activity.activeMs >= ACTIVITY_REWARDS.hourlyActiveMs &&
+      now - Number(activity.lastHourlyRewardAt || 0) >= ACTIVITY_REWARDS.hourlyActiveMs;
+    if (hourlyReady) {
+      reward += ACTIVITY_REWARDS.hourlyReward;
+      reason = "Bônus por 1 hora de conversa ativa";
+      activity.activeMs = 0;
+      activity.lastHourlyRewardAt = now;
+    }
+
+    const value = Math.min(reward, Math.max(0, economy.settings.maxBalance - account.balance));
+    let result = null;
+    if (value > 0) {
+      account.balance += value;
+      const transactionId = recordTransaction(guildId, {
+        type: "automatic_reward",
+        userId,
+        amount: value,
+        reason
+      });
+      result = { amount: value, balance: account.balance, transactionId, reason };
+    }
+    await storage.save();
+    return result;
+  });
 }
 
 async function rewardVoiceSession(guildId, userId, joinedAt, leftAt = Date.now()) {
@@ -371,13 +388,64 @@ async function rewardVoiceSession(guildId, userId, joinedAt, leftAt = Date.now()
 }
 
 async function rewardSocialAction(guildId, userId, actionName, now = Date.now()) {
-  const economy = getEconomy(guildId);
-  if (!economy.settings.enabled) return null;
-  const account = getAccount(guildId, userId);
-  account.activity ||= { activeMs: 0, lastMessageAt: 0, lastMessageRewardAt: 0, lastHourlyRewardAt: 0, lastSocialRewardAt: 0 };
-  if (now - Number(account.activity.lastSocialRewardAt || 0) < ACTIVITY_REWARDS.socialCooldownMs) return null;
-  account.activity.lastSocialRewardAt = now;
-  return creditAutomatic(guildId, userId, ACTIVITY_REWARDS.socialReward, "Interação social: " + String(actionName || "ação").slice(0, 60));
+  return withLock(`${guildId}:economy`, async () => {
+    const economy = getEconomy(guildId);
+    if (!economy.settings.enabled) return null;
+
+    const account = getAccount(guildId, userId);
+    account.activity ||= { activeMs: 0, lastMessageAt: 0, lastMessageRewardAt: 0, lastHourlyRewardAt: 0, lastSocialRewardAt: 0 };
+    const previous = Number(account.activity.lastSocialRewardAt || 0);
+    if (now < previous || now - previous < ACTIVITY_REWARDS.socialCooldownMs) return null;
+    account.activity.lastSocialRewardAt = now;
+
+    const amount = Math.min(ACTIVITY_REWARDS.socialReward, Math.max(0, economy.settings.maxBalance - account.balance));
+    let result = null;
+    if (amount > 0) {
+      account.balance += amount;
+      const reason = "Interação social: " + String(actionName || "ação").slice(0, 60);
+      const transactionId = recordTransaction(guildId, {
+        type: "automatic_reward",
+        userId,
+        amount,
+        reason
+      });
+      result = { amount, balance: account.balance, transactionId, reason };
+    }
+    await storage.save();
+    return result;
+  });
+}
+
+async function work(guildId, userId, now = Date.now()) {
+  return withLock(`${guildId}:economy`, async () => {
+    const economy = getEconomy(guildId);
+    if (!economy.settings.enabled) throw new Error("A economia está desativada neste servidor.");
+
+    const account = getAccount(guildId, userId);
+    const cooldownMs = 2 * 60 * 60 * 1000;
+    const lastWork = account.workClaimedAt ? new Date(account.workClaimedAt).getTime() : 0;
+    const remainingMs = cooldownMs - (now - lastWork);
+    if (remainingMs > 0) {
+      return { worked: false, remainingMs, balance: account.balance };
+    }
+
+    const amount = crypto.randomInt(80, 161);
+    const maximum = economy.settings.maxBalance;
+    if (account.balance + amount > maximum) {
+      throw new Error("Seu saldo já está no limite permitido para receber o pagamento.");
+    }
+
+    account.balance += amount;
+    account.workClaimedAt = new Date(now).toISOString();
+    const transactionId = recordTransaction(guildId, {
+      type: "work",
+      userId,
+      amount,
+      reason: "Pagamento por trabalho"
+    });
+    await storage.save();
+    return { worked: true, amount, balance: account.balance, remainingMs: cooldownMs, transactionId };
+  });
 }
 
 function getLeaderboard(guildId, limit = 10) {
@@ -517,6 +585,7 @@ module.exports = {
   removeCoins,
   transfer,
   claimDaily,
+  work,
   getLeaderboard,
   getTransactions,
   configureEconomy,
