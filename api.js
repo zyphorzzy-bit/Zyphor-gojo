@@ -19,6 +19,7 @@ const moderation = require("./moderation");
 const prefixes = require("./prefixes");
 const welcome = require("./welcome");
 const tickets = require("./tickets");
+const giveaways = require("./giveaways");
 
 const MAX_PROFILE_IMAGE_BYTES = 8 * 1024 * 1024;
 
@@ -2006,6 +2007,69 @@ router.get("/owner/sales", requireGlobalOwner, (req, res) => {
       success: false,
       error: "Não foi possível carregar as vendas."
     });
+  }
+});
+
+
+/* SORTEIOS — gerenciamento pelo ZYPhor Dashboard */
+router.get("/servers/:guildId/giveaways", requireGuildAccess, verifyGuildMembership, (req, res) => {
+  try {
+    const config = giveaways.getConfig(req.guildId);
+    const active = Object.values(config.active || {}).sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+    const history = Object.values(config.history || {}).sort((a, b) => Number(b.endedAt || b.createdAt || 0) - Number(a.endedAt || a.createdAt || 0)).slice(0, 100);
+    const channels = [...req.guild.channels.cache.values()]
+      .filter(channel => channel.type === 0 || channel.type === 5 || channel.type === 15)
+      .map(channel => ({ id: channel.id, name: channel.name, type: channel.type }))
+      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+    return res.json({ success: true, active: sanitizeValue(active), history: sanitizeValue(history), channels });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: error.message || "Não foi possível carregar os sorteios." });
+  }
+});
+
+router.post("/servers/:guildId/giveaways", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const channelId = String(body.channelId || "");
+    if (!/^\\d{17,20}$/.test(channelId)) throw new Error("Selecione um canal válido para publicar o sorteio.");
+    const channel = await req.guild.channels.fetch(channelId).catch(() => null);
+    if (!channel || ![0, 5, 15].includes(channel.type) || channel.isThread?.()) throw new Error("O canal selecionado não aceita publicação de sorteios.");
+    const botMember = req.guild.members.me || await req.guild.members.fetchMe();
+    const perms = channel.permissionsFor(botMember);
+    if (!perms?.has(["ViewChannel", "SendMessages"])) throw new Error("O Gojo precisa de Ver Canal e Enviar Mensagens no canal escolhido.");
+    const giveaway = await giveaways.publishGiveaway(req.guild, channelId, {
+      title: body.title,
+      description: body.description,
+      prize: body.prize,
+      image: body.image,
+      winnerCount: body.winnerCount,
+      duration: body.duration,
+      hostId: req.discordUserId
+    });
+    return res.status(201).json({ success: true, giveaway: sanitizeValue(giveaway) });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível publicar o sorteio." });
+  }
+});
+
+router.post("/servers/:guildId/giveaways/:giveawayId/end", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    const id = String(req.params.giveawayId || "");
+    const result = await giveaways.endGiveaway(req.guild, id);
+    if (!result) throw new Error("Sorteio não encontrado ou já encerrado.");
+    return res.json({ success: true, giveaway: sanitizeValue(result) });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível encerrar o sorteio." });
+  }
+});
+
+router.post("/servers/:guildId/giveaways/:giveawayId/reroll", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    const id = String(req.params.giveawayId || "");
+    const winners = await giveaways.rerollGiveaway(req.guild, id);
+    return res.json({ success: true, winners });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível sortear novos ganhadores." });
   }
 });
 
