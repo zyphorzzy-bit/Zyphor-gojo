@@ -1874,6 +1874,55 @@ router.post("/owner/members/join", requireGlobalOwner, async (req, res) => {
   }
 });
 
+/* CENTRAL GLOBAL DE GIFS — exclusivo do Owner Panel */
+router.get("/owner/gifs", requireGlobalOwner, (req, res) => {
+  try {
+    const categories = storage.getData().global.gifCategories || [];
+    return res.json({ success: true, categories: sanitizeValue(categories) });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: "Não foi possível carregar a Central de GIFs." });
+  }
+});
+
+router.put("/owner/gifs", requireGlobalOwner, async (req, res) => {
+  try {
+    const categories = req.body?.categories;
+    if (!Array.isArray(categories) || categories.length > 50) {
+      throw new Error("Envie até 50 categorias válidas.");
+    }
+    const seen = new Set();
+    const clean = categories.map((category, index) => {
+      const name = String(category?.name || "").trim().slice(0, 40);
+      const key = String(category?.key || "").trim().toLowerCase();
+      if (!name || !/^[a-z0-9_-]{2,40}$/.test(key) || seen.has(key)) {
+        throw new Error("Cada categoria precisa ter nome e identificador único válido.");
+      }
+      seen.add(key);
+      const items = Array.isArray(category.items) ? category.items : [];
+      if (items.length > 50) throw new Error("Cada categoria aceita até 50 GIFs.");
+      const itemIds = new Set();
+      const cleanItems = items.map(item => {
+        const id = String(item?.id || "").trim().slice(0, 64);
+        const label = String(item?.label || "").trim().slice(0, 60);
+        const rawUrl = String(item?.url || "").trim();
+        let parsed;
+        try { parsed = new URL(rawUrl); } catch { throw new Error("Um dos links de GIF é inválido."); }
+        if (!id || itemIds.has(id) || !label || parsed.protocol !== "https:" || parsed.username || parsed.password) {
+          throw new Error("Cada GIF precisa de nome, ID único e link HTTPS válido.");
+        }
+        itemIds.add(id);
+        return { id, label, url: parsed.toString() };
+      });
+      return { key, name, items: cleanItems };
+    });
+    storage.getData().global.gifCategories = clean;
+    await storage.save();
+    return res.json({ success: true, categories: sanitizeValue(clean) });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar os GIFs." });
+  }
+});
+
 router.get("/owner/status", requireGlobalOwner, (req, res) => {
   res.json({
     success: true,
