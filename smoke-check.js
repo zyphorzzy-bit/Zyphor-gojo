@@ -192,6 +192,8 @@ async function runFunctionalChecks() {
     if (!voiceReward || voiceReward.amount !== 35) {
       throw new Error("A recompensa de 15 minutos em voz não foi calculada corretamente.");
     }
+    const duplicateVoiceReward = await economy.rewardVoiceSession(testGuildId, activityUser, activityStart, activityStart + 15 * 60 * 1000);
+    if (duplicateVoiceReward !== null) throw new Error("A mesma sessão de voz gerou pagamento duplicado.");
     const socialReward = await economy.rewardSocialAction(
       testGuildId,
       activityUser,
