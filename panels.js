@@ -15,18 +15,19 @@ const {
 
 const storage = require("./storage");
 const messageFormat = require("./message_format");
+const EMOJIS = require("./emojis");
 
 const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL = MessageFlags.Ephemeral;
 
-const EMOJIS = {
-  certo: "<:certo:1580339742539522199>",
-  erro: "<:erro:1580339754694611015>",
-  alerta: "<:alerta:1580339737770721412>",
-  load: "<a:load:1580345338219471051>",
-  voltar: "<:voltare:1580339789218189434>",
-  avancar: "<:voltard:1580339787485679676>",
-  config: "<:config:1580339747845574887>"
+const UI = {
+  certo: EMOJIS.positivo,
+  erro: UI.alerta,
+  alerta: UI.alerta,
+  load: EMOJIS.raio,
+  voltar: EMOJIS.seta,
+  avancar: EMOJIS.seta,
+  config: UI.config
 };
 
 const MAX_PAGES = 50;
@@ -405,7 +406,7 @@ async function changePage(interaction, panelId, pageIndex) {
 
   if (!panel) {
     return interaction.reply({
-      content: `${EMOJIS.erro} Painel não encontrado.`,
+      content: `${UI.erro} Painel não encontrado.`,
       flags: EPHEMERAL
     });
   }
@@ -529,7 +530,7 @@ async function handleInteraction(interaction) {
     console.error("[GOJO PANELS]", error);
 
     const response = {
-      content: `${EMOJIS.erro} Não consegui executar essa ação.`,
+      content: `${UI.erro} Não consegui executar essa ação.`,
       flags: EPHEMERAL
     };
 
@@ -547,7 +548,7 @@ async function loading(interaction, message = "Carregando...") {
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
-        `${EMOJIS.load} ${message}`
+        `${UI.load} ${message}`
       )
     );
 
@@ -568,7 +569,7 @@ async function confirmation(interaction, message) {
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
-        `${EMOJIS.certo} ${message}`
+        `${UI.certo} ${message}`
       )
     );
 
