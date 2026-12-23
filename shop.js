@@ -216,6 +216,9 @@ async function setShopEnabled(guildId, enabled) {
 
 async function configureShop(guildId, changes) {
   const shop = getShop(guildId);
+  if (!shop.enabled) {
+    throw new Error("A loja está desativada. Ative-a antes de alterar as configurações.");
+  }
 
   const allowed = [
     "channelId",
