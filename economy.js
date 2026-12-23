@@ -382,9 +382,33 @@ async function rewardVoiceSession(guildId, userId, joinedAt, leftAt = Date.now()
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return null;
   const duration = Math.min(end - start, ACTIVITY_REWARDS.voiceMaximumSessionMs);
   if (duration < ACTIVITY_REWARDS.voiceMinimumMs) return null;
-  const units = Math.floor(duration / ACTIVITY_REWARDS.voiceMinimumMs);
-  const amount = units * ACTIVITY_REWARDS.voiceRewardPer15Minutes;
-  return creditAutomatic(guildId, userId, amount, "Participação ativa em canal de voz (" + units * 15 + " min)");
+
+  return withLock(`${guildId}:economy`, async () => {
+    const economy = getEconomy(guildId);
+    if (!economy.settings.enabled) return null;
+    const account = getAccount(guildId, userId);
+    if (Number(account.lastVoiceRewardedStartAt || 0) === start) return null;
+
+    const units = Math.floor(duration / ACTIVITY_REWARDS.voiceMinimumMs);
+    const amount = units * ACTIVITY_REWARDS.voiceRewardPer15Minutes;
+    const value = Math.min(amount, Math.max(0, economy.settings.maxBalance - account.balance));
+    account.lastVoiceRewardedStartAt = start;
+
+    let result = null;
+    if (value > 0) {
+      account.balance += value;
+      const reason = "Participação ativa em canal de voz (" + units * 15 + " min)";
+      const transactionId = recordTransaction(guildId, {
+        type: "automatic_reward",
+        userId,
+        amount: value,
+        reason
+      });
+      result = { amount: value, balance: account.balance, transactionId, reason };
+    }
+    await storage.save();
+    return result;
+  });
 }
 
 async function rewardSocialAction(guildId, userId, actionName, now = Date.now()) {
