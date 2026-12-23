@@ -2018,7 +2018,7 @@ router.get("/servers/:guildId/giveaways", requireGuildAccess, verifyGuildMembers
     const active = Object.values(config.active || {}).sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
     const history = Object.values(config.history || {}).sort((a, b) => Number(b.endedAt || b.createdAt || 0) - Number(a.endedAt || a.createdAt || 0)).slice(0, 100);
     const channels = [...req.guild.channels.cache.values()]
-      .filter(channel => channel.type === 0 || channel.type === 5 || channel.type === 15)
+      .filter(channel => channel.type === 0 || channel.type === 5)
       .map(channel => ({ id: channel.id, name: channel.name, type: channel.type }))
       .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
     return res.json({ success: true, active: sanitizeValue(active), history: sanitizeValue(history), channels });
@@ -2033,7 +2033,7 @@ router.post("/servers/:guildId/giveaways", requireGuildAccess, verifyGuildMember
     const channelId = String(body.channelId || "");
     if (!/^\d{17,20}$/.test(channelId)) throw new Error("Selecione um canal válido para publicar o sorteio.");
     const channel = await req.guild.channels.fetch(channelId).catch(() => null);
-    if (!channel || ![0, 5, 15].includes(channel.type) || channel.isThread?.()) throw new Error("O canal selecionado não aceita publicação de sorteios.");
+    if (!channel || ![0, 5].includes(channel.type) || channel.isThread?.()) throw new Error("O canal selecionado não aceita publicação de sorteios.");
     const botMember = req.guild.members.me || await req.guild.members.fetchMe();
     const perms = channel.permissionsFor(botMember);
     if (!perms?.has(["ViewChannel", "SendMessages"])) throw new Error("O Gojo precisa de Ver Canal e Enviar Mensagens no canal escolhido.");
