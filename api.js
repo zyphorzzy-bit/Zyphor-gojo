@@ -2031,7 +2031,7 @@ router.post("/servers/:guildId/giveaways", requireGuildAccess, verifyGuildMember
   try {
     const body = req.body || {};
     const channelId = String(body.channelId || "");
-    if (!/^\\d{17,20}$/.test(channelId)) throw new Error("Selecione um canal válido para publicar o sorteio.");
+    if (!/^\d{17,20}$/.test(channelId)) throw new Error("Selecione um canal válido para publicar o sorteio.");
     const channel = await req.guild.channels.fetch(channelId).catch(() => null);
     if (!channel || ![0, 5, 15].includes(channel.type) || channel.isThread?.()) throw new Error("O canal selecionado não aceita publicação de sorteios.");
     const botMember = req.guild.members.me || await req.guild.members.fetchMe();
