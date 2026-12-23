@@ -135,7 +135,7 @@ function interactionErrorMessage() {
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
-        "## <:alerta:1585176348643692688> Erro ao executar\n" +
+        "## " + EMOJIS.alerta + " Erro ao executar\n" +
         "Ocorreu um erro ao processar essa interação. " +
         "Tente novamente."
       )
