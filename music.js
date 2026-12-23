@@ -11,6 +11,7 @@ const {
   AudioPlayerStatus,
   VoiceConnectionStatus,
   NoSubscriberBehavior,
+  entersState: waitForVoiceState,
   entersState,
   StreamType
 } = require("@discordjs/voice");
@@ -74,12 +75,15 @@ function createQueue(guildId, voiceChannel, textChannel) {
 
   player.on("error", error => {
     console.error("[GOJO MUSIC] Erro no player:", error);
-
+    const failedTitle = queue.current?.title || "A faixa atual";
+    queue.textChannel?.send({
+      content: "A reprodução de **" + String(failedTitle).slice(0, 150) + "** falhou durante o áudio. Vou tentar a próxima música.",
+      allowedMentions: { parse: [] }
+    }).catch(() => null);
     if (queue.current) queue.history.push(queue.current);
     queue.history = queue.history.slice(-20);
     queue.playing = false;
     queue.current = null;
-
     playNext(guildId).catch(console.error);
   });
 
@@ -119,10 +123,35 @@ async function searchSong(query) {
   }
 
   let results;
+  let searchInput = input;
 
-  if (play.yt_validate(input) === "video") {
-    const info = await play.video_basic_info(input);
+  // Spotify não fornece o áudio diretamente ao bot. Para links de faixas,
+  // resolvemos os metadados públicos e procuramos a faixa equivalente no YouTube.
+  if (/^https?:\/\/(?:open\.)?spotify\.com\//i.test(input) || /^https?:\/\/spotify\.link\//i.test(input)) {
+    let spotifyUrl;
+    try { spotifyUrl = new URL(input); } catch { throw new Error("Link do Spotify inválido."); }
+    if (!/\/track\//i.test(spotifyUrl.pathname) && !/spotify\.link$/i.test(spotifyUrl.hostname)) {
+      throw new Error("Por enquanto, envie o link de uma faixa individual do Spotify, não de playlist ou álbum.");
+    }
+    try {
+      const response = await fetch("https://open.spotify.com/oembed?url=" + encodeURIComponent(input), {
+        headers: { "User-Agent": "ZYPhor-Gojo/1.0" },
+        signal: AbortSignal.timeout(10000)
+      });
+      if (!response.ok) throw new Error("Spotify oEmbed HTTP " + response.status);
+      const metadata = await response.json();
+      const title = String(metadata.title || "").trim();
+      const author = String(metadata.author_name || "").trim();
+      if (!title) throw new Error("O Spotify não retornou o nome da faixa.");
+      searchInput = [title, author].filter(Boolean).join(" ");
+    } catch (error) {
+      console.error("[GOJO MUSIC] Falha ao resolver Spotify:", error);
+      throw new Error("Não consegui identificar essa faixa do Spotify. Tente enviar o nome da música e o artista.");
+    }
+  }
 
+  if (play.yt_validate(searchInput) === "video") {
+    const info = await play.video_basic_info(searchInput);
     results = [{
       title: info.video_details.title,
       url: info.video_details.url,
@@ -132,10 +161,7 @@ async function searchSong(query) {
       source: "youtube"
     }];
   } else {
-    results = await play.search(input, {
-      limit: 1
-    });
-
+    results = await play.search(searchInput, { limit: 1 });
     results = results.map(song => ({
       title: song.title,
       url: song.url,
@@ -195,6 +221,9 @@ async function addToQueue({
 
   if (!queue.playing && !queue.current) {
     await playNext(guildId);
+    if (!queue.current && queue.songs.length === 0) {
+      throw new Error("A música foi encontrada, mas a fonte não entregou áudio reproduzível. Tente outra versão ou outro link.");
+    }
   }
 
   await updatePlayerPanel(queue);
@@ -230,6 +259,7 @@ async function playNext(guildId) {
   }
 
   try {
+    await waitForVoiceState(queue.connection, VoiceConnectionStatus.Ready, 20000);
     const stream = await play.stream(song.url, {
       discordPlayerCompatibility: true
     });
@@ -252,10 +282,12 @@ async function playNext(guildId) {
     return song;
   } catch (error) {
     console.error("[GOJO MUSIC] Falha ao reproduzir:", error);
-
     queue.current = null;
     queue.playing = false;
-
+    await queue.textChannel?.send({
+      content: "Não consegui reproduzir **" + String(song.title || "essa música").slice(0, 150) + "**. O áudio da fonte falhou ou não está disponível. Vou tentar a próxima da fila.",
+      allowedMentions: { parse: [] }
+    }).catch(() => null);
     return playNext(guildId);
   }
 }
