@@ -306,24 +306,6 @@ const ACTIVITY_REWARDS = {
   socialReward: 15
 };
 
-async function creditAutomatic(guildId, userId, amount, reason) {
-  const economy = getEconomy(guildId);
-  if (!economy.settings.enabled) return null;
-  return withLock(`${guildId}:economy`, async () => {
-    const account = getAccount(guildId, userId);
-    const value = Math.min(amount, Math.max(0, economy.settings.maxBalance - account.balance));
-    if (!value) return null;
-    account.balance += value;
-    const transactionId = recordTransaction(guildId, {
-      type: "automatic_reward",
-      userId,
-      amount: value,
-      reason
-    });
-    await storage.save();
-    return { amount: value, balance: account.balance, transactionId };
-  });
-}
 
 async function rewardMessageActivity(guildId, userId, messageContent, now = Date.now()) {
   const content = String(messageContent || "").trim();
