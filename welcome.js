@@ -177,6 +177,9 @@ async function sendGoodbye(member) {
 
 async function updateWelcomeConfig(guildId, changes) {
   const config = getWelcomeConfig(guildId);
+  if (!config.enabled && !(changes && changes.enabled === true && Object.keys(changes).length === 1)) {
+    throw new Error("O sistema de boas-vindas está desativado. Ative-o antes de alterar as configurações.");
+  }
 
   const allowedFields = [
     "enabled",
