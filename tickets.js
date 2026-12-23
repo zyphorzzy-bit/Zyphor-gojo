@@ -453,37 +453,37 @@ function buildTicketWelcome(record) {
       {
         label: "Renomear ticket",
         value: "rename",
-        emoji: parseEmoji(`<:${EMOJIS.suporte.name}:${EMOJIS.suporte.id}>`)
+        emoji: parseEmoji(EMOJIS.ticket_novo || EMOJIS.ticket)
       },
       {
         label: "Assumir atendimento",
         value: "assume",
-        emoji: parseEmoji(`<:${EMOJIS.positivo.name}:${EMOJIS.positivo.id}>`)
+        emoji: parseEmoji(EMOJIS.positivo)
       },
       {
         label: "Liberar atendimento",
         value: "release",
-        emoji: parseEmoji(`<:${EMOJIS.negativo.name}:${EMOJIS.negativo.id}>`)
+        emoji: parseEmoji(EMOJIS.erro)
       },
       {
         label: "Transferir atendimento",
         value: "transfer",
-        emoji: parseEmoji(`<:${EMOJIS.avancar.name}:${EMOJIS.avancar.id}>`)
+        emoji: parseEmoji(EMOJIS.seta)
       },
       {
         label: "Adicionar participante",
         value: "add",
-        emoji: parseEmoji(`<:${EMOJIS.mais.name}:${EMOJIS.mais.id}>`)
+        emoji: parseEmoji(EMOJIS.adicionar)
       },
       {
         label: "Remover participante",
         value: "remove",
-        emoji: parseEmoji(`<:${EMOJIS.menos.name}:${EMOJIS.menos.id}>`)
+        emoji: parseEmoji(EMOJIS.lixo)
       },
       {
         label: "Fechar ticket",
         value: "close",
-        emoji: parseEmoji(`<:${EMOJIS.alerta.name}:${EMOJIS.alerta.id}>`)
+        emoji: parseEmoji(EMOJIS.alerta)
       }
     );
 
