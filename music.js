@@ -11,7 +11,6 @@ const {
   AudioPlayerStatus,
   VoiceConnectionStatus,
   NoSubscriberBehavior,
-  entersState: waitForVoiceState,
   entersState,
   StreamType
 } = require("@discordjs/voice");
@@ -259,7 +258,7 @@ async function playNext(guildId) {
   }
 
   try {
-    await waitForVoiceState(queue.connection, VoiceConnectionStatus.Ready, 20000);
+    await entersState(queue.connection, VoiceConnectionStatus.Ready, 20000);
     const stream = await play.stream(song.url, {
       discordPlayerCompatibility: true
     });
