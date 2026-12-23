@@ -19,6 +19,47 @@ const {
 
 const storage = require("./storage");
 const messageFormat = require("./message_format");
+const CUSTOM_EMOJIS = require("./emojis");
+
+const V2 = MessageFlags.IsComponentsV2;
+const EPHEMERAL = MessageFlags.Ephemeral;
+
+const EMOJIS = {
+  ticket: { id: "1585176537018400978", name: "ticket" },
+  compra: { id: "1585176623072944189", name: "presente" },
+  pagamento: { id: "1585180014645747772", name: "dinheiro" },
+  suporte: { id: "1585176579103924355", name: "fone" },
+  alerta: { id: "1585176348643692688", name: "alerta" },
+  certo: { id: "1585176528495575051", name: "positivo" },
+  erro: { id: "1585176348643692688", name: "alerta" },
+  load: { id: "1585176507045781614", name: "raio" },
+  voltar: { id: "1585176477245243472", name: "seta" },
+  avancar: { id: "1585176477245243472", name: "seta" },
+  mais: { id: "1585176507045781614", name: "raio" },
+  menos: { id: "1585176322140012635", name: "bssola" },
+  positivo: { id: "1585176528495575051", name: "positivo" },
+  negativo: { id: "1585176348643692688", name: "alerta" }
+};use strict";
+
+const {
+  ChannelType,
+  PermissionFlagsBits,
+  MessageFlags,
+  ContainerBuilder,
+  TextDisplayBuilder,
+  MediaGalleryBuilder,
+  MediaGalleryItemBuilder,
+  ActionRowBuilder,
+  StringSelectMenuBuilder,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
+  AttachmentBuilder
+} = require("discord.js");
+
+const storage = require("./storage");
+const messageFormat = require("./message_format");
+const CUSTOM_EMOJIS = require("./emojis");
 
 const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL = MessageFlags.Ephemeral;
