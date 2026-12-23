@@ -79,6 +79,10 @@ function getPunishmentDmConfig(guildId) {
 }
 
 async function configurePunishmentDm(guildId, changes = {}) {
+  const current = getPunishmentDmConfig(guildId);
+  if (!current.enabled && !(changes && changes.enabled === true && Object.keys(changes).length === 1)) {
+    throw new Error("As DMs de punição estão desativadas. Ative-as antes de alterar as configurações.");
+  }
   if (!changes || typeof changes !== "object" || Array.isArray(changes)) throw new Error("Configuração de DM inválida.");
   const allowed = new Set(["enabled", "title", "imageUrl", "supportEnabled", "supportLabel", "supportUrl"]);
   for (const key of Object.keys(changes)) if (!allowed.has(key)) throw new Error("Campo não permitido: " + key);
