@@ -285,13 +285,28 @@ async function runFunctionalChecks() {
       }
     });
 
+    let securityEditWhileDisabledRejected = false;
+    try {
+      await security.configure(testGuildId, {
+        blockedWords: {
+          enabled: true,
+          words: ["palavra ruim", "termo,composto"],
+          action: "warn"
+        }
+      });
+    } catch (error) {
+      securityEditWhileDisabledRejected = /desativada/.test(error.message);
+    }
+    if (!securityEditWhileDisabledRejected) {
+      throw new Error("A segurança permitiu editar configurações enquanto estava desativada.");
+    }
+    await security.configure(testGuildId, { enabled: true });
     await security.configure(testGuildId, {
       blockedWords: {
         enabled: true,
         words: ["palavra ruim", "termo,composto"],
         action: "warn"
       },
-      enabled: true,
       antiSpam: { enabled: false },
       antiFlood: { enabled: false },
       antiLinks: { enabled: false },
