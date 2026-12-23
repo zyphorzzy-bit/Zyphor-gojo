@@ -14,6 +14,7 @@ const {
 
 const config = require("./config");
 const storage = require("./storage");
+const EMOJIS = require("./emojis");
 const commands = require("./commands");
 const eventModule = require("./events");
 const giveaways = require("./giveaways");
@@ -134,7 +135,7 @@ function interactionErrorMessage() {
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
-        "## <:erro:1580339754694611015> Erro ao executar\n" +
+        "## <:alerta:1585176348643692688> Erro ao executar\n" +
         "Ocorreu um erro ao processar essa interação. " +
         "Tente novamente."
       )
