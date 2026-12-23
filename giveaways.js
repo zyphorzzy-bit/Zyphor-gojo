@@ -19,7 +19,7 @@ const EMOJIS = require("./emojis");
 const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL = MessageFlags.Ephemeral;
 
-const EMOJIS = {
+const GIVEAWAY_EMOJIS = {
  festa: EMOJIS.trofeu_novo,
  certo: EMOJIS.certo,
  erro: EMOJIS.erro,
@@ -68,7 +68,7 @@ function buildGiveawayComponents(giveaway) {
     : [];
   return messageFormat.buildMessage({
     format: giveaway.format || "v2",
-    title: `${EMOJIS.festa} ${giveaway.title}`,
+    title: `${GIVEAWAY_EMOJIS.festa} ${giveaway.title}`,
     description:
       `${giveaway.description || "Participe do sorteio!"}\n\n` +
       `**Prêmio:** ${giveaway.prize}\n` +
