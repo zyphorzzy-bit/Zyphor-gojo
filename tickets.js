@@ -30,9 +30,8 @@ const locks = new Set();
 const assignmentLocks = new Set();
 
 function emojiMarkup(key) {
-  const e = TICKET_EMOJIS[key];
-  if (!e) return "";
-  return `<${e.animated ? "a" : ""}:${e.name}:${e.id}>`;
+  const value = EMOJIS[String(key || "")];
+  return typeof value === "string" ? value : "";
 }
 
 function parseEmoji(value) {
