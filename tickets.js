@@ -20,27 +20,11 @@ const {
 const storage = require("./storage");
 const messageFormat = require("./message_format");
 const CUSTOM_EMOJIS = require("./emojis");
-const CUSTOM_EMOJIS = require("./emojis");
 
 const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL = MessageFlags.Ephemeral;
 
-const EMOJIS = {
-  ticket: { id: "1585176537018400978", name: "ticket" },
-  compra: { id: "1585176623072944189", name: "presente" },
-  pagamento: { id: "1585180014645747772", name: "dinheiro" },
-  suporte: { id: "1585176579103924355", name: "fone" },
-  alerta: { id: "1585176348643692688", name: "alerta" },
-  certo: { id: "1585176528495575051", name: "positivo" },
-  erro: { id: "1585176348643692688", name: "alerta" },
-  load: { id: "1585176507045781614", name: "raio" },
-  voltar: { id: "1585176477245243472", name: "seta" },
-  avancar: { id: "1585176477245243472", name: "seta" },
-  mais: { id: "1585176507045781614", name: "raio" },
-  menos: { id: "1585176322140012635", name: "bssola" },
-  positivo: { id: "1585176528495575051", name: "positivo" },
-  negativo: { id: "1585176348643692688", name: "alerta" }
-};use strict";
+use strict";
 
 const {
   ChannelType,
@@ -60,26 +44,26 @@ const {
 
 const storage = require("./storage");
 const messageFormat = require("./message_format");
-const CUSTOM_EMOJIS = require("./emojis");
 
 const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL = MessageFlags.Ephemeral;
 
+
 const EMOJIS = {
-  ticket: { id: "1580339785799704597", name: "ticket_fallens" },
-  compra: { id: "1580339752882933961", name: "digital" },
-  pagamento: { id: "1580820214331744336", name: "zcoins" },
-  suporte: { id: "1580339747845574887", name: "config" },
-  alerta: { id: "1580339737770721412", name: "alerta" },
-  certo: { id: "1580339742539522199", name: "certo" },
-  erro: { id: "1580339754694611015", name: "erro" },
-  load: { id: "1580345338219471051", name: "load", animated: true },
-  voltar: { id: "1580339789218189434", name: "voltare" },
-  avancar: { id: "1580339787485679676", name: "voltard" },
-  mais: { id: "1580339772746891354", name: "mais" },
-  menos: { id: "1580339774999240897", name: "menos" },
-  positivo: { id: "1580339779495661751", name: "positivo" },
-  negativo: { id: "1580339777356693594", name: "negativo" }
+  ticket: { id: "1585176537018400978", name: "ticket" },
+  compra: { id: "1585176623072944189", name: "presente" },
+  pagamento: { id: "1585180014645747772", name: "dinheiro" },
+  suporte: { id: "1585176579103924355", name: "fone" },
+  alerta: { id: "1585176348643692688", name: "alerta" },
+  certo: { id: "1585176528495575051", name: "positivo" },
+  erro: { id: "1585176348643692688", name: "alerta" },
+  load: { id: "1585176507045781614", name: "raio" },
+  voltar: { id: "1585176477245243472", name: "seta" },
+  avancar: { id: "1585176477245243472", name: "seta" },
+  mais: { id: "1585176507045781614", name: "raio" },
+  menos: { id: "1585176322140012635", name: "bssola" },
+  positivo: { id: "1585176528495575051", name: "positivo" },
+  negativo: { id: "1585176348643692688", name: "alerta" }
 };
 
 const locks = new Set();
