@@ -168,6 +168,41 @@ async function runFunctionalChecks() {
 
   storage.load();
   try {
+    const economy = require("./economy");
+    const activityUser = "999999999999999994";
+    const activityStart = Date.now() - (61 * 60 * 1000);
+    let lastActivityReward = null;
+    for (let index = 0; index <= 60; index++) {
+      lastActivityReward = await economy.rewardMessageActivity(
+        testGuildId,
+        activityUser,
+        "Mensagem válida de participação no chat",
+        activityStart + index * 60 * 1000
+      );
+    }
+    if (!lastActivityReward || lastActivityReward.amount !== 308) {
+      throw new Error("O bônus de uma hora de conversa ativa não foi calculado corretamente.");
+    }
+    const voiceReward = await economy.rewardVoiceSession(
+      testGuildId,
+      activityUser,
+      activityStart,
+      activityStart + 15 * 60 * 1000
+    );
+    if (!voiceReward || voiceReward.amount !== 35) {
+      throw new Error("A recompensa de 15 minutos em voz não foi calculada corretamente.");
+    }
+    const socialReward = await economy.rewardSocialAction(
+      testGuildId,
+      activityUser,
+      "tapa",
+      Date.now() + 100000
+    );
+    if (!socialReward || socialReward.amount !== 15) {
+      throw new Error("A recompensa de interação social não foi calculada corretamente.");
+    }
+    console.log("[FUNCTIONAL OK] Recompensas automáticas de chat, bônus de 1 hora, voz e interações.");
+
     const defaultAI = ai.getGuildConfig(testGuildId);
     if (defaultAI.enabled !== true || defaultAI.mentionEnabled !== true) {
       throw new Error("A IA não está ativada por padrão em um servidor novo.");
