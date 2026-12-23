@@ -17,6 +17,39 @@ const storage = require("./storage");
 const utils = require("./utils");
 const messageFormat = require("./message_format");
 const delivery = require("./delivery");
+const CUSTOM_EMOJIS = require("./emojis");
+
+const V2 = MessageFlags.IsComponentsV2;
+const EPHEMERAL = MessageFlags.Ephemeral;
+
+const EMOJI = {
+  loja: CUSTOM_EMOJIS.config,
+  moeda: CUSTOM_EMOJIS.dinheiro,
+  certo: CUSTOM_EMOJIS.positivo,
+  erro: CUSTOM_EMOJIS.alerta,
+  alerta: CUSTOM_EMOJIS.alerta,
+  mais: CUSTOM_EMOJIS.raio,
+  menos: CUSTOM_EMOJIS.bussola,
+  load: CUSTOM_EMOJIS.raio
+};use strict";
+
+const {
+  MessageFlags,
+  ContainerBuilder,
+  TextDisplayBuilder,
+  MediaGalleryBuilder,
+  MediaGalleryItemBuilder,
+  ActionRowBuilder,
+  StringSelectMenuBuilder,
+  ButtonBuilder,
+  ButtonStyle
+} = require("discord.js");
+
+const storage = require("./storage");
+const utils = require("./utils");
+const messageFormat = require("./message_format");
+const delivery = require("./delivery");
+const CUSTOM_EMOJIS = require("./emojis");
 
 const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL = MessageFlags.Ephemeral;
