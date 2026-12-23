@@ -306,11 +306,11 @@ function buildPanelMessage(panel, pageIndex = 0) {
   const navigation = [];
   if (pageIndex > 0) navigation.push(
     new ButtonBuilder().setCustomId(`gojo_panel_page:${panel.id}:${pageIndex - 1}`)
-      .setEmoji("1580339789218189434").setStyle(ButtonStyle.Secondary)
+      .setEmoji("1585176477245243472").setStyle(ButtonStyle.Secondary)
   );
   if (pageIndex < panel.pages.length - 1) navigation.push(
     new ButtonBuilder().setCustomId(`gojo_panel_page:${panel.id}:${pageIndex + 1}`)
-      .setEmoji("1580339787485679676").setStyle(ButtonStyle.Secondary)
+      .setEmoji("1585176477245243472").setStyle(ButtonStyle.Secondary)
   );
   if (navigation.length) rows.push(new ActionRowBuilder().addComponents(navigation));
   return messageFormat.buildMessage({
