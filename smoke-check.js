@@ -202,6 +202,25 @@ async function runFunctionalChecks() {
       throw new Error("A recompensa de interação social não foi calculada corretamente.");
     }
     console.log("[FUNCTIONAL OK] Recompensas automáticas de chat, bônus de 1 hora, voz e interações.");
+    const workNow = Date.now();
+    const workReward = await economy.work(testGuildId, activityUser, workNow);
+    if (!workReward.worked || workReward.amount < 80 || workReward.amount > 160) {
+      throw new Error("O comando de trabalho não pagou dentro do intervalo esperado.");
+    }
+    const workCooldown = await economy.work(testGuildId, activityUser, workNow + 60 * 60 * 1000);
+    if (workCooldown.worked || workCooldown.remainingMs !== 60 * 60 * 1000) {
+      throw new Error("O intervalo de duas horas do trabalho não foi respeitado.");
+    }
+    const concurrentUser = "999999999999999995";
+    const concurrentNow = Date.now() + 500000;
+    const concurrentRewards = await Promise.all([
+      economy.rewardMessageActivity(testGuildId, concurrentUser, "Mensagem simultânea válida", concurrentNow),
+      economy.rewardMessageActivity(testGuildId, concurrentUser, "Outra mensagem simultânea", concurrentNow)
+    ]);
+    if (concurrentRewards.filter(Boolean).length !== 1) {
+      throw new Error("Recompensa de chat duplicada em mensagens simultâneas.");
+    }
+    console.log("[FUNCTIONAL OK] Trabalho com cooldown e proteção contra recompensas simultâneas.");
 
     const defaultAI = ai.getGuildConfig(testGuildId);
     if (defaultAI.enabled !== true || defaultAI.mentionEnabled !== true) {
