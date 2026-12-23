@@ -1,6 +1,8 @@
 "use strict";
 
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } = require("discord.js");
+const storage = require("./storage");
+const economy = require("./economy");
 
 const ACTIONS = {
   abracar: { label: "abraçou", endpoint: "hug", search: "anime cartoon hug reaction", button: "Retribuir abraço", aliases: ["abraçar", "abracar", "abraço", "abraco", "abraçou", "abracou", "hug", "hugs"] },
@@ -38,7 +40,13 @@ function detectAction(content) {
   return null;
 }
 
-async function getGif(action) {
+async function getGif(action, actionKey) {
+  const categories = storage.getData().global.gifCategories || [];
+  const category = categories.find(item => item.key === actionKey || item.key === action.endpoint);
+  const customItems = Array.isArray(category?.items) ? category.items.filter(item => typeof item.url === "string" && /^https:\/\//i.test(item.url)) : [];
+  if (customItems.length) {
+    return customItems[Math.floor(Math.random() * customItems.length)].url;
+  }
   const providers = [
     {
       name: "waifu.pics",
@@ -90,7 +98,7 @@ function buildRow(actionKey, initiatorId, targetId, disabled = false) {
 async function sendAction(message, actionKey, initiator, target, reciprocated = false) {
   const action = ACTIONS[actionKey];
   let gif = null;
-  try { gif = await getGif(action); }
+  try { gif = await getGif(action, actionKey); }
   catch (error) { console.warn("[GOJO SOCIAL] GIF indisponível:", error.message); }
 
   const description = reciprocated
