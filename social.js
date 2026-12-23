@@ -127,6 +127,7 @@ async function handleMessage(message) {
   if (!actionKey) return false;
 
   await sendAction(message, actionKey, message.author, targets[0], false);
+  await economy.rewardSocialAction(message.guild.id, message.author.id, actionKey).catch(error => console.error("[GOJO ECONOMY] Recompensa social falhou:", error));
   return true;
 }
 
@@ -163,6 +164,7 @@ async function handleInteraction(interaction) {
     .setFooter({ text: "ZYPhor • Gojo" });
   if (gif) embed.setImage(gif);
   await interaction.channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+  await economy.rewardSocialAction(interaction.guildId, interaction.user.id, actionKey).catch(error => console.error("[GOJO ECONOMY] Recompensa social falhou:", error));
   return true;
 }
 
