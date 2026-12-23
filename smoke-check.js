@@ -331,6 +331,25 @@ async function runFunctionalChecks() {
     }
 
     console.log("[FUNCTIONAL OK] Configuração de segurança e filtro de palavras.");
+
+    const moderation = require("./moderation");
+    const antiBanBefore = moderation.getAntiBanConfig(testGuildId);
+    if (antiBanBefore.enabled !== false) throw new Error("Anti-ban deveria iniciar desativado no teste.");
+    await moderation.configureAntiBan(testGuildId, {
+      protectedRoleId: "999999999999999997",
+      authorizedRoleId: "999999999999999998"
+    });
+    const antiBanConfigured = moderation.getAntiBanConfig(testGuildId);
+    if (antiBanConfigured.enabled !== false ||
+        antiBanConfigured.protectedRoleId !== "999999999999999997" ||
+        antiBanConfigured.authorizedRoleId !== "999999999999999998") {
+      throw new Error("Anti-ban não permitiu salvar opções enquanto desativado.");
+    }
+    await moderation.configureAntiBan(testGuildId, { enabled: true });
+    if (!moderation.getAntiBanConfig(testGuildId).enabled) {
+      throw new Error("Anti-ban não ativou após configurar os cargos.");
+    }
+    console.log("[FUNCTIONAL OK] Anti-ban pode ser configurado desligado e ativado depois.");
   } finally {
     const data = storage.getData();
     delete data.servers[testGuildId];
