@@ -1257,7 +1257,7 @@ router.put("/servers/:guildId/tickets", requireGuildAccess, verifyGuildMembershi
     for (const key of ["supportRoleId", "logChannelId"]) {
       if (body[key] !== undefined) {
         const value = body[key] || null;
-        if (value && (key === "supportRoleId" ? !req.guild.roles.cache.has(value) : !req.guild.channels.cache.get(value)?.isTextBased?.())) throw new Error("Cargo ou canal de logs inválido.");
+        if (value && (key === "supportRoleId" ? (value === req.guild.id || !req.guild.roles.cache.has(value)) : !req.guild.channels.cache.get(value)?.isTextBased?.())) throw new Error("Cargo de suporte ou canal de logs inválido. @everyone não pode ser usado como equipe de suporte.");
         changes[key] = value;
       }
     }
@@ -1292,6 +1292,14 @@ router.put("/servers/:guildId/tickets/panels/:panelId", requireGuildAccess, veri
     return res.json({ success: true, panel: sanitizeValue(panel) });
   } catch (error) {
     return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar o painel." });
+  }
+});
+router.delete("/servers/:guildId/tickets/panels/:panelId", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    await tickets.deletePanel(req.guildId, req.params.panelId);
+    return res.json({ success: true });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível excluir o painel." });
   }
 });
 router.post("/servers/:guildId/tickets/panels/:panelId/publish", requireGuildAccess, verifyGuildMembership, async (req, res) => {
