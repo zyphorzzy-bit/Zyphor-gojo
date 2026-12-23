@@ -22,12 +22,12 @@ const EPHEMERAL = MessageFlags.Ephemeral;
 
 const UI = {
   certo: EMOJIS.positivo,
-  erro: UI.alerta,
-  alerta: UI.alerta,
-  load: EMOJIS.raio,
+  erro: EMOJIS.erro,
+  alerta: EMOJIS.alerta_novo,
+  load: EMOJIS.raio_novo,
   voltar: EMOJIS.seta,
   avancar: EMOJIS.seta,
-  config: UI.config
+  config: EMOJIS.config_dashboard
 };
 
 const MAX_PAGES = 50;
