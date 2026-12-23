@@ -293,6 +293,93 @@ async function claimDaily(guildId, userId) {
   });
 }
 
+const ACTIVITY_REWARDS = {
+  messageCooldownMs: 60 * 1000,
+  messageReward: 8,
+  hourlyActiveMs: 60 * 60 * 1000,
+  hourlyReward: 300,
+  maxMessageGapMs: 5 * 60 * 1000,
+  voiceMinimumMs: 15 * 60 * 1000,
+  voiceRewardPer15Minutes: 35,
+  voiceMaximumSessionMs: 2 * 60 * 60 * 1000,
+  socialCooldownMs: 10 * 60 * 1000,
+  socialReward: 15
+};
+
+async function creditAutomatic(guildId, userId, amount, reason) {
+  const economy = getEconomy(guildId);
+  if (!economy.settings.enabled) return null;
+  return withLock(`${guildId}:economy`, async () => {
+    const account = getAccount(guildId, userId);
+    const value = Math.min(amount, Math.max(0, economy.settings.maxBalance - account.balance));
+    if (!value) return null;
+    account.balance += value;
+    const transactionId = recordTransaction(guildId, {
+      type: "automatic_reward",
+      userId,
+      amount: value,
+      reason
+    });
+    await storage.save();
+    return { amount: value, balance: account.balance, transactionId };
+  });
+}
+
+async function rewardMessageActivity(guildId, userId, messageContent, now = Date.now()) {
+  const content = String(messageContent || "").trim();
+  if (content.length < 8 || /^([\p{Emoji}\p{P}\s]){0,}$/u.test(content)) return null;
+  const economy = getEconomy(guildId);
+  if (!economy.settings.enabled) return null;
+  const account = getAccount(guildId, userId);
+  account.activity ||= { activeMs: 0, lastMessageAt: 0, lastMessageRewardAt: 0, lastHourlyRewardAt: 0, lastSocialRewardAt: 0 };
+  const activity = account.activity;
+  if (now - Number(activity.lastMessageRewardAt || 0) < ACTIVITY_REWARDS.messageCooldownMs) return null;
+
+  const previous = Number(activity.lastMessageAt || 0);
+  if (previous && now > previous && now - previous <= ACTIVITY_REWARDS.maxMessageGapMs) {
+    activity.activeMs = Math.min(ACTIVITY_REWARDS.hourlyActiveMs, Number(activity.activeMs || 0) + (now - previous));
+  } else if (previous && now - previous > ACTIVITY_REWARDS.maxMessageGapMs) {
+    activity.activeMs = 0;
+  }
+  activity.lastMessageAt = now;
+  activity.lastMessageRewardAt = now;
+
+  let reward = ACTIVITY_REWARDS.messageReward;
+  let reason = "Participação ativa no chat";
+  const hourlyReady = activity.activeMs >= ACTIVITY_REWARDS.hourlyActiveMs &&
+    now - Number(activity.lastHourlyRewardAt || 0) >= ACTIVITY_REWARDS.hourlyActiveMs;
+  if (hourlyReady) {
+    reward += ACTIVITY_REWARDS.hourlyReward;
+    reason = "Bônus por 1 hora de conversa ativa";
+    activity.activeMs = 0;
+    activity.lastHourlyRewardAt = now;
+  }
+
+  const result = await creditAutomatic(guildId, userId, reward, reason);
+  return result ? { ...result, reason } : null;
+}
+
+async function rewardVoiceSession(guildId, userId, joinedAt, leftAt = Date.now()) {
+  const start = Number(joinedAt);
+  const end = Number(leftAt);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return null;
+  const duration = Math.min(end - start, ACTIVITY_REWARDS.voiceMaximumSessionMs);
+  if (duration < ACTIVITY_REWARDS.voiceMinimumMs) return null;
+  const units = Math.floor(duration / ACTIVITY_REWARDS.voiceMinimumMs);
+  const amount = units * ACTIVITY_REWARDS.voiceRewardPer15Minutes;
+  return creditAutomatic(guildId, userId, amount, "Participação ativa em canal de voz (" + units * 15 + " min)");
+}
+
+async function rewardSocialAction(guildId, userId, actionName, now = Date.now()) {
+  const economy = getEconomy(guildId);
+  if (!economy.settings.enabled) return null;
+  const account = getAccount(guildId, userId);
+  account.activity ||= { activeMs: 0, lastMessageAt: 0, lastMessageRewardAt: 0, lastHourlyRewardAt: 0, lastSocialRewardAt: 0 };
+  if (now - Number(account.activity.lastSocialRewardAt || 0) < ACTIVITY_REWARDS.socialCooldownMs) return null;
+  account.activity.lastSocialRewardAt = now;
+  return creditAutomatic(guildId, userId, ACTIVITY_REWARDS.socialReward, "Interação social: " + String(actionName || "ação").slice(0, 60));
+}
+
 function getLeaderboard(guildId, limit = 10) {
   const economy = getEconomy(guildId);
 
@@ -433,5 +520,8 @@ module.exports = {
   getLeaderboard,
   getTransactions,
   configureEconomy,
-  getEconomyStatus
+  getEconomyStatus,
+  rewardMessageActivity,
+  rewardVoiceSession,
+  rewardSocialAction
 };
