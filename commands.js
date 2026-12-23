@@ -243,6 +243,7 @@ function helpMessage() {
     `### Economia ZCoins\n` +
     `\`z.saldo [@usuário]\` — Consultar carteira.\n` +
     `\`z.daily\` — Resgatar recompensa diária.\n` +
+    `\`z.trabalhar\` — Fazer um trabalho e receber ZCoins (2h de intervalo).\n` +
     `\`z.pagar @usuário quantidade\` — Transferir ZCoins.\n` +
     `\`z.ranking\` — Ver o top 10 de saldos.\n` +
     `\`z.extrato\` — Ver suas movimentações.\n` +
@@ -1604,6 +1605,16 @@ async function handleEconomyCommand(message, command, args) {
       return true;
     }
 
+    if (command === "trabalhar" || command === "work") {
+      const result = await economy.work(guildId, userId);
+      if (!result.worked) {
+        const next = Math.floor((Date.now() + result.remainingMs) / 1000);
+        await send(message, v2(`${UI.alerta} Você já trabalhou recentemente. Volte <t:${next}:R>.\n**Saldo:** ${result.balance.toLocaleString("pt-BR")} ${status.currencyName}`));
+        return true;
+      }
+      await send(message, v2(`${UI.online} Trabalho concluído!\n**Pagamento:** +${result.amount.toLocaleString("pt-BR")} ${status.currencyName}\n**Novo saldo:** ${result.balance.toLocaleString("pt-BR")} ${status.currencyName}\nVocê poderá trabalhar novamente em 2 horas.`));
+      return true;
+    }
     if (command === "pagar" || command === "transferir") {
       if (!mention || !amountArg) {
         await send(message, v2("Use: `z.pagar @usuário quantidade`."));
@@ -1929,7 +1940,7 @@ async function handlePrefixMessage(message) {
     return true;
   }
 
-  if (["saldo", "carteira", "zcoins", "daily", "pagar", "transferir", "ranking", "topzcoins", "extrato", "coins"].includes(command)) {
+  if (["saldo", "carteira", "zcoins", "daily", "trabalhar", "work", "pagar", "transferir", "ranking", "topzcoins", "extrato", "coins"].includes(command)) {
     await handleEconomyCommand(message, command, args);
     return true;
   }
