@@ -321,9 +321,10 @@ async function configure(guildId, changes) {
       if (!value || typeof value !== "object" || Array.isArray(value)) {
         throw new Error("Seção inválida: " + key);
       }
-
-      // Um módulo desativado também pode ser configurado sem precisar ativá-lo.
-      // O campo enabled continua controlando se ele realmente será executado.
+      if (config[key]?.enabled === false &&
+          !(Object.keys(value).length === 1 && value.enabled === true)) {
+        throw new Error("Este módulo de segurança está desativado. Ative-o antes de alterar as configurações.");
+      }
 
       const next = { ...config[key] };
       for (const [field, item] of Object.entries(value)) {
