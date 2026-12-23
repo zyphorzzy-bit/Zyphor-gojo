@@ -33,11 +33,12 @@ const messageFormat = require("./message_format");
 const announcements = require("./announcements");
 
 const PREFIX = "z.";
+const EMOJIS = require("./emojis");
 
-const EMOJIS = {
-  online: "<a:Online:1552007801017204736>",
-  alerta: "<a:alerta:1552007804569653360>",
-  load: "<a:load:1552508772432347189>"
+const UI = {
+  online: EMOJIS.bolinha,
+  alerta: UI.alerta,
+  load: EMOJIS.raio
 };
 
 function v2(content, ephemeral = false) {
@@ -210,7 +211,7 @@ async function replyV2(interaction, content, ephemeral = true) {
 
 function helpMessage() {
   return v2(
-    `## ${EMOJIS.online} Gojo — Central de ajuda\n` +
+    `## ${UI.online} Gojo — Central de ajuda\n` +
     `**Prefixo:** \`${PREFIX}\`\n\n` +
     `### Configuração\n` +
     `\`/config\` — Abrir a configuração do servidor.\n` +
@@ -431,7 +432,7 @@ async function handleOwnerSelect(interaction) {
   if (interaction.customId !== "gojo_owner_action") return false;
 
   if (!isOwner(interaction.user.id)) {
-    await replyV2(interaction, `${EMOJIS.alerta} Acesso negado.`);
+    await replyV2(interaction, `${UI.alerta} Acesso negado.`);
     return true;
   }
 
@@ -550,7 +551,7 @@ async function handleOwnerModal(interaction) {
   if (!id.startsWith("gojo_modal_")) return false;
 
   if (!isOwner(interaction.user.id)) {
-    await replyV2(interaction, `${EMOJIS.alerta} Acesso negado.`);
+    await replyV2(interaction, `${UI.alerta} Acesso negado.`);
     return true;
   }
 
@@ -572,7 +573,7 @@ async function handleOwnerModal(interaction) {
 
       await interaction.editReply(
         v2(
-          `${EMOJIS.online} Plano criado!\n\n` +
+          `${UI.online} Plano criado!\n\n` +
           `**Nome:** ${plan.name}\n` +
           `**ID:** \`${plan.id}\`\n` +
           `**Benefícios:** ${plan.features.join(", ") || "Nenhum"}`,
@@ -626,7 +627,7 @@ async function handleOwnerModal(interaction) {
 
       await interaction.editReply(
         v2(
-          `${EMOJIS.online} Plano concedido!\n\n` +
+          `${UI.online} Plano concedido!\n\n` +
           `**Usuário:** \`${userId}\`\n` +
           `**Plano:** ${grant.planName}\n` +
           `**Concessão:** \`${grant.id}\`\n` +
@@ -690,7 +691,7 @@ async function handleOwnerModal(interaction) {
 
       await interaction.editReply(
         v2(
-          `${EMOJIS.online} Concessão revogada.\n` +
+          `${UI.online} Concessão revogada.\n` +
           `**Usuário:** \`${userId}\`\n` +
           `**Concessão:** \`${grantId}\``,
           true
@@ -704,7 +705,7 @@ async function handleOwnerModal(interaction) {
   } catch (error) {
     await interaction.editReply(
       v2(
-        `${EMOJIS.alerta} ${
+        `${UI.alerta} ${
           String(error.message || "Erro ao executar ação.").slice(0, 1200)
         }`,
         true
@@ -873,7 +874,7 @@ async function handleConfigModal(interaction) {
   ) {
     await replyV2(
       interaction,
-      `${EMOJIS.alerta} Você não tem permissão para alterar esta configuração.`
+      `${UI.alerta} Você não tem permissão para alterar esta configuração.`
     );
 
     return true;
@@ -911,7 +912,7 @@ async function handleConfigModal(interaction) {
 
       await interaction.editReply(
         v2(
-          `${EMOJIS.online} Painel criado e publicado!\n\n` +
+          `${UI.online} Painel criado e publicado!\n\n` +
           `**Título:** ${panel.title}\n` +
           `**ID:** \`${panel.id}\`\n` +
           `**Canal:** <#${channelId}>`,
@@ -952,7 +953,7 @@ async function handleConfigModal(interaction) {
 
       await interaction.editReply(
         v2(
-          `${EMOJIS.online} Configuração de Tickets salva!\n\n` +
+          `${UI.online} Configuração de Tickets salva!\n\n` +
           `**Sistema:** ${enabled ? "Ativado" : "Desativado"}\n` +
           `**Categoria:** ${categoryId ? `<#${categoryId}>` : "Não definida"}\n` +
           `**Cargo:** ${supportRoleId ? `<@&${supportRoleId}>` : "Não definido"}\n` +
@@ -1001,7 +1002,7 @@ async function handleConfigModal(interaction) {
 
       await interaction.editReply(
         v2(
-          `${EMOJIS.online} Configuração de Verificação salva!\n\n` +
+          `${UI.online} Configuração de Verificação salva!\n\n` +
           `**Sistema:** ${channelId ? "Ativado" : "Desativado"}\n` +
           `**Canal:** ${channelId ? `<#${channelId}>` : "Não definido"}\n` +
           `**Cargo:** ${verifiedRoleId ? `<@&${verifiedRoleId}>` : "Não definido"}\n` +
@@ -1066,7 +1067,7 @@ async function handleConfigModal(interaction) {
 
       await interaction.editReply(
         v2(
-          `${EMOJIS.online} Configuração de Segurança salva!\n\n` +
+          `${UI.online} Configuração de Segurança salva!\n\n` +
           `**Proteção geral:** ${enabled ? "Ativada" : "Desativada"}\n` +
           `**Anti-spam:** ${antiSpamEnabled ? "Ativado" : "Desativado"}\n` +
           `**Anti-flood:** ${antiFloodEnabled ? "Ativado" : "Desativado"}\n` +
@@ -1106,7 +1107,7 @@ async function handleConfigModal(interaction) {
 
       await interaction.editReply(
         v2(
-          `${EMOJIS.online} Boas-vindas configuradas!\n\n` +
+          `${UI.online} Boas-vindas configuradas!\n\n` +
           `**Entrada:** ${channelId ? `<#${channelId}>` : "Desativada"}\n` +
           `**Saída:** ${goodbyeChannelId ? `<#${goodbyeChannelId}>` : "Desativada"}`,
           true
@@ -1158,7 +1159,7 @@ async function handleConfigModal(interaction) {
 
       await interaction.editReply(
         v2(
-          `${EMOJIS.online} Sorteio publicado!\n\n` +
+          `${UI.online} Sorteio publicado!\n\n` +
           `**Título:** ${title}\n` +
           `**Prêmio:** ${prize}\n` +
           `**Canal:** <#${channelId}>\n` +
@@ -1212,7 +1213,7 @@ async function handleConfigModal(interaction) {
 
       await interaction.editReply(
         v2(
-          `${EMOJIS.online} Configuração da Loja salva!\n\n` +
+          `${UI.online} Configuração da Loja salva!\n\n` +
           `**Loja:** ${enabled ? "Ativada" : "Desativada"}\n` +
           `**Canal:** ${channelId ? `<#${channelId}>` : "Não definido"}\n` +
           `**Pedidos:** ${ordersChannelId ? `<#${ordersChannelId}>` : "Não definido"}\n` +
@@ -1261,7 +1262,7 @@ async function handleConfigModal(interaction) {
 
       await interaction.editReply(
         v2(
-          `${EMOJIS.online} Configuração da Economia salva!\n\n` +
+          `${UI.online} Configuração da Economia salva!\n\n` +
           `**Sistema:** ${enabled ? "Ativado" : "Desativado"}\n` +
           `**Moeda:** ${currencyName}\n` +
           `**Recompensa diária:** ${dailyAmount}\n` +
@@ -1280,7 +1281,7 @@ async function handleConfigModal(interaction) {
 
     await interaction.editReply(
       v2(
-        `${EMOJIS.alerta} ${
+        `${UI.alerta} ${
           String(error.message || "Não foi possível salvar a configuração.")
             .slice(0, 1200)
         }`,
@@ -1342,15 +1343,15 @@ async function handleUtilityCommand(message, command) {
   }
 
   if (command === "warns") {
-    if (!message.guild || !canManage(message.guild, message.member)) return send(message, v2(`${EMOJIS.alerta} Você não tem permissão para consultar avisos.`));
+    if (!message.guild || !canManage(message.guild, message.member)) return send(message, v2(`${UI.alerta} Você não tem permissão para consultar avisos.`));
     const warnings = moderation.getWarnings(message.guild.id, user.id);
     const body = warnings.length ? warnings.slice(-15).reverse().map((item, index) => `**${index + 1}.** ${item.reason} — <t:${Math.floor(item.createdAt / 1000)}:R>`).join("\n") : "Este membro não possui avisos registrados.";
     return send(message, v2(`## Avisos — ${user.tag}\n${body}`));
   }
   if (command === "clearwarns") {
-    if (!message.guild || !canManage(message.guild, message.member)) return send(message, v2(`${EMOJIS.alerta} Você não tem permissão para limpar avisos.`));
+    if (!message.guild || !canManage(message.guild, message.member)) return send(message, v2(`${UI.alerta} Você não tem permissão para limpar avisos.`));
     const cleared = await moderation.clearWarnings(message.guild.id, user.id);
-    return send(message, v2(cleared ? `${EMOJIS.online} Avisos de ${user.tag} removidos.` : `${EMOJIS.alerta} Este membro não possui avisos registrados.`));
+    return send(message, v2(cleared ? `${UI.online} Avisos de ${user.tag} removidos.` : `${UI.alerta} Este membro não possui avisos registrados.`));
   }
   return false;
 }
@@ -1385,7 +1386,7 @@ async function handleCommunityCommand(message, command) {
       return true;
     }
   } catch (error) {
-    await send(message, v2(`${EMOJIS.alerta} ${String(error.message || "Erro na comunidade.").slice(0, 700)}`));
+    await send(message, v2(`${UI.alerta} ${String(error.message || "Erro na comunidade.").slice(0, 700)}`));
     return true;
   }
   return false;
@@ -1398,7 +1399,7 @@ async function handlePing(message) {
   return send(
     message,
     v2(
-      `## ${EMOJIS.online} Gojo está online\n` +
+      `## ${UI.online} Gojo está online\n` +
       `**Latência:** ${latency}ms\n` +
       `**API Discord:** ${apiLatency}ms`
     )
@@ -1409,14 +1410,14 @@ async function handleAI(message, prompt) {
   if (!prompt) {
     return send(
       message,
-      v2(`${EMOJIS.alerta} Escreva uma mensagem para conversar com o Gojo.`)
+      v2(`${UI.alerta} Escreva uma mensagem para conversar com o Gojo.`)
     );
   }
 
   if (!process.env.GROQ_API_KEY) {
     return send(
       message,
-      v2(`${EMOJIS.alerta} A chave da IA não está configurada na hospedagem.`)
+      v2(`${UI.alerta} A chave da IA não está configurada na hospedagem.`)
     );
   }
 
@@ -1446,7 +1447,7 @@ async function handleAI(message, prompt) {
 
     return send(
       message,
-      v2(`${EMOJIS.alerta} Não consegui responder agora. Tente novamente.`)
+      v2(`${UI.alerta} Não consegui responder agora. Tente novamente.`)
     );
   }
 }
@@ -1457,7 +1458,7 @@ async function handleModeration(message, command, args) {
   if (!canManage(message.guild, message.member)) {
     return send(
       message,
-      v2(`${EMOJIS.alerta} Você não tem permissão para gerenciar este servidor.`)
+      v2(`${UI.alerta} Você não tem permissão para gerenciar este servidor.`)
     );
   }
 
@@ -1466,7 +1467,7 @@ async function handleModeration(message, command, args) {
   if (!target && command !== "purge") {
     return send(
       message,
-      v2(`${EMOJIS.alerta} Mencione um membro válido.`)
+      v2(`${UI.alerta} Mencione um membro válido.`)
     );
   }
 
@@ -1487,7 +1488,7 @@ async function handleModeration(message, command, args) {
 
       return send(
         message,
-        v2(`${EMOJIS.online} ${deleted} mensagens removidas.`)
+        v2(`${UI.online} ${deleted} mensagens removidas.`)
       );
     }
 
@@ -1547,13 +1548,13 @@ async function handleModeration(message, command, args) {
 
     return send(
       message,
-      v2(`${EMOJIS.online} Ação de moderação executada.`)
+      v2(`${UI.online} Ação de moderação executada.`)
     );
   } catch (error) {
     return send(
       message,
       v2(
-        `${EMOJIS.alerta} ${
+        `${UI.alerta} ${
           String(error.message || "Erro na moderação.").slice(0, 600)
         }`
       )
@@ -1572,7 +1573,7 @@ async function handleEconomyCommand(message, command, args) {
   const status = economy.getEconomyStatus(guildId);
 
   if (!status.enabled) {
-    await send(message, v2(`${EMOJIS.alerta} A economia está desativada neste servidor.`));
+    await send(message, v2(`${UI.alerta} A economia está desativada neste servidor.`));
     return true;
   }
 
@@ -1585,7 +1586,7 @@ async function handleEconomyCommand(message, command, args) {
       const target = mention || message.author;
       const balance = economy.getBalance(guildId, target.id);
       await send(message, v2(
-        `## ${EMOJIS.online} Carteira de ${target.username}\n` +
+        `## ${UI.online} Carteira de ${target.username}\n` +
         `**Saldo:** ${balance.toLocaleString("pt-BR")} ${status.currencyName}\n` +
         `**Transferências:** ${status.transferEnabled ? "Ativadas" : "Desativadas"}`
       ));
@@ -1596,10 +1597,10 @@ async function handleEconomyCommand(message, command, args) {
       const result = await economy.claimDaily(guildId, userId);
       if (!result.claimed) {
         const next = Math.floor((Date.now() + result.remainingMs) / 1000);
-        await send(message, v2(`${EMOJIS.alerta} Você já resgatou sua recompensa diária. Volte <t:${next}:R>.\n**Saldo:** ${result.balance.toLocaleString("pt-BR")} ${status.currencyName}`));
+        await send(message, v2(`${UI.alerta} Você já resgatou sua recompensa diária. Volte <t:${next}:R>.\n**Saldo:** ${result.balance.toLocaleString("pt-BR")} ${status.currencyName}`));
         return true;
       }
-      await send(message, v2(`${EMOJIS.online} Recompensa diária resgatada!\n**+ ${result.amount.toLocaleString("pt-BR")} ${status.currencyName}**\n**Novo saldo:** ${result.balance.toLocaleString("pt-BR")}`));
+      await send(message, v2(`${UI.online} Recompensa diária resgatada!\n**+ ${result.amount.toLocaleString("pt-BR")} ${status.currencyName}**\n**Novo saldo:** ${result.balance.toLocaleString("pt-BR")}`));
       return true;
     }
 
@@ -1610,7 +1611,7 @@ async function handleEconomyCommand(message, command, args) {
       }
       if (mention.bot) throw new Error("Não é possível transferir moedas para bots.");
       const result = await economy.transfer(guildId, userId, mention.id, amount);
-      await send(message, v2(`${EMOJIS.online} Transferência realizada!\n**Destinatário:** ${mention}\n**Valor:** ${amount.toLocaleString("pt-BR")} ${status.currencyName}\n**Seu saldo:** ${result.senderBalance.toLocaleString("pt-BR")}`));
+      await send(message, v2(`${UI.online} Transferência realizada!\n**Destinatário:** ${mention}\n**Valor:** ${amount.toLocaleString("pt-BR")} ${status.currencyName}\n**Seu saldo:** ${result.senderBalance.toLocaleString("pt-BR")}`));
       return true;
     }
 
@@ -1619,7 +1620,7 @@ async function handleEconomyCommand(message, command, args) {
       const rows = top.length
         ? top.map((entry, index) => `**${index + 1}.** <@${entry.userId}> — ${entry.balance.toLocaleString("pt-BR")} ${status.currencyName}`).join("\n")
         : "Ainda não existem carteiras no ranking.";
-      await send(message, v2(`## ${EMOJIS.online} Ranking de ZCoins\n${rows}`));
+      await send(message, v2(`## ${UI.online} Ranking de ZCoins\n${rows}`));
       return true;
     }
 
@@ -1638,7 +1639,7 @@ async function handleEconomyCommand(message, command, args) {
 
     if (command === "coins") {
       if (!canManage(message.guild, message.member)) {
-        await send(message, v2(`${EMOJIS.alerta} Apenas a equipe autorizada pode administrar ZCoins.`));
+        await send(message, v2(`${UI.alerta} Apenas a equipe autorizada pode administrar ZCoins.`));
         return true;
       }
       const operation = (args[0] || "").toLowerCase();
@@ -1651,11 +1652,11 @@ async function handleEconomyCommand(message, command, args) {
       const result = ["add", "adicionar"].includes(operation)
         ? await economy.addCoins(guildId, mention.id, amount, reason)
         : await economy.removeCoins(guildId, mention.id, amount, reason);
-      await send(message, v2(`${EMOJIS.online} Carteira atualizada.\n**Membro:** ${mention}\n**Saldo atual:** ${result.balance.toLocaleString("pt-BR")} ${status.currencyName}\n**Motivo:** ${reason}`));
+      await send(message, v2(`${UI.online} Carteira atualizada.\n**Membro:** ${mention}\n**Saldo atual:** ${result.balance.toLocaleString("pt-BR")} ${status.currencyName}\n**Motivo:** ${reason}`));
       return true;
     }
   } catch (error) {
-    await send(message, v2(`${EMOJIS.alerta} ${String(error.message || "Não foi possível concluir a operação.").slice(0, 900)}`));
+    await send(message, v2(`${UI.alerta} ${String(error.message || "Não foi possível concluir a operação.").slice(0, 900)}`));
     return true;
   }
 
@@ -1758,19 +1759,19 @@ async function handleMusicCommand(message, command, args) {
     ));
     return true;
   } catch (error) {
-    await send(message, v2(EMOJIS.alerta + " " + String(error.message || "Falha na música.").slice(0, 900)));
+    await send(message, v2(UI.alerta + " " + String(error.message || "Falha na música.").slice(0, 900)));
     return true;
   }
 }
 
 async function publishClearPanel(message, args = []) {
   if (!message.guild || !canManage(message.guild, message.member)) {
-    await send(message, v2(`${EMOJIS.alerta} Apenas a posse ou a equipe autorizada pode publicar o painel de CL.`));
+    await send(message, v2(`${UI.alerta} Apenas a posse ou a equipe autorizada pode publicar o painel de CL.`));
     return true;
   }
   const target = message.mentions.channels.first() || message.channel;
   if (!target?.isTextBased?.() || !target.send) {
-    await send(message, v2(`${EMOJIS.alerta} Escolha um canal de texto válido.`));
+    await send(message, v2(`${UI.alerta} Escolha um canal de texto válido.`));
     return true;
   }
   const menu = new StringSelectMenuBuilder()
@@ -1791,7 +1792,7 @@ async function publishClearPanel(message, args = []) {
   );
   panel.components.push(new ActionRowBuilder().addComponents(menu));
   await target.send(panel);
-  await send(message, v2(`${EMOJIS.online} Painel de CL publicado em ${target}.`));
+  await send(message, v2(`${UI.online} Painel de CL publicado em ${target}.`));
   return true;
 }
 
@@ -1842,7 +1843,7 @@ async function handleClearOwnMessages(interaction) {
     dmSent = false;
   }
   await interaction.editReply({
-    ...v2(`${deleted > 0 ? EMOJIS.online : EMOJIS.alerta} ${status}. ${deleted} mensagem(ns) removida(s).${failureReason ? `\n${failureReason}` : ""}\nDM: ${dmSent ? "relatório enviado" : "não foi possível enviar; confira suas configurações de privacidade"}`)
+    ...v2(`${deleted > 0 ? UI.online : UI.alerta} ${status}. ${deleted} mensagem(ns) removida(s).${failureReason ? `\n${failureReason}` : ""}\nDM: ${dmSent ? "relatório enviado" : "não foi possível enviar; confira suas configurações de privacidade"}`)
   });
   return true;
 }
@@ -1889,7 +1890,7 @@ async function handlePrefixMessage(message) {
     ) {
       await send(
         message,
-        v2(`${EMOJIS.alerta} Apenas a posse ou o proprietário pode abrir a configuração.`)
+        v2(`${UI.alerta} Apenas a posse ou o proprietário pode abrir a configuração.`)
       );
 
       return true;
@@ -1908,7 +1909,7 @@ async function handlePrefixMessage(message) {
     if (!isOwner(message.author.id)) {
       await send(
         message,
-        v2(`${EMOJIS.alerta} Você não tem autorização para acessar o Owner Panel.`)
+        v2(`${UI.alerta} Você não tem autorização para acessar o Owner Panel.`)
       );
 
       return true;
@@ -1994,7 +1995,7 @@ async function handleSlashInteraction(interaction) {
     const apiLatency = Math.round(interaction.client.ws.ping);
     await replyV2(
       interaction,
-      `## ${EMOJIS.online} Gojo está online\n**Latência:** ${latency}ms\n**API Discord:** ${apiLatency}ms`
+      `## ${UI.online} Gojo está online\n**Latência:** ${latency}ms\n**API Discord:** ${apiLatency}ms`
     );
     return true;
   }
@@ -2072,7 +2073,7 @@ async function handleSlashInteraction(interaction) {
   if (!canManage(interaction.guild, interaction.member)) {
     await replyV2(
       interaction,
-      `${EMOJIS.alerta} Você não tem permissão para configurar este servidor.`
+      `${UI.alerta} Você não tem permissão para configurar este servidor.`
     );
     return true;
   }
@@ -2113,7 +2114,7 @@ async function handleConfigInteraction(interaction) {
 
   if (interaction.customId === "gojo_config_format") {
     if (!interaction.guild || !canManage(interaction.guild, interaction.member)) {
-      await replyV2(interaction, `${EMOJIS.alerta} Você não tem permissão para alterar esta configuração.`);
+      await replyV2(interaction, `${UI.alerta} Você não tem permissão para alterar esta configuração.`);
       return true;
     }
     const [moduleName, format] = interaction.values[0].split(":");
@@ -2141,7 +2142,7 @@ async function handleConfigInteraction(interaction) {
       server.shop.format = format;
     }
     await storage.save();
-    await replyV2(interaction, `${EMOJIS.online} Formato atualizado!\\n**Módulo:** ${moduleName}\\n**Formato:** ${format === "embed" ? "Embed" : "Components V2"}`);
+    await replyV2(interaction, `${UI.online} Formato atualizado!\\n**Módulo:** ${moduleName}\\n**Formato:** ${format === "embed" ? "Embed" : "Components V2"}`);
     return true;
   }
 
@@ -2153,7 +2154,7 @@ async function handleConfigInteraction(interaction) {
   ) {
     await replyV2(
       interaction,
-      `${EMOJIS.alerta} Você não tem permissão para configurar este servidor.`
+      `${UI.alerta} Você não tem permissão para configurar este servidor.`
     );
 
     return true;
@@ -2247,7 +2248,7 @@ async function handleConfigInteraction(interaction) {
 
     await replyV2(
       interaction,
-      `${EMOJIS.alerta} Categoria não encontrada.`
+      `${UI.alerta} Categoria não encontrada.`
     );
 
     return true;
@@ -2256,7 +2257,7 @@ async function handleConfigInteraction(interaction) {
 
     await replyV2(
       interaction,
-      `${EMOJIS.alerta} ${
+      `${UI.alerta} ${
         String(error.message || "Não foi possível abrir esta categoria.")
           .slice(0, 1000)
       }`
