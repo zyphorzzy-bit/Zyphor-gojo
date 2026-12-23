@@ -18,21 +18,11 @@ const utils = require("./utils");
 const messageFormat = require("./message_format");
 const delivery = require("./delivery");
 const CUSTOM_EMOJIS = require("./emojis");
-const CUSTOM_EMOJIS = require("./emojis");
 
 const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL = MessageFlags.Ephemeral;
 
-const EMOJI = {
-  loja: CUSTOM_EMOJIS.config,
-  moeda: CUSTOM_EMOJIS.dinheiro,
-  certo: CUSTOM_EMOJIS.positivo,
-  erro: CUSTOM_EMOJIS.alerta,
-  alerta: CUSTOM_EMOJIS.alerta,
-  mais: CUSTOM_EMOJIS.raio,
-  menos: CUSTOM_EMOJIS.bussola,
-  load: CUSTOM_EMOJIS.raio
-};use strict";
+use strict";
 
 const {
   MessageFlags,
@@ -50,20 +40,20 @@ const storage = require("./storage");
 const utils = require("./utils");
 const messageFormat = require("./message_format");
 const delivery = require("./delivery");
-const CUSTOM_EMOJIS = require("./emojis");
 
 const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL = MessageFlags.Ephemeral;
 
+
 const EMOJI = {
-  loja: "<:digital:1580339752882933961>",
-  moeda: "<:zcoins:1580820214331744336>",
-  certo: "<:certo:1580339742539522199>",
-  erro: "<:erro:1580339754694611015>",
-  alerta: "<:alerta:1580339737770721412>",
-  mais: "<:mais:1580339772746891354>",
-  menos: "<:menos:1580339774999240897>",
-  load: "<a:load:1580345338219471051>"
+  loja: CUSTOM_EMOJIS.config,
+  moeda: CUSTOM_EMOJIS.dinheiro,
+  certo: CUSTOM_EMOJIS.positivo,
+  erro: CUSTOM_EMOJIS.alerta,
+  alerta: CUSTOM_EMOJIS.alerta,
+  mais: CUSTOM_EMOJIS.raio,
+  menos: CUSTOM_EMOJIS.bussola,
+  load: CUSTOM_EMOJIS.raio
 };
 
 const MAX_PRODUCTS = 100;
