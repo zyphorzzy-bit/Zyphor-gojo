@@ -913,6 +913,7 @@ router.get("/servers/:guildId/ai", requireGuildAccess, verifyGuildMembership, as
     return res.json({
       success: true,
       configured: ai.getAIStatus().configured,
+      voiceConfigured: require("./voice").isConfigured(),
       ai: sanitizeValue(config),
       channels: [...req.guild.channels.cache.values()].filter(ch => ch.isTextBased?.() && !ch.isThread?.()).map(ch => ({ id: ch.id, name: ch.name }))
     });
@@ -926,7 +927,7 @@ router.put("/servers/:guildId/ai", requireGuildAccess, verifyGuildMembership, as
     await req.guild.channels.fetch().catch(() => null);
     const body = req.body || {};
     const changes = {};
-    for (const key of ["enabled", "mentionEnabled", "ticketEnabled", "allowConfigurationActions"]) {
+    for (const key of ["enabled", "mentionEnabled", "ticketEnabled", "allowConfigurationActions", "voiceEnabled"]) {
       if (body[key] !== undefined) {
         if (typeof body[key] !== "boolean") throw new Error("Configuração inválida.");
         changes[key] = body[key];
