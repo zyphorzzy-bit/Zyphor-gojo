@@ -10,6 +10,8 @@ const {
   MediaGalleryBuilder,
   MediaGalleryItemBuilder,
   ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   StringSelectMenuBuilder,
   ModalBuilder,
   TextInputBuilder,
@@ -105,6 +107,7 @@ function createDefaultPanel() {
     image: null,
     channelId: null,
     messageId: null,
+    buttons: [],
     menus: [
       {
         id: "principal",
@@ -139,12 +142,28 @@ function validatePanel(panel) {
     throw new Error("Painel inválido.");
   }
 
-  if (!Array.isArray(panel.menus) || panel.menus.length < 1) {
-    throw new Error("O painel precisa ter pelo menos um menu.");
+  panel.menus = Array.isArray(panel.menus) ? panel.menus : [];
+  panel.buttons = Array.isArray(panel.buttons) ? panel.buttons : [];
+
+  if (panel.menus.length + panel.buttons.length < 1) {
+    throw new Error("O painel precisa ter pelo menos um botão ou menu de seleção.");
   }
 
-  if (panel.menus.length > 5) {
-    throw new Error("O Discord permite no máximo 5 menus por mensagem.");
+  if (panel.menus.length > 5 || panel.menus.length + Math.ceil(panel.buttons.length / 5) > 5) {
+    throw new Error("O painel ultrapassa o limite de 5 linhas de componentes do Discord.");
+  }
+
+  if (panel.buttons.length > 25) {
+    throw new Error("O painel permite no máximo 25 botões.");
+  }
+
+  for (const button of panel.buttons) {
+    if (!button.id || !button.label || !button.value) {
+      throw new Error("Botão sem identificador, texto ou valor.");
+    }
+    if (String(button.label).length > 80 || String(button.value).length > 100) {
+      throw new Error("O texto do botão ou valor ultrapassa o limite permitido.");
+    }
   }
 
   for (const menu of panel.menus) {
@@ -252,7 +271,7 @@ async function deletePanel(guildId, panelId) {
 
 function buildPanelComponents(panel, panelId) {
   const rows = [];
-  for (const menu of panel.menus) {
+  for (const menu of (panel.menus || [])) {
     const select = new StringSelectMenuBuilder()
       .setCustomId(`gojo_ticket_select:${panelId}:${menu.id}`)
       .setPlaceholder(menu.placeholder.slice(0, 150))
@@ -270,6 +289,29 @@ function buildPanelComponents(panel, panelId) {
     }));
     rows.push(new ActionRowBuilder().addComponents(select));
   }
+
+  const styles = {
+    primary: ButtonStyle.Primary,
+    secondary: ButtonStyle.Secondary,
+    success: ButtonStyle.Success,
+    danger: ButtonStyle.Danger
+  };
+  const buttons = (panel.buttons || []).map(button => {
+    const item = new ButtonBuilder()
+      .setCustomId(`gojo_ticket_button:${panelId}:${button.id}`)
+      .setLabel(String(button.label).slice(0, 80))
+      .setStyle(styles[button.style] || ButtonStyle.Primary);
+    if (button.emoji) item.setEmoji(parseEmoji(
+      EMOJIS[button.emoji]
+        ? `<:${EMOJIS[button.emoji].name}:${EMOJIS[button.emoji].id}>`
+        : button.emoji
+    ));
+    return item;
+  });
+  for (let index = 0; index < buttons.length; index += 5) {
+    rows.push(new ActionRowBuilder().addComponents(buttons.slice(index, index + 5)));
+  }
+  if (rows.length > 5) throw new Error("O painel ultrapassa o limite de componentes do Discord.");
   return rows;
 }
 
@@ -480,7 +522,7 @@ async function sendLog(guild, config, description, files = []) {
   }).catch(() => null);
 }
 
-async function createTicket(interaction, panelId, menuId) {
+async function createTicket(interaction, panelId, menuId, buttonId = null) {
   const guild = interaction.guild;
   const user = interaction.user;
 
@@ -501,10 +543,10 @@ async function createTicket(interaction, panelId, menuId) {
   }
 
   const panel = config.panels[panelId];
-  const menu = panel?.menus.find(item => item.id === menuId);
-  const selected = menu?.options.find(
-    item => item.value === interaction.values[0]
-  );
+  const menu = menuId ? panel?.menus?.find(item => item.id === menuId) : null;
+  const selected = buttonId
+    ? panel?.buttons?.find(item => item.id === buttonId)
+    : menu?.options.find(item => item.value === interaction.values?.[0]);
 
   if (!selected) {
     return interaction.reply({
@@ -1162,6 +1204,12 @@ async function handleTicketInteraction(interaction) {
   if (!interaction.guild) return false;
 
   try {
+    if (interaction.isButton() && id.startsWith("gojo_ticket_button:")) {
+      const [, panelId, buttonId] = id.split(":");
+      await createTicket(interaction, panelId, null, buttonId);
+      return true;
+    }
+
     if (interaction.isStringSelectMenu()) {
       if (id.startsWith("gojo_ticket_select:")) {
         const [, panelId, menuId] = id.split(":");
