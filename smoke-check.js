@@ -215,6 +215,34 @@ async function runFunctionalChecks() {
     if (workCooldown.worked || workCooldown.remainingMs !== 60 * 60 * 1000) {
       throw new Error("O intervalo de duas horas do trabalho não foi respeitado.");
     }
+
+    await economy.configureEconomy(testGuildId, { enabled: false });
+    let dailyWhileDisabledRejected = false;
+    try {
+      await economy.claimDaily(testGuildId, "999999999999999993");
+    } catch (error) {
+      dailyWhileDisabledRejected = /desativada/.test(error.message);
+    }
+    if (!dailyWhileDisabledRejected) {
+      throw new Error("A recompensa diária foi liberada com a economia desativada.");
+    }
+    await economy.configureEconomy(testGuildId, { enabled: true });
+
+    let invalidEconomyLimitRejected = false;
+    try {
+      await economy.configureEconomy(testGuildId, { dailyAmount: 500, maxBalance: 100 });
+    } catch (error) {
+      invalidEconomyLimitRejected = /recompensa diária/.test(error.message);
+    }
+    if (!invalidEconomyLimitRejected) {
+      throw new Error("A configuração aceitou recompensa diária acima do saldo máximo.");
+    }
+    const economySettingsAfterInvalid = economy.getEconomyStatus(testGuildId);
+    if (economySettingsAfterInvalid.dailyAmount > economySettingsAfterInvalid.maxBalance) {
+      throw new Error("Uma configuração inválida alterou os valores da economia.");
+    }
+    console.log("[FUNCTIONAL OK] Economia desativada bloqueia daily e limites de saldo são validados.");
+
     const concurrentUser = "999999999999999995";
     const concurrentNow = Date.now() + 500000;
     const concurrentRewards = await Promise.all([
