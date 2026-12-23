@@ -27,6 +27,7 @@ const welcome = require("./welcome");
 const giveaways = require("./giveaways");
 const shop = require("./shop");
 const economy = require("./economy");
+const progression = require("./progression");
 const music = require("./music");
 const community = require("./community");
 const messageFormat = require("./message_format");
@@ -248,6 +249,10 @@ function helpMessage() {
     `\`z.ranking\` — Ver o top 10 de saldos.\n` +
     `\`z.extrato\` — Ver suas movimentações.\n` +
     `\`z.coins add/remove @usuário quantidade motivo\` — Administrar saldos.\n\n` +
+    `### Níveis e conquistas\n` +
+    `\`z.perfil [@usuário]\` — Ver nível, XP e conquistas.\n` +
+    `\`z.topnivel\` — Ranking de níveis.\n` +
+    `\`z.conquistas\` — Ver todas as conquistas.\n\n` +
     `### Painel global\n` +
     `\`z.painel\` — Abrir o Owner Panel.`
   );
@@ -1357,6 +1362,14 @@ async function handleUtilityCommand(message, command) {
   return false;
 }
 
+async function handleProgressionCommand(message,command){
+if(!message.guild){await send(message,v2("Níveis e conquistas funcionam dentro de servidores."));return true;}
+try{
+if(["perfil","nivel","nível"].includes(command)){const target=message.mentions.users.first()||message.author,p=progression.getProfile(message.guild.id,target.id),names=p.achievementDetails.map(a=>a.name);await send(message,v2(`## Perfil de ${target.username}\n**Nível:** ${p.level}\n**XP:** ${p.xp.toLocaleString("pt-BR")} / ${p.nextLevelXp.toLocaleString("pt-BR")}\n**XP total:** ${p.totalXp.toLocaleString("pt-BR")}\n**Conquistas:** ${p.achievements.length}/${progression.getAchievements().length}\n**Desbloqueadas:** ${names.length?names.join(", "):"Nenhuma conquista desbloqueada ainda."}`));return true;}
+if(command==="topnivel"){const r=progression.getLeaderboard(message.guild.id,10),rows=r.length?r.map((x,i)=>`**${i+1}.** <@${x.userId}> — nível ${x.level} · ${x.totalXp.toLocaleString("pt-BR")} XP`).join("\n"):"Ainda não há participantes no ranking.";await send(message,v2(`## Ranking de níveis\n${rows}`));return true;}
+if(command==="conquistas"){const all=progression.getAchievements(),p=progression.getProfile(message.guild.id,message.author.id),rows=all.map(a=>`${p.achievements.includes(a.id)?"✓":"○"} **${a.name}** — ${a.description}`).join("\n");await send(message,v2(`## Conquistas\n${rows}`));return true;}
+}catch(error){await send(message,v2(`${UI.alerta} ${String(error.message||"Não foi possível consultar seu progresso.").slice(0,700)}`));return true;}return false;}
+
 // COMANDOS DE PREFIXO
 
 async function handleCommunityCommand(message, command) {
@@ -1939,6 +1952,8 @@ async function handlePrefixMessage(message) {
     await handleCommunityCommand(message, command);
     return true;
   }
+
+  if (["perfil", "nivel", "nível", "topnivel", "conquistas"].includes(command)) { await handleProgressionCommand(message, command); return true; }
 
   if (["saldo", "carteira", "zcoins", "daily", "trabalhar", "work", "pagar", "transferir", "ranking", "topzcoins", "extrato", "coins"].includes(command)) {
     await handleEconomyCommand(message, command, args);

@@ -24,6 +24,7 @@ const modules = [
   "panels",
   "payments",
   "permissions",
+  "progression",
   "plans",
   "prefixes",
   "security",
@@ -223,6 +224,16 @@ async function runFunctionalChecks() {
       throw new Error("Recompensa de chat duplicada em mensagens simultâneas.");
     }
     console.log("[FUNCTIONAL OK] Trabalho com cooldown e proteção contra recompensas simultâneas.");
+
+    const progression = require("./progression");
+    const xpUser = "999999999999999996";
+    const xpResult = await progression.awardMessage(testGuildId,xpUser,"Mensagem de teste para ganhar experiência",Date.now()+900000);
+    if(!xpResult||xpResult.amount<10||xpResult.amount>15)throw Error("Recompensa de XP inválida.");
+    const xpDuplicate=await progression.awardMessage(testGuildId,xpUser,"Outra mensagem dentro do cooldown",Date.now()+900001);
+    if(xpDuplicate!==null)throw Error("Cooldown de XP não respeitado.");
+    const xpProfile=progression.getProfile(testGuildId,xpUser);
+    if(xpProfile.totalXp!==xpResult.amount||!xpProfile.achievements.includes("first_step"))throw Error("Perfil ou primeira conquista não foi salvo.");
+    console.log("[FUNCTIONAL OK] Recompensa de XP, cooldown, perfil e primeira conquista.");
 
     const defaultAI = ai.getGuildConfig(testGuildId);
     if (defaultAI.enabled !== true || defaultAI.mentionEnabled !== true) {

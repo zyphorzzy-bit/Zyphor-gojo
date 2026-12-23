@@ -15,6 +15,7 @@ const tickets = require("./tickets");
 const instagram = require("./instagram");
 const social = require("./social");
 const economy = require("./economy");
+const progression = require("./progression");
 
 function registerEvents(client) {
   client.on(Events.GuildMemberAdd, async member => {
@@ -199,6 +200,9 @@ function registerEvents(client) {
         client.emit("gojoPrefixMessage", message, prefix);
         return;
       }
+
+      await progression.awardMessage(message.guild.id, message.author.id, message.content)
+        .catch(error => console.error("[GOJO PROGRESSION] Recompensa de XP falhou:", error));
 
       await economy.rewardMessageActivity(
         message.guild.id,
