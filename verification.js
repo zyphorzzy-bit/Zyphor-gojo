@@ -94,6 +94,9 @@ async function publishPanel(guild, channelId) {
 
 async function updateConfig(guildId, changes) {
   const config = getConfig(guildId);
+  if (!config.enabled && !(changes && changes.enabled === true && Object.keys(changes).length === 1)) {
+    throw new Error("A verificação está desativada. Ative-a antes de alterar as configurações.");
+  }
 
   const allowed = [
     "enabled",
