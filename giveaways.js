@@ -15,18 +15,11 @@ const {
 const storage = require("./storage");
 const messageFormat = require("./message_format");
 const CUSTOM_EMOJIS = require("./emojis");
-const CUSTOM_EMOJIS = require("./emojis");
 
 const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL = MessageFlags.Ephemeral;
 
-const EMOJIS = {
-  festa: CUSTOM_EMOJIS.trofeu,
-  certo: CUSTOM_EMOJIS.positivo,
-  erro: CUSTOM_EMOJIS.alerta,
-  alerta: CUSTOM_EMOJIS.alerta,
-  load: CUSTOM_EMOJIS.raio
-};use strict";
+use strict";
 
 const {
   MessageFlags,
@@ -41,17 +34,17 @@ const {
 
 const storage = require("./storage");
 const messageFormat = require("./message_format");
-const CUSTOM_EMOJIS = require("./emojis");
 
 const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL = MessageFlags.Ephemeral;
 
+
 const EMOJIS = {
-  festa: "<a:festaz:1581024782609162270>",
-  certo: "<:certo:1580339742539522199>",
-  erro: "<:erro:1580339754694611015>",
-  alerta: "<:alerta:1580339737770721412>",
-  load: "<a:load:1580345338219471051>"
+  festa: CUSTOM_EMOJIS.trofeu,
+  certo: CUSTOM_EMOJIS.positivo,
+  erro: CUSTOM_EMOJIS.alerta,
+  alerta: CUSTOM_EMOJIS.alerta,
+  load: CUSTOM_EMOJIS.raio
 };
 
 function getConfig(guildId) {
