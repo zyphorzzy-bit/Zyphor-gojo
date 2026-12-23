@@ -37,8 +37,8 @@ const EMOJIS = require("./emojis");
 
 const UI = {
   online: EMOJIS.bolinha,
-  alerta: UI.alerta,
-  load: EMOJIS.raio
+  alerta: EMOJIS.alerta_novo,
+  load: EMOJIS.raio_novo
 };
 
 function v2(content, ephemeral = false) {
