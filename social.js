@@ -42,7 +42,8 @@ function detectAction(content) {
 
 async function getGif(action, actionKey) {
   const categories = storage.getData().global.gifCategories || [];
-  const category = categories.find(item => item.key === actionKey || item.key === action.endpoint);
+  const categoryKey = ({ abracar: "abraco", highfive: "highfive", acenar: "acenar", dancar: "danca", sorrir: "sorrir", assustar: "assustar", morder: "morder", nocautear: "nocautear", jogar: "jogar", piscar: "piscar", chorar: "chorar", cutucar: "cutucar", beijo: "beijo" })[actionKey] || actionKey;
+  const category = categories.find(item => item.key === categoryKey || item.key === action.endpoint);
   const customItems = Array.isArray(category?.items) ? category.items.filter(item => typeof item.url === "string" && /^https:\/\//i.test(item.url)) : [];
   if (customItems.length) {
     return customItems[Math.floor(Math.random() * customItems.length)].url;
