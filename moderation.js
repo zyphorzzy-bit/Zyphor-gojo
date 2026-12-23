@@ -35,14 +35,8 @@ async function configureAntiBan(guildId, changes = {}) {
     if (!allowed.has(key)) throw new Error("Campo anti-ban não permitido: " + key);
   }
 
-  // Com a proteção desligada, não é permitido alterar cargos ou opções.
-  // Primeiro é necessário reativar o módulo.
-  if (config.enabled === false) {
-    const onlyEnable = changes.enabled === true;
-    if (!onlyEnable) {
-      throw new Error("O anti-ban está desativado. Reative a proteção antes de alterar suas configurações.");
-    }
-  }
+  // A configuração pode ser editada mesmo com o anti-ban desligado.
+  // A proteção só atua quando enabled estiver true.
 
   if (changes.enabled !== undefined) {
     if (typeof changes.enabled !== "boolean") {
