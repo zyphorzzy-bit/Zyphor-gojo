@@ -18,6 +18,7 @@ const utils = require("./utils");
 const messageFormat = require("./message_format");
 const delivery = require("./delivery");
 const CUSTOM_EMOJIS = require("./emojis");
+const CUSTOM_EMOJIS = require("./emojis");
 
 const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL = MessageFlags.Ephemeral;
