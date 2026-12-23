@@ -248,6 +248,9 @@ async function transfer(guildId, senderId, receiverId, amount) {
 async function claimDaily(guildId, userId) {
   return withLock(`${guildId}:economy`, async () => {
     const economy = getEconomy(guildId);
+    if (!economy.settings.enabled) {
+      throw new Error("A economia está desativada neste servidor.");
+    }
     const account = getAccount(guildId, userId);
 
     const now = Date.now();
@@ -508,6 +511,30 @@ async function configureEconomy(guildId, changes = {}) {
     if (!allowed.has(key)) {
       throw new Error("Configuração não permitida: " + key);
     }
+  }
+
+  const nextMaxBalance = changes.maxBalance === undefined
+    ? settings.maxBalance
+    : Number(changes.maxBalance);
+  const nextDailyAmount = changes.dailyAmount === undefined
+    ? settings.dailyAmount
+    : Number(changes.dailyAmount);
+  const nextStartingBalance = changes.startingBalance === undefined
+    ? settings.startingBalance
+    : Number(changes.startingBalance);
+
+  if (
+    !Number.isSafeInteger(nextMaxBalance) || nextMaxBalance < 1 ||
+    !Number.isSafeInteger(nextDailyAmount) || nextDailyAmount < 0 ||
+    !Number.isSafeInteger(nextStartingBalance) || nextStartingBalance < 0
+  ) {
+    throw new Error("Valores de saldo, recompensa diária ou limite são inválidos.");
+  }
+  if (nextDailyAmount > nextMaxBalance) {
+    throw new Error("A recompensa diária não pode ultrapassar o limite máximo de saldo.");
+  }
+  if (nextStartingBalance > nextMaxBalance) {
+    throw new Error("O saldo inicial não pode ultrapassar o limite máximo de saldo.");
   }
 
   for (const key of ["enabled", "transferEnabled"]) {
