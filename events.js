@@ -29,6 +29,20 @@ function registerEvents(client) {
 
   client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
     try {
+      const oldRoles = oldMember.roles.cache.map(role => role.id);
+      const newRoles = newMember.roles.cache.map(role => role.id);
+      const addedRoles = newRoles.filter(id => !oldRoles.includes(id));
+      const removedRoles = oldRoles.filter(id => !newRoles.includes(id));
+      const nicknameChanged = oldMember.nickname !== newMember.nickname;
+      if (addedRoles.length || removedRoles.length || nicknameChanged) {
+        await logs.record(newMember.guild.id, "member_update", {
+          userId: newMember.id,
+          nicknameBefore: oldMember.nickname || "Sem apelido",
+          nicknameAfter: newMember.nickname || "Sem apelido",
+          rolesAdded: addedRoles.slice(0, 8).join(", ") || "Nenhum",
+          rolesRemoved: removedRoles.slice(0, 8).join(", ") || "Nenhum"
+        }).catch(() => null);
+      }
       const config = moderation.getAntiBanConfig(newMember.guild.id);
       if (!config.enabled || !config.protectedRoleId) return;
       const hadProtected = oldMember.roles.cache.has(config.protectedRoleId);
@@ -285,12 +299,28 @@ function registerEvents(client) {
   });
 
   client.on(Events.MessageDelete, async message => {
-    if (!message.guild || message.author?.bot) return;
-    await logs.publish(message.guild, "message_delete", "Mensagem apagada em #" + message.channel.id + " por " + (message.author?.tag || "usuário desconhecido"), { channelId: message.channel.id, userId: message.author?.id || null }).catch(() => null);
+    if (!message.guild) return;
+    if (message.partial) await message.fetch().catch(() => null);
+    if (message.author?.bot) return;
+    const content = String(message.content || "").trim();
+    const attachmentUrls = [...(message.attachments?.values?.() || [])].slice(0, 4).map(item => item.url);
+    await logs.publish(message.guild, "message_delete", "Uma mensagem foi removida em <#" + message.channel.id + ">.", {
+      channelId: message.channel.id,
+      userId: message.author?.id || null,
+      content: content ? content.slice(0, 900) : "Conteúdo não disponível (mensagem não estava em cache).",
+      attachments: attachmentUrls.join("\\n") || "Nenhum"
+    }).catch(() => null);
   });
   client.on(Events.MessageUpdate, async (oldMessage, newMessage) => {
-    if (!newMessage.guild || newMessage.author?.bot || oldMessage.content === newMessage.content) return;
-    await logs.publish(newMessage.guild, "message_edit", "Mensagem editada em #" + newMessage.channel.id + " por " + newMessage.author?.tag + "\nAntes: " + String(oldMessage.content || "indisponível").slice(0, 600) + "\nDepois: " + String(newMessage.content || "indisponível").slice(0, 600), { channelId: newMessage.channel.id, userId: newMessage.author?.id }).catch(() => null);
+    if (!newMessage.guild) return;
+    if (newMessage.partial) await newMessage.fetch().catch(() => null);
+    if (newMessage.author?.bot || oldMessage.content === newMessage.content) return;
+    await logs.publish(newMessage.guild, "message_edit", "Uma mensagem foi editada em <#" + newMessage.channel.id + ">.", {
+      channelId: newMessage.channel.id,
+      userId: newMessage.author?.id || null,
+      before: String(oldMessage.content || "Conteúdo anterior indisponível.").slice(0, 900),
+      after: String(newMessage.content || "Conteúdo novo indisponível.").slice(0, 900)
+    }).catch(() => null);
   });
   client.on(Events.ChannelCreate, async channel => { if (channel.guild) await logs.publish(channel.guild, "channel_create", "Canal criado: " + channel.name, { channelId: channel.id }).catch(() => null); });
   client.on(Events.ChannelDelete, async channel => { if (channel.guild) await logs.publish(channel.guild, "channel_delete", "Canal removido: " + channel.name, { channelId: channel.id }).catch(() => null); });
@@ -323,6 +353,13 @@ function registerEvents(client) {
     }
     const action = !oldState.channelId && newState.channelId ? "entrou na voz" : oldState.channelId && !newState.channelId ? "saiu da voz" : oldState.channelId !== newState.channelId ? "mudou de canal de voz" : null;
     if (action) await logs.publish(member.guild, "voice_update", member.user.tag + " " + action, { userId: member.id, from: oldState.channelId, to: newState.channelId }).catch(() => null);
+  });
+  client.on(Events.GuildUpdate, async (oldGuild, newGuild) => {
+    const changes = [];
+    if (oldGuild.name !== newGuild.name) changes.push("Nome: " + oldGuild.name + " → " + newGuild.name);
+    if (oldGuild.icon !== newGuild.icon) changes.push("Ícone do servidor alterado");
+    if (oldGuild.banner !== newGuild.banner) changes.push("Banner do servidor alterado");
+    if (changes.length) await logs.publish(newGuild, "guild_update", changes.join("\\n"), {}).catch(() => null);
   });
   client.on(Events.UserUpdate, async (oldUser, newUser) => { await usernameSniper.handleUserUpdate(oldUser, newUser, client); });
   client.on(Events.InteractionCreate, async interaction => {
