@@ -522,15 +522,15 @@ router.get("/public/checkout/:orderId", async (req, res) => {
       return res.status(400).json({ success: false, error: "Checkout inválido." });
     }
     const order = storage.getOrder(orderId);
-    if (!order || order.type !== "vip" || order.paymentProvider !== "wyvipay") {
+    if (!order || order.type !== "vip" || order.paymentProvider !== "a4therpay") {
       return res.status(404).json({ success: false, error: "Checkout não encontrado." });
     }
-    if (!order.wyvi?.pixCode) {
+    if (!order.a4therpay?.pixCode) {
       return res.status(409).json({ success: false, error: "Os dados Pix ainda não estão disponíveis." });
     }
-    if (order.paymentStatus === "pending" && order.wyvi?.createdAt) {
-      const createdAt = new Date(order.wyvi.createdAt).getTime();
-      const providerExpiry = new Date(order.wyvi.expiresAt || "").getTime();
+    if (order.paymentStatus === "pending" && order.a4therpay?.createdAt) {
+      const createdAt = new Date(order.a4therpay.createdAt).getTime();
+      const providerExpiry = new Date(order.a4therpay.expiresAt || "").getTime();
       const deadline = Number.isFinite(providerExpiry) && providerExpiry > 0 ? providerExpiry : createdAt + 300000;
       if (Number.isFinite(createdAt) && Date.now() >= deadline) {
         order.paymentStatus = "expired";
@@ -546,9 +546,9 @@ router.get("/public/checkout/:orderId", async (req, res) => {
       plan: "VIP",
       duration: Number(order.planDays || 30),
       amount: Number(order.totalCents || 0) / 100,
-      pixCode: order.wyvi.pixCode,
-      qrCode: order.wyvi.qrCode || null,
-      expiresAt: order.wyvi.expiresAt || null,
+      pixCode: order.a4therpay.pixCode,
+      qrCode: order.a4therpay.qrCode || null,
+      expiresAt: order.a4therpay.expiresAt || null,
       paymentStatus: order.paymentStatus || "pending",
       vipActivated: order.vipActivated === true,
       roleDeliveryStatus: order.roleDeliveryStatus || "not_configured",
@@ -578,9 +578,9 @@ router.get("/orders/:orderId/status", async (req, res) => {
         storage.getServer(String(order.guildId)).planRoleId) {
       await payments.assignVipRole(order, getDiscordClient(req));
     }
-    if (order.paymentStatus === "pending" && order.wyvi?.createdAt) {
-      const createdAt = new Date(order.wyvi.createdAt).getTime();
-      const providerExpiry = new Date(order.wyvi.expiresAt || "").getTime();
+    if (order.paymentStatus === "pending" && order.a4therpay?.createdAt) {
+      const createdAt = new Date(order.a4therpay.createdAt).getTime();
+      const providerExpiry = new Date(order.a4therpay.expiresAt || "").getTime();
       const deadline = Number.isFinite(providerExpiry) && providerExpiry > 0
         ? providerExpiry
         : createdAt + 300000;
@@ -1473,7 +1473,7 @@ router.put(
   }
 );
 
-/* CHECKOUT VIP - PIX WYVI PAY */
+/* CHECKOUT VIP - PIX A4THERPAY PAY */
 
 router.post(
   "/servers/:guildId/vip/checkout",
@@ -1506,9 +1506,9 @@ router.post(
           String(order.guildId) === String(req.guildId) &&
           String(order.userId) === String(req.discordUserId) &&
           order.paymentStatus === "pending" &&
-          order.paymentProvider === "wyvipay" &&
-          order.wyvi?.txid &&
-          order.wyvi?.pixCode
+          order.paymentProvider === "a4therpay" &&
+          order.a4therpay?.txid &&
+          order.a4therpay?.pixCode
         )
         .sort((a, b) =>
           new Date(b.createdAt || 0).getTime() -
@@ -1517,10 +1517,10 @@ router.post(
 
       if (existingOrder) {
         const createdAt = new Date(
-          existingOrder.wyvi.createdAt || existingOrder.createdAt
+          existingOrder.a4therpay.createdAt || existingOrder.createdAt
         ).getTime();
         const providerExpiry = new Date(
-          existingOrder.wyvi.expiresAt || ""
+          existingOrder.a4therpay.expiresAt || ""
         ).getTime();
         const expiresAt = Number.isFinite(providerExpiry) && providerExpiry > 0
           ? providerExpiry
@@ -1542,9 +1542,9 @@ router.post(
             duration: Number(existingOrder.planDays),
             amount: Number(existingOrder.totalCents) / 100,
             totalCents: Number(existingOrder.totalCents),
-            pixCode: existingOrder.wyvi.pixCode,
-            qrCode: existingOrder.wyvi.qrCode || null,
-            expiresAt: existingOrder.wyvi.expiresAt || new Date(expiresAt).toISOString()
+            pixCode: existingOrder.a4therpay.pixCode,
+            qrCode: existingOrder.a4therpay.qrCode || null,
+            expiresAt: existingOrder.a4therpay.expiresAt || new Date(expiresAt).toISOString()
           });
         }
 
@@ -1580,7 +1580,7 @@ router.post(
         status: "created",
         paymentStatus: "pending",
         deliveryStatus: "pending",
-        paymentProvider: "wyvipay",
+        paymentProvider: "a4therpay",
         createdAt: new Date().toISOString()
       };
 
@@ -1611,7 +1611,7 @@ router.post(
       const errorMessage = typeof error?.message === "string" &&
         error.message.trim() && error.message !== "[object Object]"
         ? error.message.trim()
-        : "Falha ao gerar cobrança Pix. A resposta da Wyvi não trouxe uma mensagem legível.";
+        : "Falha ao gerar cobrança Pix. A resposta da A4therPay não trouxe uma mensagem legível.";
       console.error("[VIP CHECKOUT]", {
         message: errorMessage,
         httpStatus: error?.httpStatus || null,
@@ -1621,7 +1621,7 @@ router.post(
         success: false,
         error: errorMessage,
         diagnostic: {
-          stage: "wyvi_pix_charge",
+          stage: "a4therpay_pix_charge",
           httpStatus: error?.httpStatus || null,
           providerCode: error?.providerCode || null
         }
@@ -2140,13 +2140,13 @@ async function startApiServer(client, options = {}) {
   app.locals.discordClient = client;
 
   app.post(
-    "/api/webhooks/wyvi",
+    "/api/webhooks/a4therpay",
     express.raw({ type: "application/json", limit: 100000 }),
     async (req, res) => {
       try {
         await payments.handleWebhookRequest(req, res, client);
       } catch (error) {
-        console.error("[WYVI WEBHOOK]", error);
+        console.error("[A4THERPAY WEBHOOK]", error);
 
         if (!res.headersSent) {
           res.status(500).json({
