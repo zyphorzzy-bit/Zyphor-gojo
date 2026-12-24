@@ -245,7 +245,7 @@ function helpMessage() {
     `### Economia ZCoins\n` +
     `\`z.saldo [@usuário]\` — Consultar carteira.\n` +
     `\`z.daily\` — Resgatar recompensa diária.\n` +
-    `\`z.trabalhar\` — Fazer um trabalho e receber ZCoins (2h de intervalo).\n` +
+    `\`z.trabalhar\` — Fazer um trabalho e receber ZCoins (uma vez a cada 24 horas).\n` +
     `\`z.pagar @usuário quantidade\` — Transferir ZCoins.\n` +
     `\`z.ranking\` — Ver o top 10 de saldos.\n` +
     `\`z.extrato\` — Ver suas movimentações.\n` +
