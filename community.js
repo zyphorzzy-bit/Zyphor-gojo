@@ -67,6 +67,36 @@ function addReputation(userId, amount, reason = "Interação comunitária") {
   return member;
 }
 
+async function giveReputation(guildId, giverId, receiverId, now = Date.now()) {
+  if (!guildId || !giverId || !receiverId) throw new Error("Servidor e participantes são obrigatórios.");
+  if (String(giverId) === String(receiverId)) throw new Error("Você não pode dar reputação a si mesmo.");
+  const db = getDatabase();
+  db.reputationClaims ||= {};
+  db.reputationClaims[String(guildId)] ||= {};
+  const claims = db.reputationClaims[String(guildId)];
+  const lastGivenAt = Number(claims[String(giverId)]) || 0;
+  const cooldownMs = 24 * 60 * 60 * 1000;
+  const remainingMs = cooldownMs - (now - lastGivenAt);
+  if (remainingMs > 0) {
+    const hours = Math.ceil(remainingMs / 3600000);
+    throw new Error("Você já deu reputação hoje. Tente novamente em aproximadamente " + hours + " hora(s).");
+  }
+  const member = getMember(String(receiverId));
+  member.reputation = Math.max(0, Number(member.reputation) || 0) + 1;
+  member.history ||= [];
+  member.history.push({
+    id: createId("rep"),
+    amount: 1,
+    giverId: String(giverId),
+    guildId: String(guildId),
+    reason: "Reputação diária",
+    createdAt: now
+  });
+  claims[String(giverId)] = now;
+  await storage.save();
+  return { member, reputation: member.reputation, cooldownMs };
+}
+
 function createTrade({
   guildId,
   creatorId,
@@ -401,6 +431,7 @@ module.exports = {
   getDatabase,
   getMember,
   addReputation,
+  giveReputation,
   createTrade,
   respondTrade,
   completeTrade,
