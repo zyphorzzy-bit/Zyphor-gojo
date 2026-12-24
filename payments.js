@@ -120,11 +120,20 @@ async function createPixCharge(orderId) {
     throw new Error("Valor do pedido inválido para a A4therPay (mínimo R$ 1,00 e máximo R$ 3.000,00).");
   }
   if (order.a4therpay?.chargeId && order.a4therpay?.pixCode) {
+    // Gera e persiste o QR quando a cobrança antiga só possui o copia e cola.
+    if (!order.a4therpay.qrCode) {
+      order.a4therpay.qrCode = await QRCode.toDataURL(order.a4therpay.pixCode, {
+        errorCorrectionLevel: "H",
+        margin: 2,
+        width: 400
+      });
+      await storage.setOrder(order.id, order);
+    }
     return {
       orderId: order.id,
       txid: order.a4therpay.chargeId,
       pixCode: order.a4therpay.pixCode,
-      qrCode: order.a4therpay.qrCode || await QRCode.toDataURL(order.a4therpay.pixCode, { errorCorrectionLevel: "M", margin: 2, width: 320 }),
+      qrCode: order.a4therpay.qrCode,
       expiresAt: order.a4therpay.expiresAt || null
     };
   }
