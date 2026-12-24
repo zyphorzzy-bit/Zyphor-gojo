@@ -55,7 +55,7 @@ function clean(value, max = 500) {
 function makeIdempotencyKey(orderId) {
   const id = clean(orderId, 80).replace(/[^a-zA-Z0-9_-]/g, "");
   if (!id) throw new Error("ID do pedido inválido.");
-  return `gojo-${id}`.slice(0, 120);
+  return id;
 }
 
 async function apiRequest(path, options = {}) {
@@ -387,7 +387,7 @@ async function handlePaymentEvent(event, client) {
       String(order.a4therpay.chargeId) !== String(charge.id || "")) {
     throw new Error("Identificador da cobrança A4therPay não corresponde ao pedido.");
   }
-  const amount = Number(charge.amount_cents ?? charge.amount_cents);
+  const amount = Number(charge.amount_cents);
   if (Number.isFinite(amount) && amount !== Number(order.totalCents)) {
     throw new Error("Valor do pagamento A4therPay não corresponde ao pedido.");
   }
