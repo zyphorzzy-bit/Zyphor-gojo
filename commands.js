@@ -1377,25 +1377,68 @@ if(command==="conquistas"){const all=progression.getAchievements(),p=progression
 
 async function handleCardsCommand(message, command, args) {
  if (!message.guild) { await send(message, v2("As cartas funcionam dentro de servidores.")); return true; }
+ const rarityStyle = {
+  "Comum": { icon: "◇", label: "COMUM" },
+  "Rara": { icon: "✦", label: "RARA" },
+  "Épica": { icon: "✧", label: "ÉPICA" },
+  "Lendária": { icon: "♛", label: "LENDÁRIA" },
+  "Mítica": { icon: "✺", label: "MÍTICA" }
+ };
+ const cardLine = card => {
+  const style = rarityStyle[card.rarity] || rarityStyle.Comum;
+  return "╭━━━━━━━━━━━━━━━━━━━━╮\n" +
+   "  " + style.icon + " **" + style.label + "**  ·  **PODER " + card.power + "**\n" +
+   "  **" + card.name + "**\n" +
+   "  *" + card.series + "*\n" +
+   "  " + style.icon + " Carta adicionada à coleção\n" +
+   "╰━━━━━━━━━━━━━━━━━━━━╯";
+ };
  try {
   if (command === "pacotes") {
-   const rows = cards.getPacks().map(p => "**" + p.name + "** — " + p.price.toLocaleString("pt-BR") + " ZCoins · 4 cartas garantidas").join("\n");
-   await send(message, v2("## Pacotes de cartas\n" + rows + "\n\nUse z.abrirpacote básico ou z.abrirpacote avançado. Os conteúdos são fixos, sem sorteio pago."));
+   const rows = cards.getPacks().map(p =>
+    (p.id === "basico" ? "▰" : "◆") + " **" + p.name + "**\n" +
+    "  " + p.price.toLocaleString("pt-BR") + " ZCoins  ·  4 cartas garantidas"
+   ).join("\n\n");
+   await send(message, v2("## ✦ ZYPhor Card Vault\n**Escolha seu pacote e revele sua coleção.**\n\n" + rows +
+    "\n\n`z.abrirpacote básico`\n`z.abrirpacote avançado`\n\n*Cada pacote mostra exatamente as quatro cartas listadas na abertura.*"));
    return true;
   }
   if (command === "cartas") {
    const target = message.mentions.users.first() || message.author;
    const collection = cards.getCollection(message.guild.id, target.id);
    const stats = cards.getCollectionStats(message.guild.id, target.id);
-   const rows = collection.length ? collection.map(card => "• **" + card.name + "** · " + card.rarity + " · Poder " + card.power + " · x" + card.quantity).join("\n") : "A coleção ainda está vazia. Consulte z.pacotes.";
-   await send(message, v2("## Coleção de " + target.username + "\n**Cartas únicas:** " + stats.unique + "/" + stats.catalogSize + "\n**Cartas totais:** " + stats.total + "\n**Pacotes abertos:** " + stats.packsOpened + "\n\n" + rows));
+   const rows = collection.length
+    ? collection.map(card => cardLine(card) + "\n**Quantidade:** x" + card.quantity).join("\n\n")
+    : "╭━━━━━━━━━━━━━━━━━━━━╮\n  Sua vitrine ainda está vazia.\n  Abra seu primeiro pacote em `z.pacotes`.\n╰━━━━━━━━━━━━━━━━━━━━╯";
+   await send(message, v2("## ✦ Coleção de " + target.username +
+    "\n**" + stats.unique + "/" + stats.catalogSize + "** cartas únicas  ·  **" + stats.total + "** no total" +
+    "\n**Pacotes abertos:** " + stats.packsOpened + "\n\n" + rows));
    return true;
   }
   if (command === "abrirpacote") {
    const packId = (args[0] || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
    const result = await cards.openPack(message.guild.id, message.author.id, packId);
-   const rows = result.cards.map(card => "• **" + card.name + "** · " + card.rarity + " · Poder " + card.power).join("\n");
-   await send(message, v2("## Pacote aberto: " + result.pack + "\n**Custo:** " + result.price.toLocaleString("pt-BR") + " ZCoins\n**Cartas recebidas:**\n" + rows + "\n\nSua coleção foi atualizada. Consulte com z.cartas."));
+   const revealMessage = await send(message, v2(
+    "## ✦ ZYPhor Card Vault\n" +
+    "╭━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n       **PACOTE LACRADO**\n       " + result.pack.toUpperCase() + "\n       ◈ ◈ ◈ ◈\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n" +
+    "O lacre está se rompendo...\n\n**Custo:** " + result.price.toLocaleString("pt-BR") + " ZCoins\n**Reveladas:** 0/4"
+   ));
+   for (let index = 0; index < result.cards.length; index++) {
+    await new Promise(resolve => setTimeout(resolve, 850));
+    const revealed = result.cards.slice(0, index + 1);
+    const hidden = result.cards.length - revealed.length;
+    const content = "## ✦ Abertura de " + result.pack +
+     "\n**" + (index + 1) + "/4 cartas reveladas**\n\n" +
+     revealed.map(cardLine).join("\n\n") +
+     (hidden ? "\n\n" + Array.from({ length: hidden }, () => "╭━━━━━━━━━━━━━━━━━━━━╮\n       ░  CARTA OCULTA  ░\n╰━━━━━━━━━━━━━━━━━━━━╯").join("\n") : "");
+    await revealMessage.edit(v2(content));
+   }
+   await new Promise(resolve => setTimeout(resolve, 500));
+   await revealMessage.edit(v2(
+    "## ✦ PACOTE CONCLUÍDO\n**" + result.pack + "**  ·  **4/4 cartas reveladas**\n\n" +
+    result.cards.map(cardLine).join("\n\n") +
+    "\n\n" + UI.online + " **Coleção atualizada!** Use `z.cartas` para ver sua vitrine."
+   ));
    return true;
   }
  } catch (error) {
