@@ -506,7 +506,8 @@ function buildTicketWelcome(record) {
 
 async function sendLog(guild, config, description, files = []) {
   await logs.publish(guild, "ticket_activity", String(description).slice(0, 3000), {}).catch(error => console.error("[GOJO TICKETS LOGS]", error));
-  if (!config.logChannelId) return;
+  const centralLogChannelId = logs.getChannel(guild.id, "tickets");
+  if (!config.logChannelId || String(config.logChannelId) === String(centralLogChannelId || "")) return;
 
   const channel = await guild.channels
     .fetch(config.logChannelId)
