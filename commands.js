@@ -2038,6 +2038,46 @@ async function handlePrefixMessage(message) {
     return true;
   }
 
+  if (["adcemoji", "adicionar-emojis", "rememoji", "remover-emoji", "emojis"].includes(command)) {
+    if (!isOwner(message.author.id)) {
+      await send(message, v2(`${UI.alerta} Apenas o proprietário global pode alterar a coleção de emojis do Gojo.`));
+      return true;
+    }
+    const settings = storage.getGlobal().settings;
+    settings.customEmojis ??= {};
+    if (command === "emojis") {
+      const entries = Object.entries(settings.customEmojis);
+      const list = entries.length ? entries.map(([name, emoji]) => `• **${name}** — ${emoji}`).join("\\n") : "Nenhum emoji personalizado cadastrado.";
+      await send(message, v2(`## ${EMOJIS.addemojis} Emojis personalizados do Gojo\\n${list}`));
+      return true;
+    }
+    const name = String(args[0] || "").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 32);
+    if (!name) {
+      await send(message, v2("Use: `z.adcemoji nome <:emoji:id>` ou `z.rememoji nome`."));
+      return true;
+    }
+    if (command === "rememoji" || command === "remover-emoji") {
+      if (!settings.customEmojis[name]) {
+        await send(message, v2(`${UI.alerta} Não encontrei o emoji **${name}**.`));
+        return true;
+      }
+      delete settings.customEmojis[name];
+      await storage.save();
+      await send(message, v2(`${EMOJIS.certo} Emoji **${name}** removido da coleção global.`));
+      return true;
+    }
+    const emoji = args[1];
+    const match = String(emoji || "").match(/^<a?:[A-Za-z0-9_]{2,32}:(\\d{17,20})>$/);
+    if (!match) {
+      await send(message, v2("Envie um emoji personalizado válido. Exemplo: `z.adcemoji moedas <:moedas:123456789012345678>`."));
+      return true;
+    }
+    settings.customEmojis[name] = emoji;
+    await storage.save();
+    await send(message, v2(`${EMOJIS.certo} Emoji **${name}** cadastrado: ${emoji}\\nRegistro salvo permanentemente no `data.json`.`));
+    return true;
+  }
+
   if (["cartas", "pacotes", "abrirpacote"].includes(command)) { await handleCardsCommand(message, command, args); return true; }
 
   if (["perfil", "nivel", "nível", "topnivel", "conquistas"].includes(command)) { await handleProgressionCommand(message, command); return true; }
@@ -2072,6 +2112,17 @@ async function handlePrefixMessage(message) {
 // SLASH COMMANDS
 
 const slashCommands = [
+  new SlashCommandBuilder()
+    .setName("emoji")
+    .setDescription("Gerenciar a coleção global de emojis do Gojo")
+    .addSubcommand(sub => sub.setName("adicionar").setDescription("Cadastrar um emoji personalizado")
+      .addStringOption(option => option.setName("nome").setDescription("Nome curto para o emoji").setRequired(true))
+      .addStringOption(option => option.setName("emoji").setDescription("Emoji personalizado do Discord").setRequired(true)))
+    .addSubcommand(sub => sub.setName("remover").setDescription("Remover um emoji cadastrado")
+      .addStringOption(option => option.setName("nome").setDescription("Nome cadastrado").setRequired(true)))
+    .addSubcommand(sub => sub.setName("listar").setDescription("Listar emojis cadastrados"))
+    .setDMPermission(false),
+
   new SlashCommandBuilder()
     .setName("config")
     .setDescription("Abrir a configuração do Gojo neste servidor")
@@ -2120,6 +2171,42 @@ const slashCommands = [
 
 async function handleSlashInteraction(interaction) {
   if (!interaction.isChatInputCommand()) return false;
+
+  if (interaction.commandName === "emoji") {
+    if (!isOwner(interaction.user.id)) {
+      await replyV2(interaction, `${UI.alerta} Apenas o proprietário global pode alterar a coleção de emojis do Gojo.`);
+      return true;
+    }
+    const settings = storage.getGlobal().settings;
+    settings.customEmojis ??= {};
+    const action = interaction.options.getSubcommand();
+    if (action === "listar") {
+      const entries = Object.entries(settings.customEmojis);
+      const list = entries.length ? entries.map(([name, emoji]) => `• **${name}** — ${emoji}`).join("\\n") : "Nenhum emoji personalizado cadastrado.";
+      await replyV2(interaction, `## ${EMOJIS.addemojis} Emojis personalizados do Gojo\\n${list}`);
+      return true;
+    }
+    const name = interaction.options.getString("nome", true).toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 32);
+    if (action === "remover") {
+      if (!settings.customEmojis[name]) {
+        await replyV2(interaction, `${UI.alerta} Não encontrei o emoji **${name}**.`);
+        return true;
+      }
+      delete settings.customEmojis[name];
+      await storage.save();
+      await replyV2(interaction, `${EMOJIS.certo} Emoji **${name}** removido da coleção global.`);
+      return true;
+    }
+    const emoji = interaction.options.getString("emoji", true);
+    if (!/^<a?:[A-Za-z0-9_]{2,32}:\\d{17,20}>$/.test(emoji)) {
+      await replyV2(interaction, "Envie um emoji personalizado válido do Discord, no formato <:nome:id>.");
+      return true;
+    }
+    settings.customEmojis[name] = emoji;
+    await storage.save();
+    await replyV2(interaction, `${EMOJIS.certo} Emoji **${name}** cadastrado: ${emoji}\\nRegistro salvo no `data.json`.`);
+    return true;
+  }
 
   if (["abrir", "cartas", "pacotes"].includes(interaction.commandName)) {
     if (!interaction.guild) {
