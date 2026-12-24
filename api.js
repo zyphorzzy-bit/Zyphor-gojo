@@ -1137,7 +1137,7 @@ router.put(
         if (!body.channels || typeof body.channels !== "object" || Array.isArray(body.channels)) throw new Error("Canais de log inválidos.");
         for (const [key, id] of Object.entries(body.channels)) {
           const channel = typeof id === "string" ? req.guild.channels.cache.get(id) : null;
-          if (!["messages", "members", "moderation", "server", "voice", "security"].includes(key) || !(channel?.isTextBased?.() || channel?.type === 15 || channel?.type === 16) || channel.isThread?.()) throw new Error("Selecione um canal de texto ou fórum válido para os logs.");
+          if (!["messages", "members", "moderation", "server", "voice", "security", "economy", "tickets"].includes(key) || (id !== null && (!(channel?.isTextBased?.() || channel?.type === 15 || channel?.type === 16) || channel.isThread?.()))) throw new Error("Selecione um canal de texto ou fórum válido para os logs.");
         }
         updates.channels = body.channels;
       }
