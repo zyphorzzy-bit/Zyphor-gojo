@@ -431,7 +431,7 @@ async function work(guildId, userId, now = Date.now()) {
     if (!economy.settings.enabled) throw new Error("A economia está desativada neste servidor.");
 
     const account = getAccount(guildId, userId);
-    const cooldownMs = 2 * 60 * 60 * 1000;
+    const cooldownMs = 24 * 60 * 60 * 1000;
     const lastWork = account.workClaimedAt ? new Date(account.workClaimedAt).getTime() : 0;
     const remainingMs = cooldownMs - (now - lastWork);
     if (remainingMs > 0) {
