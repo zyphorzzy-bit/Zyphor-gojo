@@ -37,7 +37,8 @@ function createQueue(guildId, voiceChannel, textChannel) {
     channelId: voiceChannel.id,
     guildId,
     adapterCreator: voiceChannel.guild.voiceAdapterCreator,
-    selfDeaf: true
+    selfDeaf: false,
+    selfMute: false
   });
 
   const queue = {
@@ -272,10 +273,28 @@ async function playNext(guildId) {
     resource.volume.setVolume(queue.volume);
 
     queue.current = song;
-    queue.playing = true;
-
+    queue.playing = false;
     queue.paused = false;
+
+    // Só marca como tocando quando o player realmente começa a enviar áudio.
+    const started = new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        queue.player.removeListener(AudioPlayerStatus.Playing, onPlaying);
+        reject(new Error("O áudio foi carregado, mas o player não começou a reproduzir em 15 segundos."));
+      }, 15000);
+      timeout.unref?.();
+      const onPlaying = () => {
+        clearTimeout(timeout);
+        queue.player.removeListener(AudioPlayerStatus.Playing, onPlaying);
+        resolve();
+      };
+      queue.player.once(AudioPlayerStatus.Playing, onPlaying);
+      if (queue.player.state.status === AudioPlayerStatus.Playing) onPlaying();
+    });
+
     queue.player.play(resource);
+    await started;
+    queue.playing = true;
     await updatePlayerPanel(queue);
 
     return song;
@@ -284,7 +303,7 @@ async function playNext(guildId) {
     queue.current = null;
     queue.playing = false;
     await queue.textChannel?.send({
-      content: "Não consegui reproduzir **" + String(song.title || "essa música").slice(0, 150) + "**. O áudio da fonte falhou ou não está disponível. Vou tentar a próxima da fila.",
+      content: "Não consegui iniciar o áudio de **" + String(song.title || "essa música").slice(0, 150) + "**. Detalhe: " + String(error?.message || "fonte indisponível").slice(0, 250) + ". Vou tentar a próxima música.",
       allowedMentions: { parse: [] }
     }).catch(() => null);
     return playNext(guildId);
