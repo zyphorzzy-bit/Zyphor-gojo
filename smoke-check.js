@@ -293,14 +293,7 @@ async function runFunctionalChecks() {
     }
     console.log("[FUNCTIONAL OK] IA ativada por padrão em servidores novos.");
 
-    await security.configure(testGuildId, {
-      enabled: false,
-      blockedWords: {
-        enabled: false,
-        words: ["teste inicial"],
-        action: "warn"
-      }
-    });
+    await security.configure(testGuildId, { enabled: false });
 
     let securityEditWhileDisabledRejected = false;
     try {
