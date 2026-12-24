@@ -9,15 +9,17 @@ const CHANNELS = {
   moderation: "moderacao",
   server: "servidor",
   voice: "voz",
-  security: "seguranca"
+  security: "seguranca",
+  economy: "economia",
+  tickets: "tickets"
 };
 
 const EVENT_LABELS = {
   message_delete: "Mensagem apagada",
   message_edit: "Mensagem editada",
-  member_join: "Entrada de membro",
-  member_leave: "Saída de membro",
-  member_update: "Perfil de membro atualizado",
+  member_join: "Membro entrou",
+  member_leave: "Membro saiu",
+  member_update: "Perfil do membro atualizado",
   moderation_ban: "Banimento aplicado",
   moderation_kick: "Expulsão aplicada",
   moderation_timeout: "Timeout aplicado",
@@ -25,51 +27,72 @@ const EVENT_LABELS = {
   moderation_warn: "Advertência aplicada",
   moderation_purge: "Limpeza de mensagens",
   moderation_clear_warnings: "Advertências removidas",
-  moderation_dm_failed: "Falha ao enviar mensagem privada",
+  moderation_dm_failed: "Falha no aviso por DM",
+  security_detection: "Proteção detectou uma infração",
   security_blocked_word: "Palavra bloqueada",
   security_spam: "Spam detectado",
   security_link: "Link bloqueado",
-  security_action_applied: "Ação de segurança aplicada",
-  security_action_failed: "Falha na ação de segurança",
-  security_delete_failed: "Falha ao remover mensagem",
+  security_action_applied: "Ação automática aplicada",
+  security_action_failed: "Falha na ação automática",
+  security_delete_failed: "Falha ao apagar mensagem",
+  security_role_restored: "Cargo protegido restaurado",
   welcome_sent: "Boas-vindas enviadas",
   goodbye_sent: "Despedida enviada",
+  welcome_error: "Falha nas boas-vindas",
+  goodbye_error: "Falha na despedida",
   voice_update: "Movimentação em chamada",
-  economy_voice_reward: "Recompensa de chamada",
+  economy_voice_reward: "Recompensa de atividade em voz",
+  economy_message_reward: "Recompensa de atividade no chat",
+  economy_daily: "Recompensa diária",
+  economy_work: "Recompensa de trabalho",
+  economy_purchase: "Compra na loja",
+  economy_transfer: "Transferência de ZCoins",
+  ticket_create: "Ticket aberto",
+  ticket_claim: "Ticket assumido",
+  ticket_close: "Ticket fechado",
+  ticket_delete: "Ticket removido",
+  ticket_transcript: "Transcrição do ticket gerada",
   channel_create: "Canal criado",
   channel_delete: "Canal removido",
+  channel_update: "Canal atualizado",
   role_create: "Cargo criado",
   role_delete: "Cargo removido",
+  role_update: "Cargo atualizado",
   guild_update: "Servidor atualizado",
   emoji_update: "Emojis atualizados",
   sticker_update: "Figurinhas atualizadas"
 };
 
-const DEFAULT_TYPES = {
-  messages: true,
-  members: true,
-  moderation: true,
-  server: true,
-  voice: true,
-  security: true
-};
+const DEFAULT_TYPES = Object.fromEntries(Object.keys(CHANNELS).map(key => [key, true]));
 
 const FIELD_LABELS = {
   userId: "Membro",
+  authorId: "Autor",
   targetId: "Alvo",
   moderatorId: "Responsável",
   channelId: "Canal",
   roleId: "Cargo",
   reason: "Motivo",
-  action: "Ação",
+  action: "Ação executada",
   duration: "Duração",
   amount: "Quantidade",
+  balance: "Saldo após evento",
   deleted: "Mensagens removidas",
   failed: "Falhas",
   from: "Origem",
   to: "Destino",
   error: "Detalhe do erro",
-  messageId: "ID da mensagem"
+  messageId: "ID da mensagem",
+  detection: "Detecção",
+  punishment: "Punição",
+  incidentId: "Incidente",
+  ticketId: "Ticket",
+  category: "Categoria",
+  status: "Status",
+  before: "Antes",
+  after: "Depois",
+  content: "Conteúdo",
+  attachments: "Anexos"
 };
 
 const COLORS = {
@@ -78,7 +101,20 @@ const COLORS = {
   moderation: 0xD96B75,
   server: 0x35BFD0,
   voice: 0x8193B2,
-  security: 0xD7A34B
+  security: 0xD7A34B,
+  economy: 0x55B9A5,
+  tickets: 0x6C9FD0
+};
+
+const GROUP_LABELS = {
+  messages: "MENSAGENS",
+  members: "MEMBROS",
+  moderation: "MODERAÇÃO",
+  server: "SERVIDOR",
+  voice: "VOZ",
+  security: "SEGURANÇA",
+  economy: "ECONOMIA",
+  tickets: "TICKETS"
 };
 
 function getConfig(guildId) {
@@ -97,12 +133,13 @@ function getConfig(guildId) {
     };
   }
   const config = server.logs;
-  config.channels ||= {};
+  config.channels = config.channels && typeof config.channels === "object" ? config.channels : {};
   if (!Array.isArray(config.createdChannels)) config.createdChannels = Object.values(config.channels).filter(Boolean);
   config.enabledTypes = { ...DEFAULT_TYPES, ...(config.enabledTypes || {}) };
   config.accessRoleIds = Array.isArray(config.accessRoleIds) ? config.accessRoleIds : [];
   config.ignoredChannels = Array.isArray(config.ignoredChannels) ? config.ignoredChannels : [];
   config.history = Array.isArray(config.history) ? config.history : [];
+  config.retentionDays = Number.isInteger(Number(config.retentionDays)) ? Math.max(1, Math.min(365, Number(config.retentionDays))) : 30;
   return config;
 }
 
@@ -111,13 +148,18 @@ async function configure(guildId, changes = {}) {
   if (typeof changes.enabled === "boolean") config.enabled = changes.enabled;
   if (changes.channels && typeof changes.channels === "object") {
     for (const [key, id] of Object.entries(changes.channels)) {
-      if (!Object.prototype.hasOwnProperty.call(CHANNELS, key) || typeof id !== "string") throw new Error("Canal de log inválido.");
-      config.channels[key] = id;
+      if (!Object.prototype.hasOwnProperty.call(CHANNELS, key) || (id !== null && typeof id !== "string")) {
+        throw new Error("Canal de log inválido.");
+      }
+      if (id) config.channels[key] = id;
+      else delete config.channels[key];
     }
   }
   if (changes.enabledTypes && typeof changes.enabledTypes === "object") {
     for (const [key, value] of Object.entries(changes.enabledTypes)) {
-      if (!Object.prototype.hasOwnProperty.call(DEFAULT_TYPES, key) || typeof value !== "boolean") throw new Error("Tipo de log inválido.");
+      if (!Object.prototype.hasOwnProperty.call(DEFAULT_TYPES, key) || typeof value !== "boolean") {
+        throw new Error("Tipo de log inválido.");
+      }
       config.enabledTypes[key] = value;
     }
   }
@@ -133,22 +175,24 @@ async function configure(guildId, changes = {}) {
 }
 
 async function setupGuild(guild) {
-  if (!guild?.channels) throw new Error("Servidor inválido.");
+  if (!guild?.channels || !guild?.roles) throw new Error("Servidor inválido.");
   const config = getConfig(guild.id);
   let category = config.categoryId ? guild.channels.cache.get(config.categoryId) : null;
-  if (!category) {
+  if (!category || category.type !== ChannelType.GuildCategory) {
     category = await guild.channels.create({
-      name: "logs・ZYPhor",
+      name: "logs・Zyphor",
       type: ChannelType.GuildCategory,
       reason: "Configuração automática dos logs do Gojo"
     });
     config.categoryId = category.id;
+  } else if (category.name !== "logs・Zyphor") {
+    await category.setName("logs・Zyphor", "Padronização da central de logs do Gojo").catch(() => null);
   }
 
   const me = guild.members.me || await guild.members.fetchMe();
   const overwrite = [
     { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
-    { id: me.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ReadMessageHistory] },
+    { id: me.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageChannels] },
     ...config.accessRoleIds.filter(id => guild.roles.cache.has(id)).map(id => ({
       id,
       allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory]
@@ -165,11 +209,16 @@ async function setupGuild(guild) {
     overwrite.push({ id: managerUserId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory] });
   }
 
-  for (const [key, name] of Object.entries(CHANNELS)) {
+  await category.permissionOverwrites.set(overwrite).catch(error => {
+    console.error("[GOJO LOGS] Não foi possível ajustar a privacidade da categoria:", error);
+  });
+
+  for (const [key, suffix] of Object.entries(CHANNELS)) {
+    const expectedName = "📰・logs・" + suffix;
     let channel = config.channels[key] ? guild.channels.cache.get(config.channels[key]) : null;
     if (!channel) {
       channel = await guild.channels.create({
-        name: "🗄・logs・" + name,
+        name: expectedName,
         type: ChannelType.GuildText,
         parent: category.id,
         permissionOverwrites: overwrite,
@@ -177,9 +226,14 @@ async function setupGuild(guild) {
       });
       config.channels[key] = channel.id;
       if (!config.createdChannels.includes(channel.id)) config.createdChannels.push(channel.id);
-    } else if (config.createdChannels.includes(channel.id)) {
+      continue;
+    }
+
+    // Só altera nome, categoria e permissões de canais que o próprio Gojo criou.
+    if (config.createdChannels.includes(channel.id)) {
+      if (channel.name !== expectedName) await channel.setName(expectedName, "Padronização dos canais de logs").catch(() => null);
+      if (channel.parentId !== category.id) await channel.setParent(category.id, { lockPermissions: false }).catch(() => null);
       await channel.permissionOverwrites.set(overwrite).catch(() => null);
-      if (channel.parentId !== category.id) await channel.setParent(category.id).catch(() => null);
     }
   }
 
@@ -189,13 +243,15 @@ async function setupGuild(guild) {
 }
 
 function typeForEvent(type) {
-  if (String(type).startsWith("security")) return "security";
-  if (["message_delete", "message_edit"].includes(type)) return "messages";
-  if (["member_join", "member_leave", "member_update", "welcome_sent", "goodbye_sent", "welcome_error", "goodbye_error"].includes(type)) return "members";
-  if (String(type).startsWith("voice")) return "voice";
-  if (["channel_create", "channel_delete", "role_create", "role_delete", "guild_update", "emoji_update", "sticker_update"].includes(type)) return "server";
-  if (String(type).startsWith("moderation_")) return "moderation";
-  if (String(type).startsWith("economy_")) return "voice";
+  const value = String(type || "");
+  if (value.startsWith("security")) return "security";
+  if (value.startsWith("moderation_")) return "moderation";
+  if (value.startsWith("ticket_")) return "tickets";
+  if (value.startsWith("economy_")) return "economy";
+  if (["message_delete", "message_edit"].includes(value)) return "messages";
+  if (["member_join", "member_leave", "member_update", "welcome_sent", "goodbye_sent", "welcome_error", "goodbye_error"].includes(value)) return "members";
+  if (value.startsWith("voice")) return "voice";
+  if (["channel_create", "channel_delete", "channel_update", "role_create", "role_delete", "role_update", "guild_update", "emoji_update", "sticker_update"].includes(value)) return "server";
   return "server";
 }
 
@@ -205,37 +261,37 @@ function titleFor(type) {
 
 function formatValue(key, value) {
   const text = String(value).slice(0, 900);
-  if (/channelId|ChannelId/i.test(key) && /^\d{17,20}$/.test(text)) return `<#${text}>`;
+  if (/(channelId|ChannelId|^from$|^to$)/i.test(key) && /^\d{17,20}$/.test(text)) return `<#${text}>`;
   if (/roleId|RoleId/i.test(key) && /^\d{17,20}$/.test(text)) return `<@&${text}>`;
   if (/(userId|targetId|moderatorId|authorId)/i.test(key) && /^\d{17,20}$/.test(text)) return `<@${text}>`;
+  if (/^incidentId$/.test(key) && text.length > 40) return text.slice(0, 40) + "…";
   return text;
 }
 
-function makeLogEmbed(guild, type, details, timestamp) {
+function makeLogEmbed(guild, type, details = {}, timestamp = Date.now()) {
   const group = typeForEvent(type);
-  const title = titleFor(type);
-  const summary = typeof details?._content === "string" ? details._content.trim() : "";
-  const fields = Object.entries(details || {})
+  const summary = typeof details._content === "string" ? details._content.trim() : "";
+  const fields = Object.entries(details)
     .filter(([key, value]) => key !== "_content" && value !== undefined && value !== null && typeof value !== "object")
     .slice(0, 12)
     .map(([key, value]) => ({
       name: FIELD_LABELS[key] || key.replace(/([A-Z])/g, " $1").replace(/^./, letter => letter.toUpperCase()).slice(0, 256),
       value: formatValue(key, value).slice(0, 1024) || "—",
-      inline: ["userId", "targetId", "moderatorId", "channelId", "roleId", "action", "duration"].includes(key)
+      inline: ["userId", "targetId", "moderatorId", "channelId", "roleId", "action", "duration", "amount", "balance"].includes(key)
     }));
 
   const embed = new EmbedBuilder()
     .setColor(COLORS[group] || COLORS.server)
     .setAuthor({
-      name: `ZYPhor  /  GOJO LOGS`,
+      name: `ZYPhor  •  GOJO  •  ${GROUP_LABELS[group] || "REGISTRO"}`,
       iconURL: guild.iconURL?.({ size: 128 }) || undefined
     })
-    .setTitle(title)
-    .setDescription((summary || "Um evento foi registrado neste servidor.").slice(0, 3800))
-    .addFields(...fields.slice(0, 25))
-    .setFooter({ text: `${guild.name}  •  Registro automático` })
+    .setTitle(titleFor(type))
+    .setDescription((summary || "O Gojo registrou uma alteração neste servidor.").slice(0, 3800))
+    .setFooter({ text: `${guild.name}  •  Log automático` })
     .setTimestamp(new Date(timestamp));
 
+  if (fields.length) embed.addFields(...fields.slice(0, 25));
   return embed;
 }
 
@@ -259,20 +315,13 @@ async function record(guildId, type, details = {}) {
   const channel = guild && channelId && !config.ignoredChannels.includes(channelId)
     ? guild.channels.cache.get(channelId)
     : null;
-
   if (!channel?.isTextBased?.()) return entry;
 
   const embed = makeLogEmbed(guild, type, details, entry.timestamp);
-  if (channel.type === ChannelType.GuildForum || channel.type === ChannelType.GuildMedia) {
-    await channel.threads.create({
-      name: `${titleFor(type)} • ${new Date(entry.timestamp).toLocaleString("pt-BR")}`.slice(0, 100),
-      message: { embeds: [embed], allowedMentions: { parse: [] } },
-      reason: "Registro automático do Gojo"
-    }).catch(error => console.error("[GOJO LOGS] Falha ao publicar no fórum:", error));
-  } else {
-    await channel.send({ embeds: [embed], allowedMentions: { parse: [] } })
-      .catch(error => console.error("[GOJO LOGS] Falha ao publicar:", error));
-  }
+  await channel.send({
+    embeds: [embed],
+    allowedMentions: { parse: [] }
+  }).catch(error => console.error("[GOJO LOGS] Falha ao publicar:", error));
   return entry;
 }
 
