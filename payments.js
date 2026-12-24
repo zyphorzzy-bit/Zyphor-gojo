@@ -55,7 +55,16 @@ function clean(value, max = 500) {
 function makeIdempotencyKey(orderId) {
   const id = clean(orderId, 80).replace(/[^a-zA-Z0-9_-]/g, "");
   if (!id) throw new Error("ID do pedido inválido.");
-  return id;
+  // Chave UUID determinística: a mesma ordem reutiliza a mesma chave em retries.
+  const bytes = crypto.createHash("sha1")
+    .update("zyphor-gojo-a4therpay:" + id)
+    .digest()
+    .subarray(0, 16);
+  bytes[6] = (bytes[6] & 0x0f) | 0x50;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString("hex");
+  return hex.slice(0, 8) + "-" + hex.slice(8, 12) + "-" +
+    hex.slice(12, 16) + "-" + hex.slice(16, 20) + "-" + hex.slice(20);
 }
 
 async function apiRequest(path, options = {}) {
