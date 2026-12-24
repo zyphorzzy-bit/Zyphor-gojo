@@ -230,6 +230,30 @@ async function runFunctionalChecks() {
       throw new Error("A recompensa diária foi liberada com a economia desativada.");
     }
     await economy.configureEconomy(testGuildId, { enabled: true });
+    await economy.configureEconomy(testGuildId, {
+      currencyName: "ZCoins CI",
+      dailyAmount: 320,
+      startingBalance: 25,
+      maxBalance: 5000,
+      transferEnabled: false
+    });
+    const economyStatus = economy.getEconomyStatus(testGuildId);
+    if (economyStatus.currencyName !== "ZCoins CI" ||
+        economyStatus.dailyAmount !== 320 ||
+        economyStatus.startingBalance !== 25 ||
+        economyStatus.maxBalance !== 5000 ||
+        economyStatus.transferEnabled !== false) {
+      throw new Error("As configurações de economia não foram persistidas corretamente.");
+    }
+    const configuredAccount = economy.getAccount(testGuildId, "999999999999999990");
+    if (configuredAccount.balance !== 25) {
+      throw new Error("O saldo inicial configurado não foi aplicado à nova carteira.");
+    }
+    const configuredRanking = economy.getLeaderboard(testGuildId, 10);
+    if (!configuredRanking.some(item => item.userId === "999999999999999990" && item.balance === 25)) {
+      throw new Error("O ranking não refletiu a carteira configurada.");
+    }
+    console.log("[FUNCTIONAL OK] Configurações da economia, saldo inicial e ranking.");
 
     let invalidEconomyLimitRejected = false;
     try {
