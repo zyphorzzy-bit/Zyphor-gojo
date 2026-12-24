@@ -334,6 +334,21 @@ function registerEvents(client) {
       after: String(newMessage.content || "Conteúdo novo indisponível.").slice(0, 900)
     }).catch(() => null);
   });
+  client.on(Events.ChannelUpdate, async (oldChannel, newChannel) => {
+    if (!newChannel.guild) return;
+    const changes = [];
+    if (oldChannel.name !== newChannel.name) changes.push("Nome: " + oldChannel.name + " → " + newChannel.name);
+    if (oldChannel.parentId !== newChannel.parentId) changes.push("Categoria do canal alterada");
+    if (changes.length) await logs.publish(newChannel.guild, "channel_update", changes.join("\n"), { channelId: newChannel.id }).catch(() => null);
+  });
+  client.on(Events.GuildRoleUpdate, async (oldRole, newRole) => {
+    const changes = [];
+    if (oldRole.name !== newRole.name) changes.push("Nome: " + oldRole.name + " → " + newRole.name);
+    if (oldRole.color !== newRole.color) changes.push("Cor do cargo alterada");
+    if (oldRole.permissions.bitfield !== newRole.permissions.bitfield) changes.push("Permissões do cargo alteradas");
+    if (oldRole.position !== newRole.position) changes.push("Posição do cargo alterada");
+    if (changes.length) await logs.publish(newRole.guild, "role_update", changes.join("\n"), { roleId: newRole.id }).catch(() => null);
+  });
   client.on(Events.ChannelCreate, async channel => { if (channel.guild) await logs.publish(channel.guild, "channel_create", "Canal criado: " + channel.name, { channelId: channel.id }).catch(() => null); });
   client.on(Events.ChannelDelete, async channel => { if (channel.guild) await logs.publish(channel.guild, "channel_delete", "Canal removido: " + channel.name, { channelId: channel.id }).catch(() => null); });
   client.on(Events.GuildRoleCreate, async role => { await logs.publish(role.guild, "role_create", "Cargo criado: " + role.name, { roleId: role.id }).catch(() => null); });
