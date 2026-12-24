@@ -6,7 +6,7 @@ const payments = require("./payments");
 
 const router = express.Router();
 
-const WEBHOOK_PATH = "/wyvi";
+const WEBHOOK_PATH = "/a4therpay";
 const MAX_BODY_SIZE = "256kb";
 
 function sendError(res, status, message) {
@@ -85,7 +85,7 @@ function createWebhookApp(client) {
 
   app.locals.discordClient = client;
 
-  // A rota Wyvi precisa ser montada antes do express.json().
+  // A rota A4therPay precisa ser montada antes do express.json().
   app.use("/webhooks", router);
 
   app.use(express.json({
