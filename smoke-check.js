@@ -229,8 +229,8 @@ async function runFunctionalChecks() {
     if (!dailyWhileDisabledRejected) {
       throw new Error("A recompensa diária foi liberada com a economia desativada.");
     }
-    await economy.configureEconomy(testGuildId, { enabled: true });
     await economy.configureEconomy(testGuildId, {
+      enabled: true,
       currencyName: "ZCoins CI",
       dailyAmount: 320,
       startingBalance: 25,
