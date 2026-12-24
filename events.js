@@ -57,7 +57,15 @@ function registerEvents(client) {
   });
 
   client.on(Events.MessageCreate, async message => {
-    if (!message.guild || message.author.bot) return;
+    if (message.author.bot) return;
+
+    // DMs também aceitam comandos por prefixo (incluindo z.ia).
+    // A lógica de segurança, economia e módulos de servidor continua restrita a guilds.
+    if (!message.guild) {
+      const dmPrefix = prefixes.getPrefix(null, message.content || "");
+      if (dmPrefix) client.emit("gojoPrefixMessage", message, dmPrefix);
+      return;
+    }
 
     try {
       const detections = security.analyzeMessage(message);
@@ -243,26 +251,27 @@ function registerEvents(client) {
             message: String(message.content || "").replace(client.user ? new RegExp("<@!?" + client.user.id + ">", "g") : /$^/, "").trim() || message.content
           });
           if (aiConfig.voiceEnabled === true) {
-            // Modo áudio: uma única mensagem, sem texto paralelo.
-            const audio = await voice.synthesize(answer);
-            if (!audio) {
-              console.error("[GOJO VOICEHUE] Modo áudio ativo, mas o provedor não retornou áudio.");
-              return;
+            try {
+              const audio = await voice.synthesize(answer);
+              if (!audio) throw new Error("O provedor de voz não retornou áudio.");
+              await message.reply({ files: [audio], allowedMentions: { repliedUser: false, parse: [] } });
+            } catch (voiceError) {
+              // Nunca deixa o usuário sem resposta se o TTS falhar.
+              console.error("[GOJO VOICEHUE] Falha ao gerar áudio:", voiceError);
+              await message.reply({
+                content: "Não consegui gerar o áudio desta vez, mas aqui está minha resposta:\n" + answer.slice(0, 1700),
+                allowedMentions: { repliedUser: false, parse: [] }
+              });
             }
-            await message.reply({ files: [audio], allowedMentions: { repliedUser: false, parse: [] } });
           } else {
-            // Modo texto: uma única mensagem escrita.
             await message.reply({ content: answer.slice(0, 1900), allowedMentions: { repliedUser: false, parse: [] } });
           }
         } catch (error) {
           console.error("[GOJO AI]", error);
-          // Não enviar fallback escrito quando o modo escolhido é áudio.
-          if (aiConfig.voiceEnabled !== true) {
-            await message.reply({
-              content: "Não consegui responder agora. A equipe já pode verificar a configuração da IA.",
-              allowedMentions: { repliedUser: false, parse: [] }
-            }).catch(() => null);
-          }
+          await message.reply({
+            content: "Não consegui responder agora. Detalhe: " + String(error?.message || "erro desconhecido").slice(0, 240),
+            allowedMentions: { repliedUser: false, parse: [] }
+          }).catch(() => null);
         }
         return;
       }
