@@ -2198,13 +2198,13 @@ async function handleSlashInteraction(interaction) {
       return true;
     }
     const emoji = interaction.options.getString("emoji", true);
-    if (!/^<a?:[A-Za-z0-9_]{2,32}:\\d{17,20}>$/.test(emoji)) {
+    if (!/^<a?:[A-Za-z0-9_]{2,32}:\d{17,20}>$/.test(emoji)) {
       await replyV2(interaction, "Envie um emoji personalizado válido do Discord, no formato <:nome:id>.");
       return true;
     }
     settings.customEmojis[name] = emoji;
     await storage.save();
-    await replyV2(interaction, `${EMOJIS.certo} Emoji **${name}** cadastrado: ${emoji}\\nRegistro salvo no `data.json`.`);
+    await replyV2(interaction, EMOJIS.certo + " Emoji **" + name + "** cadastrado: " + emoji + "\nRegistro salvo em data.json.");
     return true;
   }
 
