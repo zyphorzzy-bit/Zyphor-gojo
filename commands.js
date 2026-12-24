@@ -1529,6 +1529,7 @@ async function handleAI(message, prompt) {
       guildId: message.guild?.id || null,
       message: prompt,
       channelId: message.channel.id,
+      username: message.member?.displayName || message.author.username,
       server
     });
 
@@ -1545,7 +1546,7 @@ async function handleAI(message, prompt) {
 
     return send(
       message,
-      v2(`${UI.alerta} Não consegui responder agora. Tente novamente.`)
+      v2(`${UI.alerta} A IA não conseguiu responder: ${String(error?.message || "erro desconhecido").slice(0, 260)}`)
     );
   }
 }
