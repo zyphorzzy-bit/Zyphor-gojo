@@ -128,6 +128,7 @@ function getConfig(guildId) {
     server.logs = {
       enabled: false,
       categoryId: null,
+      channelMode: "normal",
       channels: {},
       createdChannels: [],
       enabledTypes: { ...DEFAULT_TYPES },
@@ -139,6 +140,7 @@ function getConfig(guildId) {
   }
   const config = server.logs;
   config.channels = config.channels && typeof config.channels === "object" ? config.channels : {};
+  config.channelMode = config.channelMode === "forum" ? "forum" : "normal";
   if (!Array.isArray(config.createdChannels)) config.createdChannels = Object.values(config.channels).filter(Boolean);
   config.enabledTypes = { ...DEFAULT_TYPES, ...(config.enabledTypes || {}) };
   config.accessRoleIds = Array.isArray(config.accessRoleIds) ? config.accessRoleIds : [];
@@ -151,6 +153,10 @@ function getConfig(guildId) {
 async function configure(guildId, changes = {}) {
   const config = getConfig(guildId);
   if (typeof changes.enabled === "boolean") config.enabled = changes.enabled;
+  if (changes.channelMode !== undefined) {
+    if (!["normal", "forum"].includes(changes.channelMode)) throw new Error("Escolha canal normal ou fórum.");
+    config.channelMode = changes.channelMode;
+  }
   if (changes.channels && typeof changes.channels === "object") {
     for (const [key, id] of Object.entries(changes.channels)) {
       if (!Object.prototype.hasOwnProperty.call(CHANNELS, key) || (id !== null && typeof id !== "string")) {
@@ -179,9 +185,14 @@ async function configure(guildId, changes = {}) {
   return config;
 }
 
-async function setupGuild(guild) {
+async function setupGuild(guild, channelMode) {
   if (!guild?.channels || !guild?.roles) throw new Error("Servidor inválido.");
   const config = getConfig(guild.id);
+  if (channelMode !== undefined) {
+    if (!["normal", "forum"].includes(channelMode)) throw new Error("Escolha canal normal ou fórum.");
+    config.channelMode = channelMode;
+  }
+  const forumMode = config.channelMode === "forum";
   let category = config.categoryId ? guild.channels.cache.get(config.categoryId) : null;
   if (!category || category.type !== ChannelType.GuildCategory) {
     category = await guild.channels.create({
@@ -197,7 +208,7 @@ async function setupGuild(guild) {
   const me = guild.members.me || await guild.members.fetchMe();
   const overwrite = [
     { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
-    { id: me.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageChannels] },
+    { id: me.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.SendMessagesInThreads, PermissionFlagsBits.CreatePublicThreads, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageChannels] },
     ...config.accessRoleIds.filter(id => guild.roles.cache.has(id)).map(id => ({
       id,
       allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory]
@@ -221,13 +232,14 @@ async function setupGuild(guild) {
   for (const [key, suffix] of Object.entries(CHANNELS)) {
     const expectedName = "📰・logs・" + suffix;
     let channel = config.channels[key] ? guild.channels.cache.get(config.channels[key]) : null;
-    if (!channel) {
+    const expectedType = forumMode ? ChannelType.GuildForum : ChannelType.GuildText;
+    if (!channel || channel.type !== expectedType) {
       channel = await guild.channels.create({
         name: expectedName,
-        type: ChannelType.GuildText,
+        type: expectedType,
         parent: category.id,
         permissionOverwrites: overwrite,
-        reason: "Criação automática dos canais de logs do Gojo"
+        reason: "Criação automática dos canais de logs do Gojo (" + config.channelMode + ")"
       });
       config.channels[key] = channel.id;
       if (!config.createdChannels.includes(channel.id)) config.createdChannels.push(channel.id);
@@ -326,10 +338,19 @@ async function record(guildId, type, details = {}) {
   if (!channel?.isTextBased?.()) return entry;
 
   const embed = makeLogEmbed(guild, type, details, entry.timestamp);
-  await channel.send({
-    embeds: [embed],
-    allowedMentions: { parse: [] }
-  }).catch(error => console.error("[GOJO LOGS] Falha ao publicar:", error));
+  const payload = { embeds: [embed], allowedMentions: { parse: [] } };
+  if (channel.type === ChannelType.GuildForum) {
+    const date = new Date(entry.timestamp).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+    const threadName = (EVENT_LABELS[type] || titleFor(type)).slice(0, 70) + " • " + date;
+    await channel.threads.create({
+      name: threadName.slice(0, 100),
+      message: payload,
+      autoArchiveDuration: 1440,
+      reason: "Registro automático da central de logs do Gojo"
+    }).catch(error => console.error("[GOJO LOGS] Falha ao criar publicação no fórum:", error));
+  } else {
+    await channel.send(payload).catch(error => console.error("[GOJO LOGS] Falha ao publicar:", error));
+  }
   return entry;
 }
 
