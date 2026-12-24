@@ -211,9 +211,13 @@ async function runFunctionalChecks() {
     if (!workReward.worked || workReward.amount < 80 || workReward.amount > 160) {
       throw new Error("O comando de trabalho não pagou dentro do intervalo esperado.");
     }
-    const workCooldown = await economy.work(testGuildId, activityUser, workNow + 60 * 60 * 1000);
+    const workCooldown = await economy.work(testGuildId, activityUser, workNow + 23 * 60 * 60 * 1000);
     if (workCooldown.worked || workCooldown.remainingMs !== 60 * 60 * 1000) {
-      throw new Error("O intervalo de duas horas do trabalho não foi respeitado.");
+      throw new Error("O intervalo diário do trabalho não foi respeitado antes de 24 horas.");
+    }
+    const workReady = await economy.work(testGuildId, activityUser, workNow + 24 * 60 * 60 * 1000);
+    if (!workReady.worked) {
+      throw new Error("O trabalho não ficou disponível após 24 horas.");
     }
 
     await economy.configureEconomy(testGuildId, { enabled: false });
