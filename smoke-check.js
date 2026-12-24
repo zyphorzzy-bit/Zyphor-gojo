@@ -109,6 +109,12 @@ async function runFunctionalChecks() {
   }
   console.log("[FUNCTIONAL OK] Montagem do painel interno de ticket e identificação da equipe.");
 
+  const webhookServer = require("./webhooks");
+  if (webhookServer.WEBHOOK_PATH !== "/a4therpay") {
+    throw new Error("O endpoint legado de webhook não está configurado para A4therPay.");
+  }
+  console.log("[FUNCTIONAL OK] Endpoint de webhook legado apontando para A4therPay.");
+
   const payments = require("./payments");
   const crypto = require("node:crypto");
   const previousSecret = process.env.A4THERPAY_WEBHOOK_SECRET;
