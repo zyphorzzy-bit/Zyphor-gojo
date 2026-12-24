@@ -51,7 +51,7 @@ const EVENT_LABELS = {
   ticket_claim: "Ticket assumido",
   ticket_close: "Ticket fechado",
   ticket_delete: "Ticket removido",
-  ticket_transcript: "Transcrição do ticket gerada",
+  ticket_transcript: "Transcrição do ticket gerada",\n  ticket_activity: "Atividade de ticket",
   channel_create: "Canal criado",
   channel_delete: "Canal removido",
   channel_update: "Canal atualizado",
@@ -298,7 +298,7 @@ function makeLogEmbed(guild, type, details = {}, timestamp = Date.now()) {
 async function record(guildId, type, details = {}) {
   const config = getConfig(guildId);
   const group = typeForEvent(type);
-  if (!config.enabled || config.enabledTypes[group] === false) return null;
+  if (!config.enabled || config.enabledTypes[group] === false) return null;\n  const sourceChannelId = details?.channelId ? String(details.channelId) : null;\n  if (sourceChannelId && config.ignoredChannels.includes(sourceChannelId)) return null;
 
   const entry = {
     id: Date.now() + "-" + Math.random().toString(36).slice(2, 8),
