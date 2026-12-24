@@ -267,6 +267,20 @@ async function runFunctionalChecks() {
     if(xpProfile.totalXp!==xpResult.amount||!xpProfile.achievements.includes("first_step"))throw Error("Perfil ou primeira conquista não foi salvo.");
     console.log("[FUNCTIONAL OK] Recompensa de XP, cooldown, perfil e primeira conquista.");
 
+    const community = require("./community");
+    const repGiver = "999999999999999981";
+    const repReceiver = "999999999999999982";
+    const repNow = Date.now() + 1200000;
+    const repResult = await community.giveReputation(testGuildId, repGiver, repReceiver, repNow);
+    if (repResult.reputation !== 1) throw new Error("A reputação diária não foi adicionada.");
+    let duplicateRepRejected = false;
+    try { await community.giveReputation(testGuildId, repGiver, "999999999999999983", repNow + 1000); }
+    catch (error) { duplicateRepRejected = /reputação hoje/.test(error.message); }
+    if (!duplicateRepRejected) throw new Error("O cooldown diário de reputação não foi respeitado.");
+    const nextDayRep = await community.giveReputation(testGuildId, repGiver, "999999999999999983", repNow + 24 * 60 * 60 * 1000);
+    if (nextDayRep.reputation !== 1) throw new Error("A reputação não liberou após 24 horas.");
+    console.log("[FUNCTIONAL OK] z.rep: +1 ponto, limite diário por remetente e liberação após 24 horas.");
+
     const cards = require("./cards");
     const preview = cards.getPackPreview(testGuildId, "999999999999999997", "basico");
     if (preview.cards.length !== 4 || preview.cards.some(card => !card || !card.id)) throw new Error("Pacote inválido: esperado quatro cartas fixas.");
