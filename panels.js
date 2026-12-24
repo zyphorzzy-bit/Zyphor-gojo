@@ -56,8 +56,7 @@ function createPanelId() {
 }
 
 function validImage(url) {
-  return typeof url === "string" &&
-    /^https:\/\/.+\.(png|jpe?g|gif|webp)(\?.*)?$/i.test(url);
+  return messageFormat.isSafeImageUrl(url);
 }
 
 function cleanText(value, max = 2000) {
