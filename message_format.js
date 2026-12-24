@@ -7,6 +7,20 @@ const {
   TextDisplayBuilder
 } = require("discord.js");
 
+function isSafeImageUrl(value) {
+  if (typeof value !== "string" || !value.trim()) return false;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" &&
+      Boolean(url.hostname) &&
+      !url.username &&
+      !url.password &&
+      (!url.port || url.port === "443");
+  } catch {
+    return false;
+  }
+}
+
 function normalizeFormat(value) {
   return String(value || "v2").toLowerCase() === "embed"
     ? "embed"
@@ -25,8 +39,8 @@ function buildMessage(options = {}) {
     if (options.title) embed.setTitle(String(options.title).slice(0, 256));
     if (options.description) embed.setDescription(String(options.description).slice(0, 4096));
     if (options.author) embed.setAuthor({ name: String(options.author).slice(0, 256) });
-    if (options.image) embed.setImage(options.image);
-    if (options.thumbnail) embed.setThumbnail(options.thumbnail);
+    if (isSafeImageUrl(options.image)) embed.setImage(options.image);
+    if (isSafeImageUrl(options.thumbnail)) embed.setThumbnail(options.thumbnail);
     if (Array.isArray(options.fields) && options.fields.length) {
       embed.addFields(options.fields.slice(0, 25).map(field => ({
         name: String(field.name || "Informação").slice(0, 256),
@@ -52,7 +66,7 @@ function buildMessage(options = {}) {
   if (options.author) container.addTextDisplayComponents(new TextDisplayBuilder().setContent("**" + String(options.author).slice(0, 256) + "**"));
   if (text) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(text));
   if (options.footer) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(String(options.footer).slice(0, 2048)));
-  if (options.image) {
+  if (isSafeImageUrl(options.image)) {
     const { MediaGalleryBuilder, MediaGalleryItemBuilder } = require("discord.js");
     container.addMediaGalleryComponents(
       new MediaGalleryBuilder().addItems(
@@ -69,4 +83,4 @@ function buildMessage(options = {}) {
   };
 }
 
-module.exports = { normalizeFormat, buildMessage };
+module.exports = { normalizeFormat, buildMessage, isSafeImageUrl };
