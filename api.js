@@ -529,6 +529,11 @@ router.get("/public/checkout/:orderId", async (req, res) => {
     if (!order.a4therpay?.pixCode) {
       return res.status(409).json({ success: false, error: "Os dados Pix ainda não estão disponíveis." });
     }
+    // Checkouts antigos podem não ter a imagem salva; recupera o QR pelo código Pix.
+    if (!order.a4therpay.qrCode) {
+      const pix = await payments.createPixCharge(order.id);
+      order.a4therpay.qrCode = pix.qrCode;
+    }
     if (order.paymentStatus === "pending" && order.a4therpay?.createdAt) {
       const createdAt = new Date(order.a4therpay.createdAt).getTime();
       const providerExpiry = new Date(order.a4therpay.expiresAt || "").getTime();
@@ -1541,6 +1546,7 @@ router.post(
             });
           }
 
+          const existingPix = await payments.createPixCharge(existingOrder.id);
           return res.status(200).json({
             success: true,
             reused: true,
@@ -1549,9 +1555,9 @@ router.post(
             duration: Number(existingOrder.planDays),
             amount: Number(existingOrder.totalCents) / 100,
             totalCents: Number(existingOrder.totalCents),
-            pixCode: existingOrder.a4therpay.pixCode,
-            qrCode: existingOrder.a4therpay.qrCode || null,
-            expiresAt: existingOrder.a4therpay.expiresAt || new Date(expiresAt).toISOString()
+            pixCode: existingPix.pixCode,
+            qrCode: existingPix.qrCode,
+            expiresAt: existingPix.expiresAt || new Date(expiresAt).toISOString()
           });
         }
 
