@@ -1913,6 +1913,36 @@ router.post("/owner/members/join", requireGlobalOwner, async (req, res) => {
   }
 });
 
+/* COLEÇÃO GLOBAL DE EMOJIS — sincronizada com o Dashboard e os comandos do Gojo */
+router.get("/owner/emojis", requireGlobalOwner, (req, res) => {
+  const customEmojis = storage.getData().global.settings?.customEmojis || {};
+  return res.json({ success: true, emojis: sanitizeValue(customEmojis) });
+});
+
+router.put("/owner/emojis", requireGlobalOwner, async (req, res) => {
+  try {
+    const input = req.body?.emojis;
+    if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Envie uma coleção válida de emojis.");
+    const entries = Object.entries(input);
+    if (entries.length > 150) throw new Error("A coleção aceita até 150 emojis.");
+    const clean = {};
+    for (const [rawName, rawEmoji] of entries) {
+      const name = String(rawName).trim().toLowerCase();
+      const emoji = String(rawEmoji || "").trim();
+      if (!/^[a-z0-9_-]{2,32}$/.test(name)) throw new Error("Nome inválido: use 2 a 32 caracteres.");
+      if (!/^<a?:[A-Za-z0-9_]{2,32}:\d{17,20}>$/.test(emoji)) throw new Error("Emoji inválido em " + name + ". Use um emoji personalizado do Discord.");
+      clean[name] = emoji;
+    }
+    const global = storage.getData().global;
+    global.settings ||= {};
+    global.settings.customEmojis = clean;
+    await storage.save();
+    return res.json({ success: true, emojis: sanitizeValue(clean), message: "Coleção salva e sincronizada com o Gojo." });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar os emojis." });
+  }
+});
+
 /* CENTRAL GLOBAL DE GIFS — exclusivo do Owner Panel */
 router.get("/owner/gifs", requireGlobalOwner, (req, res) => {
   try {
