@@ -59,19 +59,12 @@ let shuttingDown = false;
 function updatePresence() {
   if (!client.user) return;
 
-  const configuredUrl = process.env.STREAMING_URL;
-
-  const streamingUrl = config.isValidStreamingUrl(configuredUrl)
-    ? configuredUrl
-    : "https://www.twitch.tv/discord";
-
   client.user.setPresence({
     status: "online",
     activities: [
       {
         name: statusMessages[statusIndex],
-        type: ActivityType.Streaming,
-        url: streamingUrl
+        type: ActivityType.Playing
       }
     ]
   });
