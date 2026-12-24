@@ -2097,11 +2097,110 @@ const slashCommands = [
   new SlashCommandBuilder()
     .setName("serverinfo")
     .setDescription("Consultar informações deste servidor")
+    .setDMPermission(false),
+  new SlashCommandBuilder()
+    .setName("pacotes")
+    .setDescription("Ver os pacotes de cartas disponíveis")
+    .setDMPermission(false),
+  new SlashCommandBuilder()
+    .setName("cartas")
+    .setDescription("Ver sua coleção ou a coleção de outro membro")
+    .addUserOption(option => option.setName("usuario").setDescription("Membro cuja coleção deseja ver").setRequired(false))
+    .setDMPermission(false),
+  new SlashCommandBuilder()
+    .setName("abrir")
+    .setDescription("Abrir um pacote e revelar quatro cartas")
+    .addStringOption(option => option.setName("pacote").setDescription("Escolha o pacote").setRequired(true)
+      .addChoices(
+        { name: "Básico · 300 ZCoins", value: "basico" },
+        { name: "Avançado · 750 ZCoins", value: "avancado" }
+      ))
     .setDMPermission(false)
 ].map(command => command.toJSON());
 
 async function handleSlashInteraction(interaction) {
   if (!interaction.isChatInputCommand()) return false;
+
+  if (["abrir", "cartas", "pacotes"].includes(interaction.commandName)) {
+    if (!interaction.guild) {
+      await replyV2(interaction, "Os comandos de cartas só funcionam dentro de um servidor.");
+      return true;
+    }
+
+    try {
+      if (interaction.commandName === "pacotes") {
+        const packs = cards.getPacks();
+        const text = packs.map(pack =>
+          (pack.id === "basico" ? "▰" : "◆") + " **" + pack.name + "**\n" +
+          "Preço: **" + pack.price.toLocaleString("pt-BR") + " ZCoins** · 4 cartas"
+        ).join("\n\n");
+        await replyV2(interaction,
+          "## ✦ ZYPhor Card Vault\nEscolha seu booster. Cada pacote revela quatro cartas.\n\n" +
+          text + "\n\nUse **/abrir** e selecione o pacote para começar.");
+        return true;
+      }
+
+      if (interaction.commandName === "cartas") {
+        const target = interaction.options.getUser("usuario") || interaction.user;
+        const collection = cards.getCollection(interaction.guildId, target.id);
+        const stats = cards.getCollectionStats(interaction.guildId, target.id);
+        const rarity = { "Comum": "◇", "Rara": "✦", "Épica": "✧", "Lendária": "♛", "Mítica": "✺" };
+        const rows = collection.length ? collection.map(card =>
+          "╭━━━━━━━━━━━━━━━━━━━━╮\n" +
+          (rarity[card.rarity] || "◇") + " **" + card.rarity.toUpperCase() + "** · **PODER " + card.power + "**\n" +
+          "**" + card.name + "**\n*" + card.series + "*\n**Quantidade:** x" + card.quantity +
+          "\n╰━━━━━━━━━━━━━━━━━━━━╯"
+        ).join("\n\n") : "A vitrine ainda está vazia. Use **/pacotes** para escolher seu primeiro booster.";
+        await replyV2(interaction,
+          "## ✦ Coleção de " + target.username + "\n**" + stats.unique + "/" + stats.catalogSize +
+          "** cartas únicas · **" + stats.total + "** no total\nPacotes abertos: **" + stats.packsOpened + "**\n\n" + rows,
+          false);
+        return true;
+      }
+
+      await interaction.deferReply();
+      const packId = interaction.options.getString("pacote", true);
+      const result = await cards.openPack(interaction.guildId, interaction.user.id, packId);
+      const rarity = { "Comum": "◇", "Rara": "✦", "Épica": "✧", "Lendária": "♛", "Mítica": "✺" };
+      const cardLine = card =>
+        "╭━━━━━━━━━━━━━━━━━━━━━━━━╮\n" +
+        (rarity[card.rarity] || "◇") + " **" + card.rarity.toUpperCase() + "** · **PODER " + card.power + "**\n" +
+        "**" + card.name + "**\n*" + card.series + "*\n" +
+        "╰━━━━━━━━━━━━━━━━━━━━━━━━╯";
+      await interaction.editReply(v2(
+        "## ✦ ZYPhor Card Vault\n" +
+        "╭━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n**BOOSTER LACRADO**\n**" + result.pack.toUpperCase() +
+        "**\n◈ ◈ ◈ ◈\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n" +
+        "O lacre está se rompendo...\n**Reveladas:** 0/4"
+      ));
+      for (let index = 0; index < result.cards.length; index++) {
+        await new Promise(resolve => setTimeout(resolve, 900));
+        const revealed = result.cards.slice(0, index + 1);
+        const hidden = result.cards.length - revealed.length;
+        await interaction.editReply(v2(
+          "## ✦ Abertura de " + result.pack + "\n**" + (index + 1) + "/4 cartas reveladas**\n\n" +
+          revealed.map(cardLine).join("\n\n") +
+          (hidden ? "\n\n" + Array.from({ length: hidden }, () =>
+            "╭━━━━━━━━━━━━━━━━━━━━━━━━╮\n░░░░ **CARTA OCULTA** ░░░░\n╰━━━━━━━━━━━━━━━━━━━━━━━━╯"
+          ).join("\n") : "")
+        ));
+      }
+      await interaction.editReply(v2(
+        "## ✦ PACOTE CONCLUÍDO\n**" + result.pack + "** · **4/4 cartas reveladas**\n\n" +
+        result.cards.map(cardLine).join("\n\n") +
+        "\n\n**Coleção atualizada!** Use **/cartas** para abrir sua vitrine."
+      ));
+      return true;
+    } catch (error) {
+      const message = String(error?.message || "Não foi possível acessar as cartas.").slice(0, 700);
+      if (interaction.deferred || interaction.replied) {
+        await interaction.editReply(v2(UI.alerta + " " + message)).catch(() => null);
+      } else {
+        await replyV2(interaction, UI.alerta + " " + message);
+      }
+      return true;
+    }
+  }
 
   if (interaction.commandName === "ping") {
     const latency = Math.max(0, Date.now() - interaction.createdTimestamp);
