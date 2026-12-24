@@ -325,6 +325,26 @@ function requireGuildAccess(req, res, next) {
   next();
 }
 
+async function verifyGuildMember(req, res, next) {
+  try {
+    const client = getDiscordClient(req);
+    if (!client) {
+      return res.status(503).json({ success: false, error: "Cliente Discord indisponível." });
+    }
+    const guild = await client.guilds.fetch(req.guildId);
+    const member = await guild.members.fetch(req.discordUserId).catch(() => null);
+    if (!member) {
+      return res.status(403).json({ success: false, error: "Entre no servidor para continuar com a compra." });
+    }
+    req.guild = guild;
+    req.member = member;
+    next();
+  } catch (error) {
+    console.error("[DASHBOARD GUILD MEMBER]", error.message);
+    return res.status(500).json({ success: false, error: "Não foi possível verificar sua participação no servidor." });
+  }
+}
+
 async function verifyGuildMembership(req, res, next) {
   try {
     if (!safeEqual(req.discordUserId, OWNER_ID)) {
@@ -647,7 +667,7 @@ router.get("/orders", (req, res) => {
 
 /* SERVIDORES */
 
-router.get("/servers", requireGlobalOwner, async (req, res) => {
+router.get("/servers", async (req, res) => {
   try {
     const client = getDiscordClient(req);
 
@@ -661,6 +681,9 @@ router.get("/servers", requireGlobalOwner, async (req, res) => {
     const results = [];
 
     for (const guild of client.guilds.cache.values()) {
+      const member = await guild.members.fetch(req.discordUserId).catch(() => null);
+      if (!member || !permissions.canManageServer(guild, member)) continue;
+
       results.push({
         id: guild.id,
         name: guild.name,
@@ -1493,7 +1516,7 @@ router.put(
 router.post(
   "/servers/:guildId/vip/checkout",
   requireGuildAccess,
-  verifyGuildMembership,
+  verifyGuildMember,
   async (req, res) => {
     try {
       const duration = Number(req.body?.duration);
