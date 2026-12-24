@@ -232,7 +232,7 @@ function makeLogEmbed(guild, type, details, timestamp) {
     })
     .setTitle(title)
     .setDescription((summary || "Um evento foi registrado neste servidor.").slice(0, 3800))
-    .addFields(fields.slice(0, 25))
+    .addFields(...fields.slice(0, 25))
     .setFooter({ text: `${guild.name}  •  Registro automático` })
     .setTimestamp(new Date(timestamp));
 
