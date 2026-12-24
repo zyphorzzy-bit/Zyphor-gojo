@@ -235,9 +235,8 @@ async function updatePanel(guildId, panelId, changes) {
 
   validatePanel(updated);
 
-  if (updated.image &&
-      !/^https:\/\/.+\.(png|jpe?g|gif|webp)(\?.*)?$/i.test(updated.image)) {
-    throw new Error("A imagem precisa ser uma URL HTTPS válida.");
+  if (updated.image && !messageFormat.isSafeImageUrl(updated.image)) {
+    throw new Error("A imagem precisa ser uma URL HTTPS válida e segura.");
   }
 
   config.panels[panelId] = updated;
