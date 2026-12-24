@@ -1507,7 +1507,7 @@ router.post(
           String(order.userId) === String(req.discordUserId) &&
           order.paymentStatus === "pending" &&
           order.paymentProvider === "a4therpay" &&
-          order.a4therpay?.txid &&
+          order.a4therpay?.chargeId &&
           order.a4therpay?.pixCode
         )
         .sort((a, b) =>
