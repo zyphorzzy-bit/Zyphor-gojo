@@ -88,4 +88,14 @@ const EMOJIS = Object.freeze({
   Bolinha: "<:Bolinha:1585534472030392342>"
 });
 
-module.exports = EMOJIS;
+const storage = require("./storage");
+
+// Aliases cadastrados no Dashboard ou por comando são resolvidos em tempo real.
+module.exports = new Proxy(EMOJIS, {
+  get(target, property, receiver) {
+    if (typeof property !== "string") return Reflect.get(target, property, receiver);
+    const custom = storage.getData().global.settings?.customEmojis || {};
+    if (Object.prototype.hasOwnProperty.call(custom, property)) return custom[property];
+    return Reflect.get(target, property, receiver);
+  }
+});
