@@ -20,6 +20,7 @@ const {
 } = require("discord.js");
 
 const storage = require("./storage");
+const logs = require("./logs");
 const messageFormat = require("./message_format");
 const EMOJIS = require("./emojis");
 
@@ -504,6 +505,7 @@ function buildTicketWelcome(record) {
 }
 
 async function sendLog(guild, config, description, files = []) {
+  await logs.publish(guild, "ticket_activity", String(description).slice(0, 3000), {}).catch(error => console.error("[GOJO TICKETS LOGS]", error));
   if (!config.logChannelId) return;
 
   const channel = await guild.channels
