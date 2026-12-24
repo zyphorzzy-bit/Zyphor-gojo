@@ -115,6 +115,22 @@ async function runFunctionalChecks() {
   }
   console.log("[FUNCTIONAL OK] Endpoint de webhook legado apontando para A4therPay.");
 
+  const messageFormat = require("./message_format");
+  const imageUrlCases = [
+    ["https://cdn.discordapp.com/attachments/123/456/image?ex=abc&is=def", true],
+    ["https://images.example.com/banner.webp", true],
+    ["http://images.example.com/banner.png", false],
+    ["javascript:alert(1)", false],
+    ["https://user:pass@example.com/image.png", false],
+    ["", false]
+  ];
+  for (const [url, expected] of imageUrlCases) {
+    if (messageFormat.isSafeImageUrl(url) !== expected) {
+      throw new Error("Validação de URL de imagem falhou para: " + url);
+    }
+  }
+  console.log("[FUNCTIONAL OK] URLs HTTPS de imagem, inclusive CDN com query assinada, e bloqueio de URL insegura.");
+
   const payments = require("./payments");
   const crypto = require("node:crypto");
   const previousSecret = process.env.A4THERPAY_WEBHOOK_SECRET;
