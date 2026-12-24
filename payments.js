@@ -7,29 +7,26 @@ const storage = require("./storage");
 const shop = require("./shop");
 const plans = require("./plans");
 
-const API_BASE = "https://api.wyvipay.com.br/api/v2";
-const MAX_CHARGE_CENTS = 100000;
+const API_BASE = "https://a4ther.com/api/v1";
+const MIN_CHARGE_CENTS = 100;
+const MAX_CHARGE_CENTS = 300000;
 const WEBHOOK_MAX_AGE_SECONDS = 300;
 const PROCESSING_TIMEOUT_MS = 2 * 60 * 1000;
 
 function getApiKey() {
-  const key = process.env.WYVI_API_KEY;
-
-  if (!key) throw new Error("WYVI_API_KEY não configurada na hospedagem.");
-  if (!key.startsWith("wy_test_") && !key.startsWith("wy_live_")) {
-    throw new Error("Formato de chave Wyvi Pay inválido.");
+  const key = process.env.A4THERPAY_API_KEY;
+  if (!key) throw new Error("A4THERPAY_API_KEY não configurada na hospedagem.");
+  if (!key.startsWith("a4ther_test_") && !key.startsWith("a4ther_live_")) {
+    throw new Error("Formato de chave A4therPay inválido.");
   }
-
   return key;
 }
 
 function getWebhookSecret() {
-  const secret = process.env.WYVI_WEBHOOK_SECRET;
-
+  const secret = process.env.A4THERPAY_WEBHOOK_SECRET;
   if (!secret || !secret.startsWith("whsec_")) {
-    throw new Error("WYVI_WEBHOOK_SECRET não configurado.");
+    throw new Error("A4THERPAY_WEBHOOK_SECRET não configurado.");
   }
-
   return secret;
 }
 
@@ -51,7 +48,7 @@ function clean(value, max = 500) {
       const serialized = JSON.stringify(value);
       if (serialized && serialized !== "{}") return serialized.slice(0, max);
     } catch {}
-    return "A Wyvi Pay retornou um objeto de erro sem detalhes legíveis.";
+    return "A A4therPay retornou um objeto de erro sem detalhes legíveis.";
   }
   return String(value).slice(0, max);
 }
@@ -64,7 +61,6 @@ function makeIdempotencyKey(orderId) {
 async function apiRequest(path, options = {}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
-
   try {
     const response = await fetch(`${API_BASE}${path}`, {
       method: options.method || "GET",
@@ -72,52 +68,30 @@ async function apiRequest(path, options = {}) {
         Authorization: `Bearer ${getApiKey()}`,
         "Content-Type": "application/json",
         Accept: "application/json",
-        ...(options.idempotencyKey
-          ? { "Idempotency-Key": options.idempotencyKey }
-          : {}),
+        ...(options.idempotencyKey ? { "Idempotency-Key": options.idempotencyKey } : {}),
         ...(options.headers || {})
       },
       ...(options.body ? { body: JSON.stringify(options.body) } : {}),
       signal: controller.signal
     });
-
-    const text = await response.text();
+    const raw = await response.text();
     let data = {};
-
-    try {
-      data = text ? JSON.parse(text) : {};
-    } catch {
-      const excerpt = clean(text, 350);
-      const error = new Error(`Wyvi Pay HTTP ${response.status}: resposta não veio em JSON. ${excerpt}`);
+    try { data = raw ? JSON.parse(raw) : {}; }
+    catch {
+      const error = new Error(`A4therPay HTTP ${response.status}: resposta não veio em JSON. ${clean(raw, 350)}`);
       error.httpStatus = response.status;
       error.providerCode = "invalid_json";
       throw error;
     }
-
     if (!response.ok) {
-      const rawError = data.message ?? data.mensagem ?? data.erro ?? data.error ??
-        data.detail ?? data.details ?? data.errors ?? data;
-      const providerError = clean(rawError, 450) ||
-        `A Wyvi Pay recusou a cobrança (HTTP ${response.status}).`;
-      const providerCode = clean(data.code ?? data.codigo ?? data.error_code ?? data.tipo ?? "", 100);
-      let safeResponse = "";
-      try {
-        safeResponse = JSON.stringify(data).slice(0, 1200);
-      } catch {
-        safeResponse = clean(data, 1200);
-      }
-      console.error("[WYVI API] Cobrança recusada:", {
-        status: response.status,
-        providerCode: providerCode || null,
-        message: providerError,
-        response: safeResponse || "(resposta vazia)"
-      });
-      const error = new Error(`Wyvi Pay HTTP ${response.status}${providerCode ? ` [${providerCode}]` : ""}: ${providerError}`);
+      const message = clean(data.message ?? data.error ?? data.detail ?? data.errors ?? data, 450);
+      const code = clean(data.code ?? data.error_code ?? "", 100);
+      console.error("[A4THERPAY API]", { status: response.status, code: code || null, message });
+      const error = new Error(`A4therPay HTTP ${response.status}${code ? ` [${code}]` : ""}: ${message || "Cobrança recusada."}`);
       error.httpStatus = response.status;
-      error.providerCode = providerCode || null;
+      error.providerCode = code || null;
       throw error;
     }
-
     return data;
   } finally {
     clearTimeout(timeout);
@@ -126,110 +100,67 @@ async function apiRequest(path, options = {}) {
 
 async function createPixCharge(orderId) {
   const order = await storage.getOrder(orderId);
-
   if (!order) throw new Error("Pedido não encontrado.");
-  if (order.paymentStatus === "paid") {
-    throw new Error("Este pedido já foi pago.");
-  }
-
-  if (
-    ["cancelled", "refunded", "expired"].includes(order.paymentStatus) ||
-    ["cancelled", "refunded", "expired"].includes(order.status)
-  ) {
+  if (order.paymentStatus === "paid") throw new Error("Este pedido já foi pago.");
+  if (["cancelled", "refunded", "expired"].includes(order.paymentStatus) ||
+      ["cancelled", "refunded", "expired"].includes(order.status)) {
     throw new Error("Este pedido não pode receber outro pagamento.");
   }
-
-  if (
-    !Number.isSafeInteger(order.totalCents) ||
-    order.totalCents < 1 ||
-    order.totalCents > MAX_CHARGE_CENTS
-  ) {
-    throw new Error("Valor do pedido inválido.");
+  if (!Number.isSafeInteger(order.totalCents) ||
+      order.totalCents < MIN_CHARGE_CENTS || order.totalCents > MAX_CHARGE_CENTS) {
+    throw new Error("Valor do pedido inválido para a A4therPay (mínimo R$ 1,00 e máximo R$ 3.000,00).");
   }
-
-  if (order.wyvi?.txid && order.wyvi?.pixCode) {
+  if (order.a4therpay?.chargeId && order.a4therpay?.pixCode) {
     return {
       orderId: order.id,
-      txid: order.wyvi.txid,
-      pixCode: order.wyvi.pixCode,
-      qrCode: order.wyvi.qrCode || await QRCode.toDataURL(order.wyvi.pixCode, { errorCorrectionLevel: "M", margin: 2, width: 320 }),
-      expiresAt: order.wyvi.expiresAt || null
+      txid: order.a4therpay.chargeId,
+      pixCode: order.a4therpay.pixCode,
+      qrCode: order.a4therpay.qrCode || await QRCode.toDataURL(order.a4therpay.pixCode, { errorCorrectionLevel: "M", margin: 2, width: 320 }),
+      expiresAt: order.a4therpay.expiresAt || null
     };
   }
-
-  if (order.wyvi?.txid) {
-    throw new Error(
-      "Já existe uma cobrança para este pedido, mas os dados Pix estão incompletos. Verifique a cobrança antes de tentar novamente."
-    );
+  if (order.a4therpay?.chargeId) {
+    throw new Error("Já existe uma cobrança A4therPay para este pedido, mas os dados Pix estão incompletos. Verifique a cobrança antes de tentar novamente.");
   }
 
-  const result = await apiRequest("/cobrancas", {
+  const result = await apiRequest("/charges/", {
     method: "POST",
     idempotencyKey: makeIdempotencyKey(order.id),
     body: {
-      valor_centavos: order.totalCents,
-      meio: "pix",
-      descricao: `Pedido Gojo ${order.id}`,
-      referencia: order.id,
-      expira_em_segundos: 300
+      amount_cents: order.totalCents,
+      description: `Pedido Gojo ${order.id}`,
+      expires_in_seconds: 300,
+      metadata: { order_id: String(order.id), order_type: String(order.type || "vip") }
     }
   });
-
-  const charge = result.cobranca || result.data || result;
-  const pix = charge.pix || {};
-  const txid = clean(charge.txid, 150);
-  const pixCode = clean(
-    pix.copia_e_cola || charge.copia_e_cola,
-    5000
-  );
-
-  if (!txid || !pixCode) {
-    throw new Error("A Wyvi Pay não retornou os dados completos do Pix.");
+  const charge = result.charge || result.data || result;
+  const chargeId = clean(charge.id, 150);
+  const pixCode = clean(charge.pix_copy_paste || charge.qr_code, 5000);
+  if (!chargeId || !pixCode) throw new Error("A4therPay não retornou o identificador e o código Pix.");
+  const returnedAmount = charge.amount_cents ?? charge.amount;
+  if (returnedAmount !== undefined && Number(returnedAmount) !== order.totalCents) {
+    throw new Error("O valor retornado pela A4therPay não corresponde ao pedido.");
   }
-
-  if (
-    charge.valor_centavos !== undefined &&
-    Number(charge.valor_centavos) !== order.totalCents
-  ) {
-    throw new Error("O valor retornado pela Wyvi Pay não corresponde ao pedido.");
-  }
-
-  if (
-    charge.referencia &&
-    String(charge.referencia) !== String(order.id)
-  ) {
-    throw new Error("A referência retornada pela Wyvi Pay não corresponde ao pedido.");
-  }
-
-  const qrPayload = pix.qr_code || pix.qrcode || pix.qr_code_base64 || charge.qr_code || charge.qrcode || null;
+  const qrPayload = charge.pix_qr_code || charge.pix_qr_code_image_url || charge.qr_code_image_url || null;
   let qrCode = null;
   if (typeof qrPayload === "string" && qrPayload.trim()) {
-    qrCode = qrPayload.startsWith("data:image/") ? qrPayload : `data:image/png;base64,${qrPayload}`;
+    if (/^https:\/\//i.test(qrPayload)) qrCode = qrPayload;
+    else qrCode = qrPayload.startsWith("data:image/") ? qrPayload : `data:image/png;base64,${qrPayload}`;
   } else {
     qrCode = await QRCode.toDataURL(pixCode, { errorCorrectionLevel: "M", margin: 2, width: 320 });
   }
-
-  order.wyvi = {
-    txid,
+  order.a4therpay = {
+    chargeId,
     pixCode,
     qrCode,
-    expiresAt: charge.expira_em || charge.expires_at || null,
+    expiresAt: charge.expires_at || null,
     createdAt: new Date().toISOString()
   };
-
-  order.paymentProvider = "wyvipay";
+  order.paymentProvider = "a4therpay";
   order.paymentStatus = "pending";
   order.status = "pending";
-
   await storage.setOrder(order.id, order);
-
-  return {
-    orderId: order.id,
-    txid,
-    pixCode,
-    qrCode,
-    expiresAt: order.wyvi.expiresAt
-  };
+  return { orderId: order.id, txid: chargeId, pixCode, qrCode, expiresAt: order.a4therpay.expiresAt };
 }
 
 function getHeader(headers, name) {
@@ -255,57 +186,26 @@ function safeEqual(a, b) {
 
 function verifyWebhook(rawBody, headers) {
   const secret = getWebhookSecret();
-
-  if (!Buffer.isBuffer(rawBody)) {
-    throw new Error("O corpo original do webhook precisa ser um Buffer.");
-  }
-
-  const signature = getHeader(headers, "x-wyvi-assinatura");
-  const timestamp = getHeader(headers, "x-wyvi-carimbo");
-  const deliveryId = getHeader(headers, "x-wyvi-entrega");
-  const eventName = getHeader(headers, "x-wyvi-evento");
-
+  if (!Buffer.isBuffer(rawBody)) throw new Error("O corpo original do webhook precisa ser um Buffer.");
+  const signature = getHeader(headers, "X-A4therPay-Signature");
+  const timestamp = getHeader(headers, "X-A4therPay-Timestamp");
+  const deliveryId = getHeader(headers, "X-A4therPay-Delivery-Id");
+  const eventName = getHeader(headers, "X-A4therPay-Event");
   if (!signature || !timestamp || !deliveryId || !eventName) {
-    throw new Error("Cabeçalhos obrigatórios do webhook ausentes.");
+    throw new Error("Cabeçalhos obrigatórios do webhook A4therPay ausentes.");
   }
-
-  if (!String(signature).startsWith("v1=")) {
-    throw new Error("Formato de assinatura inválido.");
-  }
-
+  if (!String(signature).startsWith("v1=")) throw new Error("Formato de assinatura A4therPay inválido.");
   const timestampNumber = Number(timestamp);
-
-  if (!Number.isFinite(timestampNumber)) {
-    throw new Error("Carimbo de data do webhook inválido.");
+  if (!Number.isFinite(timestampNumber)) throw new Error("Carimbo de data do webhook inválido.");
+  const now = Math.floor(Date.now() / 1000);
+  if (timestampNumber > now + 60 || now - timestampNumber > WEBHOOK_MAX_AGE_SECONDS) {
+    throw new Error("Webhook expirado ou com horário inválido.");
   }
-
-  const age = Math.abs(
-    Math.floor(Date.now() / 1000) - timestampNumber
-  );
-
-  if (age > WEBHOOK_MAX_AGE_SECONDS) {
-    throw new Error("Webhook expirado.");
-  }
-
-  const signedPayload = Buffer.concat([
-    Buffer.from(`${timestamp}.`, "utf8"),
-    rawBody
-  ]);
-  const expected = crypto
-    .createHmac("sha256", secret)
-    .update(signedPayload)
+  const expected = crypto.createHmac("sha256", secret)
+    .update(Buffer.concat([Buffer.from(`${timestamp}.`, "utf8"), rawBody]))
     .digest("hex");
-
-  const received = String(signature).slice(3);
-
-  if (!safeEqual(expected, received)) {
-    throw new Error("Assinatura do webhook inválida.");
-  }
-
-  return {
-    deliveryId: clean(deliveryId, 200),
-    eventName: clean(eventName, 150)
-  };
+  if (!safeEqual(expected, String(signature).slice(3))) throw new Error("Assinatura do webhook inválida.");
+  return { deliveryId: clean(deliveryId, 200), eventName: clean(eventName, 150) };
 }
 
 function getPaymentDatabase() {
@@ -420,7 +320,7 @@ async function assignVipRole(order, client) {
     const me = guild.members.me || await guild.members.fetchMe();
     if (!me.permissions.has("ManageRoles") || role.position >= me.roles.highest.position) throw new Error("O Gojo não tem hierarquia/permissão para atribuir o cargo.");
     const member = await guild.members.fetch(String(order.userId));
-    if (!member.roles.cache.has(planRoleId)) await member.roles.add(planRoleId, "Plano VIP confirmado via Wyvi Pay");
+    if (!member.roles.cache.has(planRoleId)) await member.roles.add(planRoleId, "Plano VIP confirmado via A4therPay");
     order.roleDeliveryStatus = "assigned";
     order.roleAssignedAt = new Date().toISOString();
     delete order.roleDeliveryError;
@@ -473,303 +373,140 @@ async function retryPendingShopDeliveries(client) {
 }
 
 async function handlePaymentEvent(event, client) {
-  const data = event.dados || event.data || {};
+  const eventName = clean(event.event, 150);
+  const charge = event.charge || event.data?.charge || event.data?.object || {};
+  const metadata = charge.metadata || {};
+  const orderId = metadata.order_id || metadata.orderId || charge.order_id;
+  const order = orderId ? await findOrderByReference(orderId) : null;
+  if (!order) {
+    if (["charge.expired", "charge.cancelled", "charge.refunded"].includes(eventName)) return { ignored: true };
+    throw new Error("Pedido correspondente não encontrado nos metadados da cobrança.");
+  }
+  if (order.paymentProvider !== "a4therpay" ||
+      !order.a4therpay?.chargeId ||
+      String(order.a4therpay.chargeId) !== String(charge.id || "")) {
+    throw new Error("Identificador da cobrança A4therPay não corresponde ao pedido.");
+  }
+  const amount = Number(charge.amount_cents ?? charge.amount_cents);
+  if (Number.isFinite(amount) && amount !== Number(order.totalCents)) {
+    throw new Error("Valor do pagamento A4therPay não corresponde ao pedido.");
+  }
 
-  if (event.evento === "cobranca.paga") {
-    const order = await findOrderByReference(data.referencia);
-
-    if (!order) throw new Error("Pedido correspondente não encontrado.");
-
-    if (
-      order.paymentProvider !== "wyvipay" ||
-      !order.wyvi?.txid ||
-      order.wyvi.txid !== data.txid
-    ) {
-      throw new Error("Identificador da cobrança não corresponde ao pedido.");
+  if (eventName === "charge.paid") {
+    if (String(charge.status || "paid").toLowerCase() !== "paid") {
+      throw new Error("O evento charge.paid não contém uma cobrança com status pago.");
     }
-
-    if (
-      Number(data.valor_centavos) !== order.totalCents ||
-      String(data.referencia) !== String(order.id)
-    ) {
-      throw new Error("Valor ou referência do pagamento inválido.");
-    }
-
-    // A cobrança só libera o pedido se o pagamento ocorreu dentro dos 5 minutos.
-    const createdAt = new Date(order.wyvi.createdAt || order.createdAt).getTime();
-    const providerExpiry = new Date(order.wyvi.expiresAt || "").getTime();
-    const paidAtValue = data.pago_em || data.paid_at || new Date().toISOString();
+    const createdAt = new Date(order.a4therpay.createdAt || order.createdAt).getTime();
+    const providerExpiry = new Date(order.a4therpay.expiresAt || "").getTime();
+    const paidAtValue = charge.paid_at || new Date().toISOString();
     const paidAtMs = new Date(paidAtValue).getTime();
-    const deadline = Number.isFinite(providerExpiry) && providerExpiry > 0
-      ? providerExpiry
-      : createdAt + 300000;
-
+    const deadline = Number.isFinite(providerExpiry) && providerExpiry > 0 ? providerExpiry : createdAt + 300000;
     if (!Number.isFinite(createdAt) || !Number.isFinite(paidAtMs) || paidAtMs > deadline) {
       order.paymentStatus = "expired";
       order.status = "expired";
       order.expiredAt = order.expiredAt || new Date().toISOString();
       order.latePaymentReceived = true;
       order.latePaymentAt = Number.isFinite(paidAtMs) ? new Date(paidAtMs).toISOString() : new Date().toISOString();
-      order.latePaymentTxid = data.txid;
+      order.latePaymentTxid = charge.id;
       order.deliveryStatus = "manual_review";
       await storage.setOrder(order.id, order);
       return { success: true, orderId: order.id, paymentStatus: "expired", latePaymentReceived: true, deliveryStatus: "manual_review" };
     }
-
     if (order.paymentStatus !== "paid") {
       order.paymentStatus = "paid";
       order.status = "paid";
       order.paidAt = new Date(paidAtMs).toISOString();
-      order.providerReference = data.txid;
+      order.providerReference = charge.id;
       order.deliveryStatus = "pending";
       await storage.setOrder(order.id, order);
     }
-
-    // PEDIDO VIP: ativa o plano no servidor após confirmação do Pix.
     if (order.type === "vip") {
-      if (!/^\d{17,20}$/.test(String(order.guildId || ""))) {
-        throw new Error("Servidor do pedido VIP inválido.");
-      }
-
-      if (![30, 365].includes(Number(order.planDays))) {
-        throw new Error("Duração do plano VIP inválida.");
-      }
-
+      if (!/^\d{17,20}$/.test(String(order.guildId || ""))) throw new Error("Servidor do pedido VIP inválido.");
+      if (![30, 365].includes(Number(order.planDays))) throw new Error("Duração do plano VIP inválida.");
       if (!order.vipActivated) {
         const server = storage.getServer(String(order.guildId));
-        const alreadyActivatedForThisOrder =
-          server.plan?.id === "vip" &&
-          String(server.plan.reference || "") === String(order.id);
-
+        const alreadyActivatedForThisOrder = server.plan?.id === "vip" && String(server.plan.reference || "") === String(order.id);
         if (!alreadyActivatedForThisOrder) {
           await plans.setServerPlan(order.guildId, "vip", {
-            days: Number(order.planDays),
-            source: "wyvipay",
-            updatedBy: order.userId,
-            reference: order.id
+            days: Number(order.planDays), source: "a4therpay", updatedBy: order.userId, reference: order.id
           });
         }
-
         order.vipActivated = true;
         order.vipActivatedAt = order.vipActivatedAt || new Date().toISOString();
         await storage.setOrder(order.id, order);
       }
-
       const roleStatus = await assignVipRole(order, client);
-
-      // The plan may be active while role assignment is still pending.
-      // Do not mark the order fully delivered until role assignment succeeds.
       order.deliveryStatus = roleStatus === "pending" ? "role_pending" : "delivered";
       if (order.deliveryStatus === "delivered") {
         order.deliveredAt = order.deliveredAt || new Date().toISOString();
         delete order.deliveryError;
-      } else {
-        order.deliveryError = order.roleDeliveryError || "Atribuição do cargo pendente.";
-      }
-
+      } else order.deliveryError = order.roleDeliveryError || "Atribuição do cargo pendente.";
       await storage.setOrder(order.id, order);
-
-      return {
-        success: true,
-        orderId: order.id,
-        paymentStatus: "paid",
-        deliveryStatus: order.deliveryStatus,
-        roleDeliveryStatus: roleStatus,
-        plan: "vip",
-        planDays: order.planDays
-      };
+      return { success: true, orderId: order.id, paymentStatus: "paid", deliveryStatus: order.deliveryStatus, roleDeliveryStatus: roleStatus, plan: "vip", planDays: order.planDays };
     }
-
-    // PEDIDO DA LOJA: mantém o sistema de entrega existente.
-    if (order.deliveryStatus === "delivered") {
-      return {
-        success: true,
-        duplicatePayment: true,
-        deliveryStatus: "delivered"
-      };
-    }
-
-    const canDeliverAutomatically =
-      Array.isArray(order.items) &&
-      order.items.length > 0 &&
-      order.items.every(item =>
-        ["digital", "role"].includes(item.type)
-      );
-
-    if (canDeliverAutomatically && client) {
-      await shop.deliverOrder(client, order.id);
-    } else {
+    if (order.deliveryStatus === "delivered") return { success: true, duplicatePayment: true, deliveryStatus: "delivered" };
+    const canDeliverAutomatically = Array.isArray(order.items) && order.items.length > 0 &&
+      order.items.every(item => ["digital", "role"].includes(item.type));
+    if (canDeliverAutomatically && client) await shop.deliverOrder(client, order.id);
+    else {
       order.deliveryStatus = "manual_required";
       await storage.setOrder(order.id, order);
     }
-
-    return {
-      success: true,
-      orderId: order.id,
-      paymentStatus: "paid",
-      deliveryStatus: order.deliveryStatus
-    };
+    return { success: true, orderId: order.id, paymentStatus: "paid", deliveryStatus: order.deliveryStatus };
   }
 
-  if (
-    event.evento === "cobranca.expirada" ||
-    event.evento === "cobranca.cancelada"
-  ) {
-    const order = await findOrderByReference(data.referencia);
-
-    if (!order) return { ignored: true };
-    if (order.wyvi?.txid !== data.txid) {
-      throw new Error("Cobrança não corresponde ao pedido.");
-    }
-
+  if (eventName === "charge.expired" || eventName === "charge.cancelled" || eventName === "charge.failed") {
     await markPaymentExpired(order);
-
-    return {
-      success: true,
-      orderId: order.id,
-      paymentStatus: order.paymentStatus
-    };
+    return { success: true, orderId: order.id, paymentStatus: order.paymentStatus };
   }
-
-  if (event.evento === "cobranca.estornada") {
-    const order = await findOrderByReference(data.referencia);
-
-    if (!order) return { ignored: true };
-    if (order.wyvi?.txid !== data.txid) {
-      throw new Error("Cobrança não corresponde ao pedido.");
-    }
-
+  if (eventName === "charge.refunded") {
     order.paymentStatus = "refunded";
     order.status = "refunded";
     order.refundedAt = new Date().toISOString();
-
-    // Só remove o VIP se ele ainda pertencer a este pedido.
     if (order.type === "vip" && order.vipActivated) {
       const currentPlan = plans.getServerPlan(order.guildId);
       const server = storage.getServer(String(order.guildId));
-
-      if (
-        currentPlan.id === "vip" &&
-        String(server.plan?.reference || "") === String(order.id)
-      ) {
-        await plans.removeServerPlan(order.guildId, {
-          source: "wyvipay_refund",
-          updatedBy: "wyvipay"
-        });
+      if (currentPlan.id === "vip" && String(server.plan?.reference || "") === String(order.id)) {
+        await plans.removeServerPlan(order.guildId, { source: "a4therpay_refund", updatedBy: "a4therpay" });
       }
     }
-
     await storage.setOrder(order.id, order);
-
-    return {
-      success: true,
-      orderId: order.id,
-      paymentStatus: "refunded"
-    };
+    return { success: true, orderId: order.id, paymentStatus: "refunded" };
   }
-
   return { success: true, ignored: true };
 }
 
 async function processWebhook(rawBody, headers, client) {
   let verified;
-
-  try {
-    verified = verifyWebhook(rawBody, headers);
-  } catch (error) {
-    return {
-      status: 401,
-      body: {
-        success: false,
-        error: clean(error.message, 300)
-      }
-    };
+  try { verified = verifyWebhook(rawBody, headers); }
+  catch (error) {
+    return { status: 401, body: { success: false, error: clean(error.message, 300) } };
   }
-
   let event;
+  try { event = JSON.parse(rawBody.toString("utf8")); }
+  catch { return { status: 400, body: { success: false, error: "JSON do webhook inválido." } }; }
 
-  try {
-    event = JSON.parse(rawBody.toString("utf8"));
-  } catch {
-    return {
-      status: 400,
-      body: {
-        success: false,
-        error: "JSON do webhook inválido."
-      }
-    };
+  const eventId = verified.deliveryId;
+  const eventName = clean(event.event, 150);
+  if (!eventName || eventName !== verified.eventName || !(event.charge || event.data)) {
+    return { status: 400, body: { success: false, error: "Dados do webhook não correspondem aos cabeçalhos." } };
   }
-
-  const eventId = clean(event.id, 200);
-  const eventName = clean(event.evento, 150);
-
-  if (
-    !eventId ||
-    !eventName ||
-    eventId !== verified.deliveryId ||
-    eventName !== verified.eventName ||
-    !(event.dados || event.data)
-  ) {
-    return {
-      status: 400,
-      body: {
-        success: false,
-        error: "Dados do webhook não correspondem aos cabeçalhos."
-      }
-    };
-  }
-
   const database = getPaymentDatabase();
-
-  if (database.processedEvents[eventId]) {
-    return {
-      status: 200,
-      body: { success: true, duplicate: true }
-    };
-  }
-
+  if (database.processedEvents[eventId]) return { status: 200, body: { success: true, duplicate: true } };
   const claimed = await claimEvent(eventId, eventName);
-
   if (!claimed) {
     const latest = getPaymentDatabase();
-
-    if (latest.processedEvents[eventId]) {
-      return {
-        status: 200,
-        body: { success: true, duplicate: true }
-      };
-    }
-
-    return {
-      status: 503,
-      body: {
-        success: false,
-        retry: true,
-        error: "Evento já está sendo processado."
-      }
-    };
+    if (latest.processedEvents[eventId]) return { status: 200, body: { success: true, duplicate: true } };
+    return { status: 503, body: { success: false, retry: true, error: "Evento já está sendo processado." } };
   }
-
   try {
     const result = await handlePaymentEvent(event, client);
     await markEventProcessed(eventId, eventName);
-
-    return {
-      status: 200,
-      body: { success: true, result }
-    };
+    return { status: 200, body: { success: true, result } };
   } catch (error) {
-    console.error("[GOJO PAYMENTS] Erro no webhook:", error);
+    console.error("[GOJO A4THERPAY] Erro no webhook:", error);
     await removeFailedEvent(eventId, error);
-
-    return {
-      status: 500,
-      body: {
-        success: false,
-        retry: true,
-        error: "Falha ao processar pagamento."
-      }
-    };
+    return { status: 500, body: { success: false, retry: true, error: "Falha ao processar pagamento." } };
   }
 }
 
