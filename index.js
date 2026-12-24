@@ -3,6 +3,7 @@
 const {
   Client,
   GatewayIntentBits,
+  Partials,
   ActivityType,
   Events,
   REST,
@@ -36,8 +37,10 @@ const client = new Client({
     GatewayIntentBits.GuildMembers,
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
-    GatewayIntentBits.GuildVoiceStates
-  ]
+    GatewayIntentBits.GuildVoiceStates,
+    GatewayIntentBits.DirectMessages
+  ],
+  partials: [Partials.Channel]
 });
 
 global.client = client;
