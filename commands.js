@@ -1416,9 +1416,15 @@ async function handleCommunityCommand(message, command) {
       return true;
     }
     if (command === "reputacao" || command === "rep") {
-      const target = message.mentions.users.first() || message.author;
-      const member = community.getMember(target.id);
-      await send(message, v2(`## Reputação de ${target.username}\n**Pontos:** ${member.reputation}\n**Trocas concluídas:** ${member.completedTrades}\n**Conquistas:** ${member.achievements.length}`));
+      const target = message.mentions.users.first();
+      if (target) {
+        if (target.bot) throw new Error("Bots não podem receber reputação.");
+        const result = await community.giveReputation(message.guild.id, message.author.id, target.id);
+        await send(message, v2(`## Reputação enviada\nVocê deu +1 ponto para ${target}.\n**Nova reputação:** ${result.reputation} ponto(s).\n**Limite:** uma vez a cada 24 horas por pessoa que envia.`));
+      } else {
+        const member = community.getMember(message.author.id);
+        await send(message, v2(`## Sua reputação\n**Pontos:** ${member.reputation}\n**Trocas concluídas:** ${member.completedTrades}\n**Conquistas:** ${member.achievements.length}\n\nUse \`z.rep @usuário\` para dar +1 reputação (uma vez por dia).`));
+      }
       return true;
     }
     if (command === "rankingrep") {
