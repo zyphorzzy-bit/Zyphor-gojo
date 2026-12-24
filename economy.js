@@ -498,7 +498,7 @@ async function configureEconomy(guildId, changes = {}) {
   const economy = getEconomy(guildId);
   const settings = economy.settings;
 
-  if (!settings.enabled && !(changes && changes.enabled === true && Object.keys(changes).length === 1)) {
+  if (!settings.enabled && (!changes || changes.enabled !== true)) {
     throw new Error("A economia está desativada. Ative-a antes de alterar as configurações.");
   }
 
