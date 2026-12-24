@@ -79,8 +79,13 @@ async function setPrefixes(guildId, values) {
 }
 
 function getPrefix(guildId, messageContent = "") {
-  const prefixes = getPrefixes(guildId);
+  // Em DMs não existe configuração por servidor: usa somente o prefixo padrão.
+  if (!guildId) {
+    const defaultPrefix = CONFIG.prefix || "z.";
+    return String(messageContent).startsWith(defaultPrefix) ? defaultPrefix : null;
+  }
 
+  const prefixes = getPrefixes(guildId);
   return prefixes
     .filter(prefix => messageContent.startsWith(prefix))
     .sort((a, b) => b.length - a.length)[0] || null;
