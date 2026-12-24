@@ -2074,7 +2074,7 @@ async function handlePrefixMessage(message) {
     }
     settings.customEmojis[name] = emoji;
     await storage.save();
-    await send(message, v2(`${EMOJIS.certo} Emoji **${name}** cadastrado: ${emoji}\\nRegistro salvo permanentemente no `data.json`.`));
+    await send(message, v2(`${EMOJIS.certo} Emoji **${name}** cadastrado: ${emoji}\\nRegistro salvo permanentemente no \\`data.json\\`.`));
     return true;
   }
 
