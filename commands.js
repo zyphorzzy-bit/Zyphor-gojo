@@ -2067,14 +2067,14 @@ async function handlePrefixMessage(message) {
       return true;
     }
     const emoji = args[1];
-    const match = String(emoji || "").match(/^<a?:[A-Za-z0-9_]{2,32}:(\\d{17,20})>$/);
+    const match = String(emoji || "").match(/^<a?:[A-Za-z0-9_]{2,32}:(\d{17,20})>$/);
     if (!match) {
       await send(message, v2("Envie um emoji personalizado válido. Exemplo: `z.adcemoji moedas <:moedas:123456789012345678>`."));
       return true;
     }
     settings.customEmojis[name] = emoji;
     await storage.save();
-    await send(message, v2(`${EMOJIS.certo} Emoji **${name}** cadastrado: ${emoji}\\nRegistro salvo permanentemente no \\`data.json\\`.`));
+    await send(message, v2(EMOJIS.certo + " Emoji **" + name + "** cadastrado: " + emoji + "\nRegistro salvo permanentemente em data.json."));
     return true;
   }
 
