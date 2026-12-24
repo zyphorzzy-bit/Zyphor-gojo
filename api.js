@@ -1125,10 +1125,12 @@ router.put(
     try {
       const body = req.body || {};
       if (typeof body !== "object" || Array.isArray(body)) throw new Error("Configuração inválida.");
-      if (body.setup === true) await logs.setupGuild(req.guild);
+      if (body.channelMode !== undefined && !["normal", "forum"].includes(body.channelMode)) throw new Error("Escolha canal normal ou fórum.");
+      if (body.setup === true) await logs.setupGuild(req.guild, body.channelMode);
       if (body.enabled !== undefined && typeof body.enabled !== "boolean") throw new Error("Estado dos logs inválido.");
       const updates = {};
       if (body.enabled !== undefined) updates.enabled = body.enabled;
+      if (body.channelMode !== undefined) updates.channelMode = body.channelMode;
       if (body.enabledTypes !== undefined) {
         if (!body.enabledTypes || typeof body.enabledTypes !== "object" || Array.isArray(body.enabledTypes)) throw new Error("Tipos de log inválidos.");
         updates.enabledTypes = body.enabledTypes;
