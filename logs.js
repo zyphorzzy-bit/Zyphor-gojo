@@ -92,7 +92,11 @@ const FIELD_LABELS = {
   before: "Antes",
   after: "Depois",
   content: "Conteúdo",
-  attachments: "Anexos"
+  attachments: "Anexos",
+  nicknameBefore: "Apelido anterior",
+  nicknameAfter: "Apelido atual",
+  rolesAdded: "Cargos adicionados",
+  rolesRemoved: "Cargos removidos"
 };
 
 const COLORS = {
@@ -263,6 +267,7 @@ function formatValue(key, value) {
   const text = String(value).slice(0, 900);
   if (/(channelId|ChannelId|^from$|^to$)/i.test(key) && /^\d{17,20}$/.test(text)) return `<#${text}>`;
   if (/roleId|RoleId/i.test(key) && /^\d{17,20}$/.test(text)) return `<@&${text}>`;
+  if ((key === "rolesAdded" || key === "rolesRemoved") && text !== "Nenhum") return text.split(",").map(id => id.trim()).filter(id => /^\d{17,20}$/.test(id)).map(id => `<@&${id}>`).join(", ") || text;
   if (/(userId|targetId|moderatorId|authorId)/i.test(key) && /^\d{17,20}$/.test(text)) return `<@${text}>`;
   if (/^incidentId$/.test(key) && text.length > 40) return text.slice(0, 40) + "…";
   return text;
