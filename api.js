@@ -826,6 +826,12 @@ router.put(
       const updates = {};
 
       for (const [key, value] of Object.entries(body)) {
+        // O histórico de ocorrências é interno e somente leitura para o Dashboard.
+        // Clientes antigos podem enviar a configuração completa; ignoramos esse campo.
+        if (key === "incidents") {
+          if (!Array.isArray(value)) throw new Error("Registro interno de segurança inválido.");
+          continue;
+        }
         if (allowedRoot.includes(key)) {
           updates[key] = value;
           continue;
