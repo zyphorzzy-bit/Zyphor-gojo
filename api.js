@@ -327,8 +327,14 @@ function requireGuildAccess(req, res, next) {
 
 async function verifyGuildMembership(req, res, next) {
   try {
-    const client = getDiscordClient(req);
+    if (!safeEqual(req.discordUserId, OWNER_ID)) {
+      return res.status(403).json({
+        success: false,
+        error: "Somente o proprietário global do Gojo pode alterar configurações pelo Dashboard."
+      });
+    }
 
+    const client = getDiscordClient(req);
     if (!client) {
       return res.status(503).json({
         success: false,
@@ -337,15 +343,16 @@ async function verifyGuildMembership(req, res, next) {
     }
 
     const guild = await client.guilds.fetch(req.guildId);
-    const member = await guild.members.fetch(req.discordUserId).catch(() => null);
-
-    if (!member || !permissions.canManageServer(guild, member)) {
-      return res.status(403).json({
+    if (!guild) {
+      return res.status(404).json({
         success: false,
-        error: "Você não tem permissão para configurar este servidor."
+        error: "Servidor não encontrado ou o Gojo não está nele."
       });
     }
 
+    // O proprietário global pode administrar qualquer servidor em que o Gojo esteja,
+    // mesmo que sua conta pessoal não tenha cargo administrativo naquele servidor.
+    const member = await guild.members.fetch(req.discordUserId).catch(() => null);
     req.guild = guild;
     req.member = member;
     next();
@@ -640,7 +647,7 @@ router.get("/orders", (req, res) => {
 
 /* SERVIDORES */
 
-router.get("/servers", async (req, res) => {
+router.get("/servers", requireGlobalOwner, async (req, res) => {
   try {
     const client = getDiscordClient(req);
 
@@ -654,10 +661,6 @@ router.get("/servers", async (req, res) => {
     const results = [];
 
     for (const guild of client.guilds.cache.values()) {
-      const member = await guild.members.fetch(req.discordUserId).catch(() => null);
-
-      if (!member || !permissions.canManageServer(guild, member)) continue;
-
       results.push({
         id: guild.id,
         name: guild.name,
