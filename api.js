@@ -20,6 +20,7 @@ const prefixes = require("./prefixes");
 const welcome = require("./welcome");
 const tickets = require("./tickets");
 const giveaways = require("./giveaways");
+const economy = require("./economy");
 
 const MAX_PROFILE_IMAGE_BYTES = 8 * 1024 * 1024;
 
@@ -2119,6 +2120,32 @@ router.post("/servers/:guildId/giveaways/:giveawayId/reroll", requireGuildAccess
     return res.json({ success: true, winners });
   } catch (error) {
     return res.status(400).json({ success: false, error: error.message || "Não foi possível sortear novos ganhadores." });
+  }
+});
+
+/* ECONOMIA ZCOINS — CONFIGURAÇÃO REAL COMPARTILHADA COM O BOT */
+router.get("/servers/:guildId/economy", requireGuildAccess, verifyGuildMembership, (req, res) => {
+  try {
+    const status = economy.getEconomyStatus(req.guildId);
+    return res.json({ success: true, economy: sanitizeValue(status), leaderboard: economy.getLeaderboard(req.guildId, 10) });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: error.message || "Não foi possível carregar a economia." });
+  }
+});
+
+router.put("/servers/:guildId/economy", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    const body = req.body || {};
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Configuração inválida.");
+    const allowed = ["enabled", "transferEnabled", "currencyName", "dailyAmount", "startingBalance", "maxBalance"];
+    for (const key of Object.keys(body)) {
+      if (!allowed.includes(key)) throw new Error("Campo de economia não permitido: " + key);
+    }
+    if (!Object.keys(body).length) throw new Error("Nenhuma alteração enviada.");
+    const saved = await economy.configureEconomy(req.guildId, body);
+    return res.json({ success: true, economy: sanitizeValue(economy.getEconomyStatus(req.guildId)), message: "Economia salva e sincronizada com o Gojo." });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar a economia." });
   }
 });
 
