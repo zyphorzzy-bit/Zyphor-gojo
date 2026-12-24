@@ -226,11 +226,23 @@ function registerEvents(client) {
       await progression.awardMessage(message.guild.id, message.author.id, message.content)
         .catch(error => console.error("[GOJO PROGRESSION] Recompensa de XP falhou:", error));
 
-      await economy.rewardMessageActivity(
+      const messageReward = await economy.rewardMessageActivity(
         message.guild.id,
         message.author.id,
         message.content
-      ).catch(error => console.error("[GOJO ECONOMY] Recompensa de chat falhou:", error));
+      ).catch(error => {
+        console.error("[GOJO ECONOMY] Recompensa de chat falhou:", error);
+        return null;
+      });
+      if (messageReward) {
+        await logs.record(message.guild.id, "economy_message_reward", {
+          userId: message.author.id,
+          amount: messageReward.amount,
+          balance: messageReward.balance,
+          channelId: message.channel.id,
+          reason: messageReward.reason
+        }).catch(() => null);
+      }
 
       const aiConfig = ai.getGuildConfig(message.guild.id);
       const ticketRecord = tickets.getTicketByChannel(message.guild.id, message.channel.id);
