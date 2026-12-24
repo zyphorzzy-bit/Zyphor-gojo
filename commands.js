@@ -251,9 +251,9 @@ function helpMessage() {
     `\`z.extrato\` — Ver suas movimentações.\n` +
     `\`z.coins add/remove @usuário quantidade motivo\` — Administrar saldos.\n\n` +
     `### Cartas\n` +
-    `\`z.pacotes\` — Ver pacotes disponíveis e seus conteúdos.\n` +
-    `\`z.abrirpacote básico|avançado\` — Abrir pacote de quatro cartas usando ZCoins.\n` +
-    `\`z.cartas [@usuário]\` — Ver coleção e raridade das cartas.\n\n` +
+    `\`/pacotes\` — Ver os boosters disponíveis.\n` +
+    `\`/abrir pacote:<básico|avançado>\` — Abrir um booster e revelar quatro cartas.\n` +
+    `\`/cartas [usuário]\` — Ver sua coleção ou a de outro membro.\n\n` +
     `### Níveis e conquistas\n` +
     `\`z.perfil [@usuário]\` — Ver nível, XP e conquistas.\n` +
     `\`z.topnivel\` — Ranking de níveis.\n` +
