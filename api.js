@@ -1303,6 +1303,16 @@ router.put("/servers/:guildId/tickets", requireGuildAccess, verifyGuildMembershi
         changes[key] = value;
       }
     }
+    if (body.managementMode !== undefined) {
+      if (!["buttons", "select"].includes(body.managementMode)) throw new Error("Escolha botões ou menu de seleção para gerenciar tickets.");
+      changes.managementMode = body.managementMode;
+    }
+    if (body.managementActions !== undefined) {
+      if (!body.managementActions || typeof body.managementActions !== "object" || Array.isArray(body.managementActions)) throw new Error("Ações de gerenciamento inválidas.");
+      const allowedActions = ["rename", "assume", "release", "transfer", "add", "remove", "close"];
+      changes.managementActions = Object.fromEntries(allowedActions.map(action => [action, body.managementActions[action] !== false]));
+      if (!Object.values(changes.managementActions).some(Boolean)) throw new Error("Ative pelo menos uma ação de gerenciamento.");
+    }
     const saved = await tickets.configureTickets(req.guildId, changes);
     return res.json({ success: true, tickets: sanitizeValue(saved) });
   } catch (error) {
