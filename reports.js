@@ -132,7 +132,8 @@ async function handleInteraction(interaction) {
       await interaction.reply({ content: "Esse modelo não está mais disponível. Avise a equipe.", flags: MessageFlags.Ephemeral });
       return true;
     }
-    const submittingMember = await interaction.guild.members.fetch(interaction.user.id).catch(() => null);\n    if (!canSubmit(submittingMember, template)) {
+    const submittingMember = await interaction.guild.members.fetch(interaction.user.id).catch(() => null);
+    if (!canSubmit(submittingMember, template)) {
       await interaction.reply({ content: "Você não possui o cargo necessário para preencher este relatório.", flags: MessageFlags.Ephemeral });
       return true;
     }
@@ -156,7 +157,8 @@ async function handleInteraction(interaction) {
     const templateId = interaction.customId.slice("gojo_reports_submit:".length);
     const config = getConfig(interaction.guildId);
     const template = config.templates.find(item => item.id === templateId);
-    const submittingMember = await interaction.guild.members.fetch(interaction.user.id).catch(() => null);\n    if (!template || !canSubmit(submittingMember, template)) {
+    const submittingMember = await interaction.guild.members.fetch(interaction.user.id).catch(() => null);
+    if (!template || !canSubmit(submittingMember, template)) {
       await interaction.reply({ content: "Este modelo não está mais disponível para sua conta.", flags: MessageFlags.Ephemeral });
       return true;
     }
