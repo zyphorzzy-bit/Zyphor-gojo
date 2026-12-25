@@ -1321,6 +1321,23 @@ router.put("/servers/:guildId/tickets", requireGuildAccess, verifyGuildMembershi
 });
 
 
+router.post("/servers/:guildId/tickets/close-all", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    const member = req.guild.members.me || await req.guild.members.fetchMe().catch(() => null);
+    if (!member?.permissions?.has("ManageChannels")) {
+      throw new Error("O Gojo precisa da permissão Gerenciar canais para fechar todos os tickets.");
+    }
+    const result = await tickets.closeAllOpenTickets(req.guild, {
+      id: req.discordUserId,
+      tag: req.user?.tag || "Dashboard"
+    });
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível fechar todos os tickets." });
+  }
+});
+
+
 router.post("/servers/:guildId/tickets/panels", requireGuildAccess, verifyGuildMembership, async (req, res) => {
   try {
     const body = req.body || {};
