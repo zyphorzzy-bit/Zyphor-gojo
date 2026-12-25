@@ -18,6 +18,7 @@ const instagram = require("./instagram");
 const moderation = require("./moderation");
 const prefixes = require("./prefixes");
 const welcome = require("./welcome");
+const verification = require("./verification");
 const tickets = require("./tickets");
 const giveaways = require("./giveaways");
 const economy = require("./economy");
@@ -1199,6 +1200,49 @@ router.put(
     }
   }
 );
+
+/* VERIFICAÇÃO */
+router.get("/servers/:guildId/verification", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    await Promise.all([req.guild.channels.fetch().catch(() => null), req.guild.roles.fetch().catch(() => null)]);
+    return res.json({success:true, verification:sanitizeValue(verification.getConfig(req.guildId)),
+      channels:[...req.guild.channels.cache.values()].filter(ch=>ch.type===0||ch.type===5).map(ch=>({id:ch.id,name:ch.name})).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")),
+      roles:[...req.guild.roles.cache.values()].filter(role=>role.id!==req.guild.id&&!role.managed).map(role=>({id:role.id,name:role.name,position:role.position})).sort((a,b)=>b.position-a.position)
+    });
+  } catch(error) { return res.status(400).json({success:false,error:error.message||"Não foi possível carregar a verificação."}); }
+});
+router.put("/servers/:guildId/verification", requireGuildAccess, verifyGuildMembership, async (req,res)=>{
+  try {
+    const body=req.body||{};
+    if (!body || typeof body!=="object" || Array.isArray(body)) throw new Error("Configuração inválida.");
+    await req.guild.roles.fetch().catch(()=>null);
+    await req.guild.channels.fetch().catch(()=>null);
+    if (body.channelId && !req.guild.channels.cache.get(String(body.channelId))?.isTextBased()) throw new Error("Selecione um canal de texto válido.");
+    if (body.logChannelId && !req.guild.channels.cache.get(String(body.logChannelId))?.isTextBased()) throw new Error("Selecione um canal de registros válido.");
+    if (body.verifiedRoleId) {
+      const role=req.guild.roles.cache.get(String(body.verifiedRoleId));
+      if (!role || role.managed || role.id===req.guild.id) throw new Error("Selecione um cargo válido.");
+      const me=req.guild.members.me || await req.guild.members.fetchMe();
+      if (!me.permissions.has("ManageRoles") || role.position>=me.roles.highest.position) throw new Error("O cargo escolhido precisa ficar abaixo do cargo mais alto do Gojo, e o bot precisa de Gerenciar Cargos.");
+    }
+    const config=await verification.updateConfig(req.guildId,body);
+    return res.json({success:true,verification:sanitizeValue(config),message:"Configuração de verificação salva."});
+  } catch(error) { return res.status(400).json({success:false,error:error.message||"Não foi possível salvar a verificação."}); }
+});
+router.post("/servers/:guildId/verification/publish", requireGuildAccess, verifyGuildMembership, async (req,res)=>{
+  try {
+    const config=verification.getConfig(req.guildId);
+    if (!config.enabled) throw new Error("Ative a verificação antes de publicar o painel.");
+    if (!config.verifiedRoleId) throw new Error("Selecione o cargo de verificado antes de publicar.");
+    const channelId=String(req.body?.channelId||config.channelId||"");
+    if (!channelId) throw new Error("Selecione o canal do painel.");
+    const role=await req.guild.roles.fetch(config.verifiedRoleId).catch(()=>null);
+    const me=req.guild.members.me || await req.guild.members.fetchMe();
+    if (!role || !me.permissions.has("ManageRoles") || me.roles.highest.comparePositionTo(role)<=0) throw new Error("Verifique a existência e a posição do cargo de verificado.");
+    const message=await verification.publishPanel(req.guild,channelId);
+    return res.json({success:true,messageId:message.id,channelId:message.channelId,message:"Painel publicado."});
+  } catch(error) { return res.status(400).json({success:false,error:error.message||"Não foi possível publicar o painel."}); }
+});
 
 /* BOAS-VINDAS E DESPEDIDAS */
 router.get("/servers/:guildId/welcome", requireGuildAccess, verifyGuildMembership, (req, res) => {
