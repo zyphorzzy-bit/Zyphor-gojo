@@ -307,7 +307,8 @@ async function submitApplication(interaction) {
     `**Usuário:** <@${interaction.user.id}>\n**${knownText}**\n**Descrição:** ${description.trim()||"Não informada"}\n**Status:** Pendente`,
     [reviewButtons(interaction.user.id)]
   );
-  if(log){submission.messageId=log.id;submission.channelId=log.channelId;await save();}
+  if(!log){delete config.submissions[interaction.user.id];await save();return interaction.reply({content:"Não consegui publicar sua solicitação na fila da equipe. Avise um administrador do servidor.",flags:EPHEMERAL});}
+  submission.messageId=log.id;submission.channelId=log.channelId;await save();
   try { await interaction.user.send({content:"Sua solicitação foi enviada e está aguardando a análise da equipe."}); } catch {}
   return interaction.reply({content:"Solicitação enviada! Aguarde a análise da equipe.",flags:EPHEMERAL});
 }
@@ -356,10 +357,10 @@ async function handleInteraction(interaction) {
       if(id==="gojo_verify_enter"){await interaction.showModal(buildCodeModal());return true;}
       if(id.startsWith("gojo_verify_copy:")){
         const guildId=id.split(":")[1],pending=getConfig(guildId).pending[interaction.user.id];
-        if(!pending||pending.expiresAt<=Date.now()) await interaction.reply({content:"Código expirado. Inicie uma nova verificação no servidor.",flags:EPHEMERAL});
+        if(!pending||pending.expiresAt<=Date.now()) await interaction.reply({content:"Código expirado. Inicie uma nova verificação no servidor."});
         else {
           const box=new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(`## Código para copiar\n\n# ${pending.displayCode}\n\nToque e segure o código para copiá-lo.`));
-          await interaction.reply({flags:V2|EPHEMERAL,components:[box]});
+          await interaction.reply({flags:V2,components:[box]});
         }
         return true;
       }
