@@ -306,7 +306,7 @@ async function submitApplication(interaction) {
   const log=await sendLogTo(interaction.guild,config.pendingLogChannelId||config.logChannelId,"Nova solicitação de verificação",
     `**Usuário:** <@${interaction.user.id}>\n**${knownText}**\n**Descrição:** ${description.trim()||"Não informada"}\n**Status:** Pendente`,
     [reviewButtons(interaction.user.id)]
-  );
+  ).catch(()=>null);
   if(!log){delete config.submissions[interaction.user.id];await save();return interaction.reply({content:"Não consegui publicar sua solicitação na fila da equipe. Avise um administrador do servidor.",flags:EPHEMERAL});}
   submission.messageId=log.id;submission.channelId=log.channelId;await save();
   try { await interaction.user.send({content:"Sua solicitação foi enviada e está aguardando a análise da equipe."}); } catch {}
