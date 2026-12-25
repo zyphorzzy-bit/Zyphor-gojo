@@ -217,9 +217,6 @@ function createPanel(guildId, panelId, panelData = {}) {
 
 async function updatePanel(guildId, panelId, changes) {
   const config = getTicketConfig(guildId);
-  if (!config.enabled && !(changes && changes.enabled === true && Object.keys(changes).length === 1)) {
-    throw new Error("O sistema de tickets está desativado. Ative-o antes de alterar os painéis.");
-  }
   const panel = config.panels[panelId];
 
   if (!panel) {
@@ -374,9 +371,6 @@ async function publishTicketPanel(guild, panelId, channelId) {
 
 async function configureTickets(guildId, changes) {
   const config = getTicketConfig(guildId);
-  if (!config.enabled && !(changes && changes.enabled === true && Object.keys(changes).length === 1)) {
-    throw new Error("O sistema de tickets está desativado. Ative-o antes de alterar as configurações.");
-  }
 
   const allowed = [
     "enabled",
