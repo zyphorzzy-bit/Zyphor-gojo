@@ -699,14 +699,18 @@ async function createTicket(interaction, panelId, menuId, buttonId = null) {
 
     await save();
 
-    await channel.send({
+    const welcomeMessage = await channel.send({
       ...buildTicketWelcome(record, config),
-      allowedMentions: {
-        users: [user.id],
-        roles: [],
-        parse: []
-      }
+      allowedMentions: { users: [user.id], roles: [], parse: [] }
     });
+    record.welcomeMessageId = welcomeMessage.id;
+    await save();
+    if (record.supportRoleId) {
+      await channel.send({
+        content: `<@&${record.supportRoleId}> novo atendimento aberto por <@${user.id}>. Alguém da equipe pode assumir?`,
+        allowedMentions: { users: [user.id], roles: [record.supportRoleId], parse: [] }
+      }).catch(error => console.warn("[GOJO TICKETS] Falha ao notificar equipe:", error.message));
+    }
 
     await sendLog(
       guild,
@@ -841,6 +845,10 @@ async function handleTicketManagement(interaction, recordId, actionOverride = nu
     try {
       record.assignedTo = interaction.user.id;
       await save();
+      const ticketChannel=await interaction.guild.channels.fetch(record.channelId).catch(()=>null);
+      const welcomeMessage=record.welcomeMessageId?await ticketChannel?.messages.fetch(record.welcomeMessageId).catch(()=>null):null;
+      if(welcomeMessage) await welcomeMessage.edit(buildTicketWelcome(record,config)).catch(()=>null);
+      await ticketChannel?.send({content:`Atendimento assumido por <@${interaction.user.id}>.`,allowedMentions:{users:[interaction.user.id],parse:[]}}).catch(()=>null);
       await interaction.reply({
         content: `${emojiMarkup("certo")} Você assumiu este atendimento.`,
         flags: EPHEMERAL
@@ -865,6 +873,9 @@ async function handleTicketManagement(interaction, recordId, actionOverride = nu
     }
     record.assignedTo = null;
     await save();
+    const ticketChannel=await interaction.guild.channels.fetch(record.channelId).catch(()=>null);
+    const welcomeMessage=record.welcomeMessageId?await ticketChannel?.messages.fetch(record.welcomeMessageId).catch(()=>null):null;
+    if(welcomeMessage) await welcomeMessage.edit(buildTicketWelcome(record,config)).catch(()=>null);
     await interaction.reply({
       content: `${emojiMarkup("certo")} Você liberou o atendimento para outro membro da equipe.`,
       flags: EPHEMERAL
