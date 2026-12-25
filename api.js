@@ -1230,6 +1230,8 @@ router.put("/servers/:guildId/verification", requireGuildAccess, verifyGuildMemb
       }
     }
     if (body.rejectAction !== undefined && !["none","kick","ban"].includes(body.rejectAction)) throw new Error("Ação de recusa inválida.");
+    if (body.rejectAction === "kick" && !req.guild.members.me?.permissions.has("KickMembers")) throw new Error("O Gojo precisa da permissão Expulsar Membros para usar essa ação.");
+    if (body.rejectAction === "ban" && !req.guild.members.me?.permissions.has("BanMembers")) throw new Error("O Gojo precisa da permissão Banir Membros para usar essa ação.");
     if (body.verifiedRoleId) {
       const role=req.guild.roles.cache.get(String(body.verifiedRoleId));
       if (!role || role.managed || role.id===req.guild.id) throw new Error("Selecione um cargo válido.");
@@ -1245,6 +1247,7 @@ router.post("/servers/:guildId/verification/publish", requireGuildAccess, verify
     const config=verification.getConfig(req.guildId);
     if (!config.enabled) throw new Error("Ative a verificação antes de publicar o painel.");
     if (!config.verifiedRoleId) throw new Error("Selecione o cargo de verificado antes de publicar.");
+    if (!config.pendingLogChannelId && !config.logChannelId) throw new Error("Configure o canal de logs pendentes para a equipe receber e analisar as solicitações.");
     const channelId=String(req.body?.channelId||config.channelId||"");
     if (!channelId) throw new Error("Selecione o canal do painel.");
     const role=await req.guild.roles.fetch(config.verifiedRoleId).catch(()=>null);
