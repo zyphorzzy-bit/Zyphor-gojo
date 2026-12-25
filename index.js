@@ -20,6 +20,7 @@ const commands = require("./commands");
 const eventModule = require("./events");
 const giveaways = require("./giveaways");
 const tickets = require("./tickets");
+const reports = require("./reports");
 const verification = require("./verification");
 const shop = require("./shop");
 const api = require("./api");
@@ -149,6 +150,8 @@ function interactionErrorMessage() {
 async function handleInteraction(interaction) {
   try {
     if (await require("./social").handleInteraction(interaction)) return;
+
+    if (await reports.handleInteraction(interaction)) return;
 
     if (await tickets.handleTicketInteraction(interaction)) {
       return;
