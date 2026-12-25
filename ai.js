@@ -124,7 +124,8 @@ function getGuildConfig(guildId) {
 
 async function configureGuild(guildId, changes = {}) {
   const config = getGuildConfig(guildId);
-  if (!config.enabled && !(changes && changes.enabled === true && Object.keys(changes).length === 1)) {
+  // O Dashboard envia o objeto completo ao ativar a IA; aceite a ativação junto com os demais campos.
+  if (!config.enabled && changes.enabled !== true) {
     throw new Error("A IA está desativada neste servidor. Ative-a antes de alterar as configurações.");
   }
   for (const key of ["enabled", "mentionEnabled", "ticketEnabled", "allowConfigurationActions", "voiceEnabled"]) {
