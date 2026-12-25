@@ -87,6 +87,8 @@ function getTicketConfig(guildId) {
   config.panels ??= {};
   config.managerUserId ??= null;
   config.managerRoleId ??= null;
+  config.managementMode ??= "buttons";
+  config.managementActions ??= { rename: true, assume: true, release: true, transfer: true, add: true, remove: true, close: true };
 
   return config;
 }
@@ -385,11 +387,20 @@ async function configureTickets(guildId, changes) {
     "supportRoleId",
     "logChannelId",
     "managerUserId",
-    "managerRoleId"
+    "managerRoleId",
+    "managementMode",
+    "managementActions"
   ];
 
   for (const key of allowed) {
     if (Object.prototype.hasOwnProperty.call(changes, key)) {
+      if (key === "managementMode" && !["buttons", "select"].includes(changes[key])) throw new Error("Formato de gerenciamento inválido.");
+      if (key === "managementActions") {
+        const allowedActions = ["rename", "assume", "release", "transfer", "add", "remove", "close"];
+        if (!changes[key] || typeof changes[key] !== "object" || Array.isArray(changes[key])) throw new Error("Ações de gerenciamento inválidas.");
+        config.managementActions = Object.fromEntries(allowedActions.map(action => [action, changes[key][action] !== false]));
+        continue;
+      }
       config[key] = key === "format" ? messageFormat.normalizeFormat(changes[key]) : changes[key];
     }
   }
@@ -438,7 +449,7 @@ function createRecordId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function buildTicketWelcome(record) {
+function buildTicketWelcome(record, config = {}) {
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
@@ -452,30 +463,39 @@ function buildTicketWelcome(record) {
       )
     );
 
-  const actions = [
-    ["rename", "Renomear", ButtonStyle.Secondary, EMOJIS.ticket_novo || EMOJIS.ticket],
-    ["assume", "Assumir", ButtonStyle.Success, EMOJIS.positivo],
-    ["release", "Liberar", ButtonStyle.Secondary, EMOJIS.erro],
-    ["transfer", "Transferir", ButtonStyle.Secondary, EMOJIS.seta],
-    ["add", "Adicionar", ButtonStyle.Secondary, EMOJIS.adicionar],
-    ["remove", "Remover", ButtonStyle.Secondary, EMOJIS.lixo],
-    ["close", "Fechar ticket", ButtonStyle.Danger, EMOJIS.alerta]
+  const actionDefinitions = [
+    ["rename", "Renomear", ButtonStyle.Secondary],
+    ["assume", "Assumir", ButtonStyle.Success],
+    ["release", "Liberar", ButtonStyle.Secondary],
+    ["transfer", "Transferir", ButtonStyle.Secondary],
+    ["add", "Adicionar", ButtonStyle.Secondary],
+    ["remove", "Remover", ButtonStyle.Secondary],
+    ["close", "Fechar ticket", ButtonStyle.Danger]
   ];
-
+  const enabledActions = actionDefinitions.filter(([action]) =>
+    config.managementActions?.[action] !== false
+  );
   const rows = [];
-  for (let index = 0; index < actions.length; index += 5) {
-    const buttons = actions.slice(index, index + 5).map(([action, label, style, emoji]) => {
-      const button = new ButtonBuilder()
+
+  if ((config.managementMode || "buttons") === "select") {
+    const select = new StringSelectMenuBuilder()
+      .setCustomId(`gojo_ticket_manage:${record.id}`)
+      .setPlaceholder("Gerenciar este ticket")
+      .addOptions(enabledActions.map(([action, label]) => ({
+        label,
+        value: action
+      })));
+    rows.push(new ActionRowBuilder().addComponents(select));
+  } else {
+    const buttons = enabledActions.map(([action, label, style]) =>
+      new ButtonBuilder()
         .setCustomId(`gojo_ticket_action:${record.id}:${action}`)
         .setLabel(label)
-        .setStyle(style);
-      if (emoji) {
-        const parsed = parseEmoji(emoji);
-        if (parsed) button.setEmoji(parsed);
-      }
-      return button;
-    });
-    rows.push(new ActionRowBuilder().addComponents(buttons));
+        .setStyle(style)
+    );
+    for (let index = 0; index < buttons.length; index += 5) {
+      rows.push(new ActionRowBuilder().addComponents(buttons.slice(index, index + 5)));
+    }
   }
 
   container.addActionRowComponents(...rows);
@@ -676,7 +696,7 @@ async function createTicket(interaction, panelId, menuId, buttonId = null) {
     await save();
 
     await channel.send({
-      ...buildTicketWelcome(record),
+      ...buildTicketWelcome(record, config),
       allowedMentions: {
         users: [user.id],
         roles: [],
