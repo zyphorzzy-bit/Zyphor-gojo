@@ -23,6 +23,7 @@ const tickets = require("./tickets");
 const giveaways = require("./giveaways");
 const economy = require("./economy");
 const progression = require("./progression");
+const reports = require("./reports");
 
 const MAX_PROFILE_IMAGE_BYTES = 8 * 1024 * 1024;
 
@@ -2347,6 +2348,55 @@ router.put("/servers/:guildId/economy", requireGuildAccess, verifyGuildMembershi
     return res.json({ success: true, economy: sanitizeValue(economy.getEconomyStatus(req.guildId)), message: "Economia salva e sincronizada com o Gojo." });
   } catch (error) {
     return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar a economia." });
+  }
+});
+
+/* CENTRAL DE RELATÓRIOS */
+router.get("/servers/:guildId/reports", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    await Promise.all([req.guild.channels.fetch().catch(() => null), req.guild.roles.fetch().catch(() => null)]);
+    const config = reports.getConfig(req.guildId);
+    return res.json({
+      success: true,
+      reports: sanitizeValue(config),
+      channels: [...req.guild.channels.cache.values()].filter(channel => channel.type === 0 || channel.type === 5).map(channel => ({ id: channel.id, name: channel.name })),
+      roles: [...req.guild.roles.cache.values()].filter(role => role.id !== req.guild.id && !role.managed).map(role => ({ id: role.id, name: role.name }))
+    });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível carregar os relatórios." });
+  }
+});
+router.put("/servers/:guildId/reports", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    const body = req.body || {};
+    if (body.channelId !== undefined && body.channelId !== null && body.channelId !== "") {
+      const channel = await req.guild.channels.fetch(String(body.channelId)).catch(() => null);
+      if (!channel?.isTextBased?.() || channel.isThread?.()) throw new Error("Selecione um canal de texto válido para receber os relatórios.");
+    }
+    if (body.templates !== undefined) {
+      if (!Array.isArray(body.templates)) throw new Error("Lista de modelos inválida.");
+      for (const template of body.templates) {
+        if (Array.isArray(template.submitRoleIds)) {
+          if (template.submitRoleIds.length > 20 || template.submitRoleIds.some(id => !req.guild.roles.cache.has(String(id)) || String(id) === req.guild.id)) {
+            throw new Error("Um dos cargos de preenchimento não pertence a este servidor.");
+          }
+        }
+      }
+    }
+    const saved = await reports.saveConfig(req.guildId, body);
+    return res.json({ success: true, reports: sanitizeValue(saved), message: "Central de Relatórios salva." });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar a Central de Relatórios." });
+  }
+});
+router.post("/servers/:guildId/reports/publish", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    const channelId = String(req.body?.channelId || "");
+    if (!/^\\d{17,20}$/.test(channelId)) throw new Error("Selecione o canal onde o painel será publicado.");
+    const message = await reports.publishPanel(req.guild, channelId);
+    return res.json({ success: true, messageId: message.id, channelId: message.channelId });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível publicar o painel." });
   }
 });
 
