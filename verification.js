@@ -294,7 +294,7 @@ async function submitApplication(interaction) {
   await save();
 
   const knownText=knownUserId==="none"?"Não conhece ninguém":`Conhece: <@${knownUserId}>`;
-  const log=await sendLogTo(interaction.guild,config.pendingLogChannelId,"Nova solicitação de verificação",
+  const log=await sendLogTo(interaction.guild,config.pendingLogChannelId||config.logChannelId,"Nova solicitação de verificação",
     `**Usuário:** <@${interaction.user.id}>\n**${knownText}**\n**Descrição:** ${description.trim()||"Não informada"}\n**Status:** Pendente`,
     [reviewButtons(interaction.user.id)]
   );
@@ -334,7 +334,8 @@ async function reviewSubmission(interaction, accepted) {
     await sendLogTo(interaction.guild,config.rejectedLogChannelId,"Verificação recusada",`**Usuário:** <@${userId}>\n**Recusada por:** <@${interaction.user.id}>\n**Ação:** ${config.rejectAction}\n**Motivo:** ${submission.rejectReason}`);
     if(target) await target.send({content:`Sua verificação no servidor **${interaction.guild.name}** foi recusada. Motivo: ${submission.rejectReason}`}).catch(()=>null);
   }
-  await interaction.update({components:[],content:accepted?"Solicitação aceita e registrada.":"Solicitação recusada e registrada."}).catch(async()=>interaction.reply({content:"Decisão registrada.",flags:EPHEMERAL}));
+  const doneBox=new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(accepted?"## Solicitação aceita\nA equipe aprovou a verificação.":"## Solicitação recusada\nA equipe recusou a verificação."));
+  await interaction.update({components:[doneBox]}).catch(async()=>interaction.reply({content:"Decisão registrada.",flags:EPHEMERAL}));
 }
 
 async function handleInteraction(interaction) {
