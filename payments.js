@@ -155,8 +155,17 @@ async function createPixCharge(orderId) {
   const chargeId = clean(charge.id, 150);
   const pixCode = clean(charge.pix_copy_paste || charge.qr_code, 5000);
   if (!chargeId || !pixCode) throw new Error("A4therPay não retornou o identificador e o código Pix.");
-  const returnedAmount = charge.amount_cents ?? charge.amount;
-  if (returnedAmount !== undefined && Number(returnedAmount) !== order.totalCents) {
+  // A A4therPay documenta amount_cents como valor oficial em centavos.
+  // Não comparar o campo genérico "amount", que pode vir em reais e gerar falso positivo.
+  const returnedAmountCents = charge.amount_cents;
+  if (returnedAmountCents !== undefined &&
+      (!Number.isSafeInteger(Number(returnedAmountCents)) ||
+       Number(returnedAmountCents) !== order.totalCents)) {
+    console.error("[A4THERPAY AMOUNT MISMATCH]", {
+      orderId: order.id,
+      expectedCents: order.totalCents,
+      returnedCents: returnedAmountCents
+    });
     throw new Error("O valor retornado pela A4therPay não corresponde ao pedido.");
   }
   const qrPayload = charge.pix_qr_code || charge.pix_qr_code_image_url || charge.qr_code_image_url || null;
