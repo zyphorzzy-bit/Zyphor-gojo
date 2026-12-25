@@ -136,7 +136,7 @@ async function updateConfig(guildId, changes) {
 
     const value = changes[key];
 
-    if (key === "reviewRoleIds" && (!Array.isArray(value) || value.length > 20 || value.some(id => !/^\\d{17,20}$/.test(String(id))))) throw new Error("Configure até 20 cargos de revisão válidos.");
+    if (key === "reviewRoleIds" && (!Array.isArray(value) || value.length > 20 || value.some(id => !/^\d{17,20}$/.test(String(id))))) throw new Error("Configure até 20 cargos de revisão válidos.");
     if (key === "rejectAction" && !["none","kick","ban"].includes(value)) throw new Error("Ação de recusa inválida.");
     if (key === "buttonStyle" && !["primary","secondary","success","danger"].includes(value)) throw new Error("Cor do botão inválida.");
     if (typeof value === "string" && value.length > 2000) {
