@@ -1219,7 +1219,17 @@ router.put("/servers/:guildId/verification", requireGuildAccess, verifyGuildMemb
     await req.guild.roles.fetch().catch(()=>null);
     await req.guild.channels.fetch().catch(()=>null);
     if (body.channelId && !req.guild.channels.cache.get(String(body.channelId))?.isTextBased()) throw new Error("Selecione um canal de texto válido.");
-    if (body.logChannelId && !req.guild.channels.cache.get(String(body.logChannelId))?.isTextBased()) throw new Error("Selecione um canal de registros válido.");
+    for (const key of ["logChannelId","pendingLogChannelId","acceptedLogChannelId","rejectedLogChannelId"]) {
+      if (body[key] && !req.guild.channels.cache.get(String(body[key]))?.isTextBased()) throw new Error("Selecione um canal de logs válido para " + key + ".");
+    }
+    if (body.reviewRoleIds !== undefined) {
+      if (!Array.isArray(body.reviewRoleIds) || body.reviewRoleIds.length > 20) throw new Error("Selecione até 20 cargos autorizados.");
+      for (const id of body.reviewRoleIds) {
+        const role=req.guild.roles.cache.get(String(id));
+        if (!role || role.managed || role.id===req.guild.id) throw new Error("Um dos cargos de revisão não é válido.");
+      }
+    }
+    if (body.rejectAction !== undefined && !["none","kick","ban"].includes(body.rejectAction)) throw new Error("Ação de recusa inválida.");
     if (body.verifiedRoleId) {
       const role=req.guild.roles.cache.get(String(body.verifiedRoleId));
       if (!role || role.managed || role.id===req.guild.id) throw new Error("Selecione um cargo válido.");
