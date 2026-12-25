@@ -452,50 +452,34 @@ function buildTicketWelcome(record) {
       )
     );
 
-  const select = new StringSelectMenuBuilder()
-    .setCustomId(`gojo_ticket_manage:${record.id}`)
-    .setPlaceholder("Gerenciar atendimento")
-    .addOptions(
-      {
-        label: "Renomear ticket",
-        value: "rename",
-        emoji: parseEmoji(EMOJIS.ticket_novo || EMOJIS.ticket)
-      },
-      {
-        label: "Assumir atendimento",
-        value: "assume",
-        emoji: parseEmoji(EMOJIS.positivo)
-      },
-      {
-        label: "Liberar atendimento",
-        value: "release",
-        emoji: parseEmoji(EMOJIS.erro)
-      },
-      {
-        label: "Transferir atendimento",
-        value: "transfer",
-        emoji: parseEmoji(EMOJIS.seta)
-      },
-      {
-        label: "Adicionar participante",
-        value: "add",
-        emoji: parseEmoji(EMOJIS.adicionar)
-      },
-      {
-        label: "Remover participante",
-        value: "remove",
-        emoji: parseEmoji(EMOJIS.lixo)
-      },
-      {
-        label: "Fechar ticket",
-        value: "close",
-        emoji: parseEmoji(EMOJIS.alerta)
-      }
-    );
+  const actions = [
+    ["rename", "Renomear", ButtonStyle.Secondary, EMOJIS.ticket_novo || EMOJIS.ticket],
+    ["assume", "Assumir", ButtonStyle.Success, EMOJIS.positivo],
+    ["release", "Liberar", ButtonStyle.Secondary, EMOJIS.erro],
+    ["transfer", "Transferir", ButtonStyle.Secondary, EMOJIS.seta],
+    ["add", "Adicionar", ButtonStyle.Secondary, EMOJIS.adicionar],
+    ["remove", "Remover", ButtonStyle.Secondary, EMOJIS.lixo],
+    ["close", "Fechar ticket", ButtonStyle.Danger, EMOJIS.alerta]
+  ];
 
-  container.addActionRowComponents(
-    new ActionRowBuilder().addComponents(select)
-  );
+  const rows = [];
+  for (let index = 0; index < actions.length; index += 5) {
+    const buttons = actions.slice(index, index + 5).map(([action, label, style, emoji]) => {
+      const button = new ButtonBuilder()
+        .setCustomId(`gojo_ticket_action:${record.id}:${action}`)
+        .setLabel(label)
+        .setStyle(style);
+      if (emoji) {
+        const markup = EMOJIS[emoji] ? `<:${EMOJIS[emoji].name}:${EMOJIS[emoji].id}>` : emoji;
+        const parsed = parseEmoji(markup);
+        if (parsed) button.setEmoji(parsed);
+      }
+      return button;
+    });
+    rows.push(new ActionRowBuilder().addComponents(buttons));
+  }
+
+  container.addActionRowComponents(...rows);
 
   return {
     flags: V2,
@@ -790,7 +774,7 @@ function buildModal(recordId, type) {
     );
 }
 
-async function handleTicketManagement(interaction, recordId) {
+async function handleTicketManagement(interaction, recordId, actionOverride = null) {
   const config = getTicketConfig(interaction.guild.id);
   const record = config.records[recordId];
 
@@ -808,7 +792,7 @@ async function handleTicketManagement(interaction, recordId) {
     });
   }
 
-  const action = interaction.values[0];
+  const action = actionOverride || interaction.values?.[0];
 
   if (action === "close") {
     return closeTicket(interaction, recordId);
@@ -1216,6 +1200,12 @@ async function handleTicketInteraction(interaction) {
     if (interaction.isButton() && id.startsWith("gojo_ticket_button:")) {
       const [, panelId, buttonId] = id.split(":");
       await createTicket(interaction, panelId, null, buttonId);
+      return true;
+    }
+
+    if (interaction.isButton() && id.startsWith("gojo_ticket_action:")) {
+      const [, recordId, action] = id.split(":");
+      await handleTicketManagement(interaction, recordId, action);
       return true;
     }
 
