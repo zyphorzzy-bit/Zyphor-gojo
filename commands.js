@@ -258,8 +258,12 @@ function helpMessage() {
     `\`z.perfil [@usuário]\` — Ver nível, XP e conquistas.\n` +
     `\`z.topnivel\` — Ranking de níveis.\n` +
     `\`z.conquistas\` — Ver todas as conquistas.\n\n` +
+    `### Interações e diversão\n` +
+    `\`z.abraco @usuário\`, \`z.soco @usuário\`, \`z.carinho @usuário\`, \`z.danca @usuário\`, \`z.comemorar @usuário\`, \`z.chorar @usuário\`, \`z.rir @usuário\` — Interações configuráveis.\n` +
+    `\`z.interacoes\` — Listar categorias.\n\n` +
     `### Painel global\n` +
-    `\`z.painel\` — Abrir o Owner Panel.`
+    `\`z.painel\` — Abrir o Owner Panel.\n` +
+    `\`z.categoriacriar <nome>\`, \`z.categoriaremover <nome>\` — Gerenciar categorias (somente proprietário).`
   );
 }
 
@@ -1957,6 +1961,63 @@ async function handleClearOwnMessages(interaction) {
   return true;
 }
 
+const DEFAULT_INTERACTION_CATEGORIES = ["abraco", "soco", "carinho", "danca", "comemorar", "chorar", "rir"];
+
+function getInteractionCategories() {
+  const settings = storage.getGlobal().settings;
+  if (!settings.interactionCategories || typeof settings.interactionCategories !== "object" || Array.isArray(settings.interactionCategories)) settings.interactionCategories = {};
+  for (const name of DEFAULT_INTERACTION_CATEGORIES) {
+    if (!settings.interactionCategories[name]) settings.interactionCategories[name] = { name, createdAt: new Date().toISOString() };
+  }
+  return settings.interactionCategories;
+}
+
+function normalizeInteractionCategory(value) {
+  return String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().replace(/[^a-z0-9_-]+/g, "_").replace(/^[_-]+|[_-]+$/g, "").slice(0, 32);
+}
+
+async function handleInteractionCategoryCommand(message, command, args) {
+  const categories = getInteractionCategories();
+  if (["interacoes", "categoriasinteracao", "categorias"].includes(command)) {
+    await storage.save();
+    const names = Object.keys(categories).sort();
+    await send(message, v2("## Interações do Gojo\n" + names.map(name => "• z." + name).join("\n") + "\n\nUse uma categoria e mencione alguém."));
+    return true;
+  }
+  if (command === "categoriacriar" || command === "criarcategoria") {
+    if (!isOwner(message.author.id)) { await send(message, v2(UI.alerta + " Apenas o proprietário global pode criar categorias.")); return true; }
+    const name = normalizeInteractionCategory(args.join(" "));
+    if (!name) { await send(message, v2("Informe um nome. Exemplo: z.categoriacriar highfive.")); return true; }
+    if (categories[name]) { await send(message, v2(UI.alerta + " Essa categoria já existe.")); return true; }
+    categories[name] = { name, createdAt: new Date().toISOString() };
+    await storage.save();
+    await send(message, v2(UI.online + " Categoria " + name + " criada. Comando: z." + name + " @usuário.")); return true;
+  }
+  if (command === "categoriaremover" || command === "removercategoria") {
+    if (!isOwner(message.author.id)) { await send(message, v2(UI.alerta + " Apenas o proprietário global pode remover categorias.")); return true; }
+    const name = normalizeInteractionCategory(args.join(" "));
+    if (!name || !categories[name]) { await send(message, v2(UI.alerta + " Categoria não encontrada.")); return true; }
+    if (DEFAULT_INTERACTION_CATEGORIES.includes(name)) { await send(message, v2(UI.alerta + " As sete categorias iniciais são protegidas.")); return true; }
+    delete categories[name]; await storage.save();
+    await send(message, v2(UI.online + " Categoria " + name + " removida.")); return true;
+  }
+  return false;
+}
+
+async function handleDynamicInteraction(message, command) {
+  const categories = getInteractionCategories();
+  const category = categories[command];
+  if (!category) return false;
+  const target = message.mentions.users.first();
+  if (!target) { await send(message, v2("Mencione alguém. Exemplo: z." + command + " @usuário.")); return true; }
+  if (target.id === message.author.id) { await send(message, v2("Essa interação precisa ser direcionada a outra pessoa.")); return true; }
+  if (target.bot) { await send(message, v2("Escolha uma pessoa, não um bot.")); return true; }
+  const labels = { abraco: "deu um abraço em", soco: "deu um soco virtual de brincadeira em", carinho: "fez carinho em", danca: "chamou para dançar com", comemorar: "está comemorando com", chorar: "está chorando junto com", rir: "está rindo junto com" };
+  const label = labels[command] || ("fez a interação " + String(category.name || command) + " com");
+  await send(message, v2("## " + UI.online + " Interação do Gojo\n" + message.author + " " + label + " " + target + "!"));
+  return true;
+}
+
 async function handlePrefixMessage(message) {
   if (!message || message.author?.bot) return false;
 
@@ -1981,6 +2042,9 @@ async function handlePrefixMessage(message) {
     await handleMusicCommand(message, command, args);
     return true;
   }
+
+  if (await handleInteractionCategoryCommand(message, command, args)) return true;
+  if (await handleDynamicInteraction(message, command)) return true;
 
   if (command === "ping") {
     await handlePing(message);
