@@ -1111,7 +1111,7 @@ async function closeTicket(interaction, recordId) {
   await interaction.deferReply({ flags: EPHEMERAL });
   const channel = await interaction.guild.channels.fetch(record.channelId).catch(() => null);
   if (!channel || !channel.isTextBased() || !channel.messages) {
-    return interaction.editReply({ content: "Não encontrei o canal do ticket para arquivar." });
+    return interaction.editReply({ content: "Não encontrei o canal do ticket para excluir." });
   }
 
   record.status = "closed";
@@ -1125,54 +1125,56 @@ async function closeTicket(interaction, recordId) {
     return null;
   });
 
-  const closedContainer = new ContainerBuilder().addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(
-      `## ${emojiMarkup("certo")} ATENDIMENTO FINALIZADO\n**Ticket #${record.number}**\nEste atendimento foi encerrado e arquivado. O histórico permanece disponível para consulta.\n\n**Autor:** <@${record.userId}>\n**Fechado por:** <@${interaction.user.id}>\n**Assunto:** ${record.subject || record.category || "Não informado"}\n**Data:** <t:${Math.floor(Date.now() / 1000)}:F>`
-    )
-  );
-  await channel.send({ flags: V2, components: [closedContainer], allowedMentions: { parse: [] } }).catch(error => {
-    console.error("[GOJO TICKETS] Não foi possível publicar o aviso de fechamento:", error);
-  });
-
-  const closedName = `fechado-${slug(record.username || record.userId)}-${String(record.number).padStart(4, "0")}`.slice(0, 100);
-  if (channel.isThread?.()) {
-    await channel.setLocked(true, "Ticket fechado pela equipe autorizada").catch(() => null);
-    await channel.setArchived(true, "Ticket fechado pela equipe autorizada").catch(() => null);
-    await channel.setName(closedName).catch(() => null);
-  } else {
-    await channel.setName(closedName).catch(() => null);
-    await channel.setTopic(`ZYPhor • Ticket #${record.number} FECHADO • Autor: ${record.userId} • Fechado por: ${interaction.user.id}`.slice(0, 1024)).catch(() => null);
-    await channel.permissionOverwrites.edit(record.userId, {
-      SendMessages: false, AddReactions: false, AttachFiles: false
-    }).catch(() => null);
-    if (record.supportRoleId) {
-      await channel.permissionOverwrites.edit(record.supportRoleId, {
-        SendMessages: false, AddReactions: false, AttachFiles: false
-      }).catch(() => null);
-    }
-  }
-
+  // Registra o fechamento antes de excluir o canal, preservando o histórico no data.json.
   await save();
+
   const ratingMenu = new StringSelectMenuBuilder()
     .setCustomId(`gojo_ticket_rating:${interaction.guild.id}:${record.id}`)
     .setPlaceholder("Escolha uma nota de 1 a 5")
-    .addOptions([1, 2, 3, 4, 5].map(value => ({ label: `${value} ${value === 1 ? "estrela" : "estrelas"}`, value: String(value), description: value === 5 ? "Atendimento excelente" : value === 1 ? "Atendimento ruim" : "Avaliar atendimento" })));
+    .addOptions([1, 2, 3, 4, 5].map(value => ({
+      label: `${value} ${value === 1 ? "estrela" : "estrelas"}`,
+      value: String(value),
+      description: value === 5 ? "Atendimento excelente" : value === 1 ? "Atendimento ruim" : "Avaliar atendimento"
+    })));
+
   const ratingUser = await interaction.client.users.fetch(record.userId).catch(() => null);
   if (ratingUser) {
     await ratingUser.send({
-      content: `**Como foi seu atendimento?**\\nO ticket **#${record.number}** foi encerrado. Escolha uma nota de 1 a 5. Você só poderá avaliar este ticket uma vez.`,
+      content: `**Como foi seu atendimento?**\nO ticket **#${record.number}** foi encerrado. Escolha uma nota de 1 a 5. Você só poderá avaliar este ticket uma vez.`,
       components: [new ActionRowBuilder().addComponents(ratingMenu)],
       allowedMentions: { parse: [] }
-    }).then(() => { record.feedbackRequestedAt = new Date().toISOString(); return save(); })
-      .catch(error => console.error("[GOJO TICKETS] Não foi possível enviar avaliação por DM:", error));
+    }).then(() => {
+      record.feedbackRequestedAt = new Date().toISOString();
+      return save();
+    }).catch(error => console.error("[GOJO TICKETS] Não foi possível enviar avaliação por DM:", error));
   }
+
+  let deleted = false;
+  try {
+    await channel.delete(`Ticket #${record.number} fechado por ${interaction.user.tag || interaction.user.id}`);
+    deleted = true;
+    record.status = "deleted";
+    record.deletedAt = new Date().toISOString();
+    await save();
+  } catch (error) {
+    console.error("[GOJO TICKETS] Não foi possível excluir o canal do ticket:", error);
+    record.status = "closed";
+    record.deleteError = String(error.message || error).slice(0, 500);
+    await save().catch(() => null);
+  }
+
   await sendLog(
     interaction.guild,
     config,
-    `**STATUS:** FECHADO E ARQUIVADO\n**Ticket:** #${record.number}\n**Autor:** <@${record.userId}>\n**Assunto:** ${record.subject || record.category || "Não informado"}\n**Fechado por:** <@${interaction.user.id}>\n**Canal preservado:** <#${channel.id}>\n**Transcript:** ${transcript ? "anexado abaixo" : "não foi possível gerar"}`,
+    `**STATUS:** ${deleted ? "FECHADO E CANAL EXCLUÍDO" : "FECHADO, MAS O CANAL NÃO PÔDE SER EXCLUÍDO"}\n**Ticket:** #${record.number}\n**Autor:** <@${record.userId}>\n**Assunto:** ${record.subject || record.category || "Não informado"}\n**Fechado por:** <@${interaction.user.id}>\n**Canal:** ${channel.id}\n**Transcript:** ${transcript ? "anexado abaixo" : "não foi possível gerar"}`,
     transcript ? [transcript] : []
   );
-  await interaction.editReply({ content: `${emojiMarkup("certo")} Ticket #${record.number} fechado e arquivado. O canal foi preservado em modo somente leitura.` });
+
+  await interaction.editReply({
+    content: deleted
+      ? `${emojiMarkup("certo")} Ticket #${record.number} fechado e o canal foi excluído. O histórico foi enviado aos logs quando disponível.`
+      : `${emojiMarkup("alerta")} Ticket #${record.number} foi marcado como fechado, mas não consegui excluir o canal. Verifique a permissão Gerenciar canais do Gojo.`
+  });
 }
 
 async function handleTicketInteraction(interaction) {
