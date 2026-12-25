@@ -1248,6 +1248,8 @@ router.post("/servers/:guildId/verification/publish", requireGuildAccess, verify
     if (!config.enabled) throw new Error("Ative a verificação antes de publicar o painel.");
     if (!config.verifiedRoleId) throw new Error("Selecione o cargo de verificado antes de publicar.");
     if (!config.pendingLogChannelId && !config.logChannelId) throw new Error("Configure o canal de logs pendentes para a equipe receber e analisar as solicitações.");
+    if (!config.acceptedLogChannelId && !config.logChannelId) throw new Error("Configure o canal de logs das verificações aceitas.");
+    if (!config.rejectedLogChannelId) throw new Error("Configure o canal de logs das verificações recusadas.");
     const channelId=String(req.body?.channelId||config.channelId||"");
     if (!channelId) throw new Error("Selecione o canal do painel.");
     const role=await req.guild.roles.fetch(config.verifiedRoleId).catch(()=>null);
