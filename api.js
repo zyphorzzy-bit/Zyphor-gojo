@@ -2019,10 +2019,24 @@ router.put("/owner/emojis", requireGlobalOwner, async (req, res) => {
 });
 
 /* CENTRAL GLOBAL DE GIFS — exclusivo do Owner Panel */
-router.get("/owner/gifs", requireGlobalOwner, (req, res) => {
+router.get("/owner/gifs", requireGlobalOwner, async (req, res) => {
   try {
-    const categories = storage.getData().global.gifCategories || [];
-    return res.json({ success: true, categories: sanitizeValue(categories) });
+    const global = storage.getData().global;
+    if (!Array.isArray(global.gifCategories)) global.gifCategories = [];
+    const defaults = ["abraco", "soco", "carinho", "danca", "comemorar", "chorar", "rir"];
+    let changed = false;
+    for (const key of defaults) {
+      if (!global.gifCategories.some(category => String(category?.key || "").toLowerCase() === key)) {
+        global.gifCategories.push({ key, name: key.charAt(0).toUpperCase() + key.slice(1), items: [] });
+        changed = true;
+      }
+    }
+    if (global.settings?.interactionCategories) {
+      delete global.settings.interactionCategories;
+      changed = true;
+    }
+    if (changed) await storage.save();
+    return res.json({ success: true, categories: sanitizeValue(global.gifCategories) });
   } catch (error) {
     return res.status(500).json({ success: false, error: "Não foi possível carregar a Central de GIFs." });
   }
