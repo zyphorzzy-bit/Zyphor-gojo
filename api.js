@@ -2239,33 +2239,43 @@ router.put("/servers/:guildId/rankings", requireGuildAccess, verifyGuildMembersh
   try {
     const body = req.body || {};
     const changes = {};
-    if (body.enabled !== undefined) {
-      if (typeof body.enabled !== "boolean") throw new Error("Ativação inválida.");
-      changes.enabled = body.enabled;
-    }
-    if (body.channelId !== undefined) {
-      const channel = body.channelId ? req.guild.channels.cache.get(body.channelId) : null;
-      if (body.channelId && (!channel || channel.type !== 0)) throw new Error("Selecione um canal de texto válido.");
-      changes.channelId = body.channelId || null;
-    }
-    if (body.resetPeriod !== undefined) {
-      if (!["never", "daily", "weekly", "monthly"].includes(body.resetPeriod)) throw new Error("Período de reset inválido.");
-      changes.resetPeriod = body.resetPeriod;
-    }
-    if (body.leaderboardLimit !== undefined) {
-      const limit = Number(body.leaderboardLimit);
-      if (!Number.isInteger(limit) || limit < 3 || limit > 100) throw new Error("O limite deve ficar entre 3 e 100 posições.");
-      changes.leaderboardLimit = limit;
-    }
-    for (const key of ["firstRoleId", "secondRoleId", "thirdRoleId"]) {
-      if (body[key] !== undefined) {
-        const roleId = body[key] || null;
-        if (roleId && (!req.guild.roles.cache.has(roleId) || req.guild.roles.cache.get(roleId).managed || roleId === req.guild.id)) throw new Error("Selecione um cargo válido para o pódio.");
-        changes[key] = roleId;
+    const allowedPeriods = ["never", "daily", "weekly", "monthly"];
+    for (const kind of ["economy", "messages", "calls"]) {
+      if (body[kind] === undefined) continue;
+      const item = body[kind];
+      if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("Configuração de ranking inválida.");
+      const next = {};
+      if (item.enabled !== undefined) {
+        if (typeof item.enabled !== "boolean") throw new Error("Ativação inválida.");
+        next.enabled = item.enabled;
       }
+      if (item.channelId !== undefined) {
+        const channel = item.channelId ? req.guild.channels.cache.get(item.channelId) : null;
+        if (item.channelId && (!channel || channel.type !== 0)) throw new Error("Selecione um canal de texto válido.");
+        next.channelId = item.channelId || null;
+      }
+      if (item.resetPeriod !== undefined) {
+        if (!allowedPeriods.includes(item.resetPeriod)) throw new Error("Período de reset inválido.");
+        next.resetPeriod = item.resetPeriod;
+      }
+      if (item.leaderboardLimit !== undefined) {
+        const limit = Number(item.leaderboardLimit);
+        if (!Number.isInteger(limit) || limit < 3 || limit > 100) throw new Error("Cada ranking deve exibir entre 3 e 100 posições.");
+        next.leaderboardLimit = limit;
+      }
+      for (const key of ["firstRoleId", "secondRoleId", "thirdRoleId"]) {
+        if (item[key] !== undefined) {
+          const roleId = item[key] || null;
+          if (roleId && (!req.guild.roles.cache.has(roleId) || req.guild.roles.cache.get(roleId).managed || roleId === req.guild.id)) throw new Error("Selecione um cargo válido para o pódio.");
+          next[key] = roleId;
+        }
+      }
+      changes[kind] = next;
     }
-    const saved = await progression.updateRankConfig(req.guildId, changes);
-    return res.json({ success: true, rankings: sanitizeValue(saved), message: "Configurações de rankings salvas no Gojo." });
+    const current = progression.getRankConfig(req.guildId);
+    for (const kind of ["economy", "messages", "calls"]) current[kind] = { ...current[kind], ...(changes[kind] || {}) };
+    const saved = await progression.updateRankConfig(req.guildId, current);
+    return res.json({ success: true, rankings: sanitizeValue(saved), message: "Configurações dos três rankings salvas no Gojo." });
   } catch (error) {
     return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar os rankings." });
   }
