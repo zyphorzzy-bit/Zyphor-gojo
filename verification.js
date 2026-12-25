@@ -32,6 +32,7 @@ function getConfig(guildId) {
   const config = server.verification;
   config.enabled ??= false;
   config.format ??= "v2";
+  config.format = messageFormat.normalizeFormat(config.format);
   config.channelId ??= null;
   config.verifiedRoleId ??= null;
   config.logChannelId ??= null;
