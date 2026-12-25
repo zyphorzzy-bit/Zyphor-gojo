@@ -1993,6 +1993,21 @@ async function handleInteractionCategoryCommand(message, command, args) {
     await storage.save();
     await send(message, v2(UI.online + " Categoria " + name + " criada. Comando: z." + name + " @usuário.")); return true;
   }
+  if (command === "categoriaeditar" || command === "renomearcategoria") {
+    if (!isOwner(message.author.id)) { await send(message, v2(UI.alerta + " Apenas o proprietário global pode editar categorias.")); return true; }
+    const oldName = normalizeInteractionCategory(args[0]);
+    const newName = normalizeInteractionCategory(args.slice(1).join(" "));
+    if (!oldName || !categories[oldName] || !newName) { await send(message, v2("Use: z.categoriaeditar nome_atual novo_nome.")); return true; }
+    if (categories[newName]) { await send(message, v2(UI.alerta + " Já existe uma categoria com esse nome.")); return true; }
+    if (DEFAULT_INTERACTION_CATEGORIES.includes(oldName)) { await send(message, v2(UI.alerta + " As categorias iniciais não podem ser renomeadas.")); return true; }
+    const data = categories[oldName];
+    delete categories[oldName];
+    data.name = newName;
+    categories[newName] = data;
+    await storage.save();
+    await send(message, v2(UI.online + " Categoria renomeada para " + newName + ". Novo comando: z." + newName + " @usuário."));
+    return true;
+  }
   if (command === "categoriaremover" || command === "removercategoria") {
     if (!isOwner(message.author.id)) { await send(message, v2(UI.alerta + " Apenas o proprietário global pode remover categorias.")); return true; }
     const name = normalizeInteractionCategory(args.join(" "));
@@ -2007,6 +2022,7 @@ async function handleInteractionCategoryCommand(message, command, args) {
 async function handleDynamicInteraction(message, command) {
   const categories = getInteractionCategories();
   const category = categories[command];
+  await storage.save();
   if (!category) return false;
   const target = message.mentions.users.first();
   if (!target) { await send(message, v2("Mencione alguém. Exemplo: z." + command + " @usuário.")); return true; }
