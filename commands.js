@@ -350,18 +350,25 @@ function configMenu() {
     .setCustomId("gojo_config_format")
     .setPlaceholder("Formato das mensagens por módulo")
     .addOptions(
+      { label: "Tickets — Mensagem normal", value: "tickets:normal" },
       { label: "Tickets — Embed", value: "tickets:embed" },
       { label: "Tickets — Components V2", value: "tickets:v2" },
+      { label: "Verificação — Mensagem normal", value: "verification:normal" },
       { label: "Verificação — Embed", value: "verification:embed" },
       { label: "Verificação — Components V2", value: "verification:v2" },
+      { label: "Boas-vindas — Mensagem normal", value: "welcome:normal" },
       { label: "Boas-vindas — Embed", value: "welcome:embed" },
       { label: "Boas-vindas — Components V2", value: "welcome:v2" },
+      { label: "Despedida — Mensagem normal", value: "goodbye:normal" },
       { label: "Despedida — Embed", value: "goodbye:embed" },
       { label: "Despedida — Components V2", value: "goodbye:v2" },
+      { label: "Sorteios — Mensagem normal", value: "giveaways:normal" },
       { label: "Sorteios — Embed", value: "giveaways:embed" },
       { label: "Sorteios — Components V2", value: "giveaways:v2" },
+      { label: "Painéis — Mensagem normal", value: "panels:normal" },
       { label: "Painéis — Embed", value: "panels:embed" },
       { label: "Painéis — Components V2", value: "panels:v2" },
+      { label: "Loja — Mensagem normal", value: "shop:normal" },
       { label: "Loja — Embed", value: "shop:embed" },
       { label: "Loja — Components V2", value: "shop:v2" }
     );
@@ -2510,7 +2517,7 @@ async function handleConfigInteraction(interaction) {
       server.shop.format = format;
     }
     await storage.save();
-    await replyV2(interaction, `${UI.online} Formato atualizado!\\n**Módulo:** ${moduleName}\\n**Formato:** ${format === "embed" ? "Embed" : "Components V2"}`);
+    await replyV2(interaction, `${UI.online} Formato atualizado!\\n**Módulo:** ${moduleName}\\n**Formato:** ${format === "normal" ? "Mensagem normal" : format === "embed" ? "Embed" : "Components V2"}`);
     return true;
   }
 
