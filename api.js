@@ -1232,6 +1232,13 @@ router.put("/servers/:guildId/verification", requireGuildAccess, verifyGuildMemb
     if (body.rejectAction !== undefined && !["none","kick","ban"].includes(body.rejectAction)) throw new Error("Ação de recusa inválida.");
     if (body.rejectAction === "kick" && !req.guild.members.me?.permissions.has("KickMembers")) throw new Error("O Gojo precisa da permissão Expulsar Membros para usar essa ação.");
     if (body.rejectAction === "ban" && !req.guild.members.me?.permissions.has("BanMembers")) throw new Error("O Gojo precisa da permissão Banir Membros para usar essa ação.");
+    const botMember=req.guild.members.me || await req.guild.members.fetchMe();
+    for (const key of ["pendingLogChannelId","acceptedLogChannelId","rejectedLogChannelId"]) {
+      const channelId=body[key];
+      if (!channelId) continue;
+      const channel=req.guild.channels.cache.get(String(channelId));
+      if (channel && !channel.permissionsFor(botMember)?.has(["ViewChannel","SendMessages"])) throw new Error("O Gojo precisa de Ver Canal e Enviar Mensagens em " + key + ".");
+    }
     if (body.verifiedRoleId) {
       const role=req.guild.roles.cache.get(String(body.verifiedRoleId));
       if (!role || role.managed || role.id===req.guild.id) throw new Error("Selecione um cargo válido.");
