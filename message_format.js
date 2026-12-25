@@ -22,15 +22,28 @@ function isSafeImageUrl(value) {
 }
 
 function normalizeFormat(value) {
-  return String(value || "v2").toLowerCase() === "embed"
-    ? "embed"
-    : "v2";
+  const format = String(value || "v2").toLowerCase();
+  return ["normal", "embed", "v2"].includes(format) ? format : "v2";
 }
 
 function buildMessage(options = {}) {
   const format = normalizeFormat(options.format);
   const rows = Array.isArray(options.components) ? options.components : [];
   const allowedMentions = options.allowedMentions || { parse: [] };
+
+  if (format === "normal") {
+    const content = [
+      options.author ? "**" + String(options.author).slice(0, 256) + "**" : "",
+      options.title ? "**" + String(options.title).slice(0, 256) + "**" : "",
+      options.description || "",
+      options.footer || ""
+    ].filter(Boolean).join("\n").slice(0, 2000);
+    return {
+      content: content || " ",
+      components: rows,
+      allowedMentions
+    };
+  }
 
   if (format === "embed") {
     const embed = new EmbedBuilder()
