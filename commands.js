@@ -263,7 +263,7 @@ function helpMessage() {
     `\`z.interacoes\` — Listar categorias.\n\n` +
     `### Painel global\n` +
     `\`z.painel\` — Abrir o Owner Panel.\n` +
-    `\`z.categoriacriar <nome>\`, \`z.categoriaremover <nome>\` — Gerenciar categorias (somente proprietário).`
+    `\`z.categoriacriar <nome>\`, \`z.categoriaeditar <atual> <novo>\`, \`z.categoriaremover <nome>\` — Gerenciar categorias (somente proprietário).`
   );
 }
 
