@@ -4,7 +4,6 @@ const {
   ActionRowBuilder,
   StringSelectMenuBuilder,
   ModalBuilder,
-  LabelBuilder,
   TextInputBuilder,
   TextInputStyle,
   ContainerBuilder,
@@ -147,9 +146,7 @@ async function handleInteraction(interaction) {
         .setRequired(question.required)
         .setMaxLength(question.style === "paragraph" ? 1000 : 200);
       if (question.placeholder) input.setPlaceholder(question.placeholder);
-      const label = new LabelBuilder().setLabel(question.label).setTextInputComponent(input);
-      if (question.description) label.setDescription(question.description);
-      modal.addLabelComponents(label);
+      modal.addComponents(new ActionRowBuilder().addComponents(input));
     }
     await interaction.showModal(modal);
     return true;
