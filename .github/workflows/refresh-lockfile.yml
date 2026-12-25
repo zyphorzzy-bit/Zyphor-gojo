@@ -22,16 +22,20 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Use pinned npm version
+        run: npm install --global npm@10.9.4
       - name: Generate synchronized lockfile
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          test -s package-lock.json
       - name: Commit lockfile
         run: |
-          if git diff --quiet -- package-lock.json; then
-            echo "package-lock.json is already synchronized"
-            exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
-          git commit -m "chore: synchronize npm lockfile"
+          git add -f package-lock.json
+          if git diff --cached --quiet; then
+            echo "No lockfile changes to commit"
+            exit 0
+          fi
+          git commit -m "chore: add synchronized npm lockfile"
           git push origin HEAD:main
