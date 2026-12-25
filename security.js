@@ -303,8 +303,11 @@ async function configure(guildId, changes) {
   const sections = ["antiSpam", "antiFlood", "antiLinks", "antiMentions", "blockedWords"];
   const actions = ["delete", "warn", "timeout", "kick", "ban", "log"];
 
-  // As configurações podem ser editadas mesmo com a proteção geral desligada.
-  // Isso permite preparar os módulos e só depois reativar a proteção.
+  // Com a proteção geral desligada, somente é permitido reativá-la.
+  // Isso evita alterações de segurança enquanto a proteção está pausada.
+  if (!config.enabled && changes.enabled !== true) {
+    throw new Error("A segurança está desativada. Ative a proteção antes de alterar suas configurações.");
+  }
 
   for (const [key, value] of Object.entries(changes)) {
     // incidents é um registro interno de auditoria; nunca deve ser sobrescrito
