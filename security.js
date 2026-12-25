@@ -321,11 +321,6 @@ async function configure(guildId, changes) {
       if (!value || typeof value !== "object" || Array.isArray(value)) {
         throw new Error("Seção inválida: " + key);
       }
-      if (config[key]?.enabled === false &&
-          !(Object.keys(value).length === 1 && value.enabled === true)) {
-        throw new Error("Este módulo de segurança está desativado. Ative-o antes de alterar as configurações.");
-      }
-
       const next = { ...config[key] };
       for (const [field, item] of Object.entries(value)) {
         if (field === "enabled" || field === "deleteMessages" || field === "blockInvites" || field === "blockExternalLinks" || field === "deleteMessages") {
