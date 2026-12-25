@@ -260,13 +260,13 @@ function registerEvents(client) {
                 content: "Pedido de atendimento humano de <@" + message.author.id + "> em <#" + message.channel.id + ">:\n" + String(message.content || "").slice(0, 1200),
                 allowedMentions: { users: [message.author.id], parse: [] }
               });
-              await message.reply({ content: "Encaminhei seu pedido para a equipe. Aguarde por aqui!", allowedMentions: { repliedUser: false, parse: [] } });
+              await message.channel.send({ content: "Encaminhei seu pedido para a equipe. Aguarde por aqui!", allowedMentions: { parse: [] } });
               return;
             }
           }
           const action = await ai.executeConfigurationRequest({ guild: message.guild, member: message.member, message: message.content });
           if (action?.handled) {
-            await message.reply({ content: action.response, allowedMentions: { repliedUser: false, parse: [] } });
+            await message.channel.send({ content: action.response, allowedMentions: { parse: [] } });
             return;
           }
           const answer = await ai.chat({
@@ -280,23 +280,23 @@ function registerEvents(client) {
             try {
               const audio = await voice.synthesize(answer);
               if (!audio) throw new Error("O provedor de voz não retornou áudio.");
-              await message.reply({ files: [audio], allowedMentions: { repliedUser: false, parse: [] } });
+              await message.channel.send({ files: [audio], allowedMentions: { parse: [] } });
             } catch (voiceError) {
               // Nunca deixa o usuário sem resposta se o TTS falhar.
               console.error("[GOJO VOICEHUE] Falha ao gerar áudio:", voiceError);
-              await message.reply({
+              await message.channel.send({
                 content: "Não consegui gerar o áudio desta vez, mas aqui está minha resposta:\n" + answer.slice(0, 1700),
-                allowedMentions: { repliedUser: false, parse: [] }
+                allowedMentions: { parse: [] }
               });
             }
           } else {
-            await message.reply({ content: answer.slice(0, 1900), allowedMentions: { repliedUser: false, parse: [] } });
+            await message.channel.send({ content: answer.slice(0, 1900), allowedMentions: { parse: [] } });
           }
         } catch (error) {
           console.error("[GOJO AI]", error);
-          await message.reply({
+          await message.channel.send({
             content: "Não consegui responder agora. Detalhe: " + String(error?.message || "erro desconhecido").slice(0, 240),
-            allowedMentions: { repliedUser: false, parse: [] }
+            allowedMentions: { parse: [] }
           }).catch(() => null);
         }
         return;
