@@ -260,10 +260,8 @@ function helpMessage() {
     `\`z.conquistas\` — Ver todas as conquistas.\n\n` +
     `### Interações e diversão\n` +
     `\`z.abraco @usuário\`, \`z.soco @usuário\`, \`z.carinho @usuário\`, \`z.danca @usuário\`, \`z.comemorar @usuário\`, \`z.chorar @usuário\`, \`z.rir @usuário\` — Interações configuráveis.\n` +
-    `\`z.interacoes\` — Listar categorias.\n\n` +
     `### Painel global\n` +
-    `\`z.painel\` — Abrir o Owner Panel.\n` +
-    `\`z.categoriacriar <nome>\`, \`z.categoriaeditar <atual> <novo>\`, \`z.categoriaremover <nome>\` — Gerenciar categorias (somente proprietário).`
+    `\`z.painel\` — Abrir o Owner Panel.`
   );
 }
 
@@ -1964,73 +1962,65 @@ async function handleClearOwnMessages(interaction) {
 const DEFAULT_INTERACTION_CATEGORIES = ["abraco", "soco", "carinho", "danca", "comemorar", "chorar", "rir"];
 
 function getInteractionCategories() {
-  const settings = storage.getGlobal().settings;
-  if (!settings.interactionCategories || typeof settings.interactionCategories !== "object" || Array.isArray(settings.interactionCategories)) settings.interactionCategories = {};
-  for (const name of DEFAULT_INTERACTION_CATEGORIES) {
-    if (!settings.interactionCategories[name]) settings.interactionCategories[name] = { name, createdAt: new Date().toISOString() };
+  const global = storage.getData().global;
+  if (!Array.isArray(global.gifCategories)) global.gifCategories = [];
+  const categories = global.gifCategories;
+  let changed = false;
+  for (const key of DEFAULT_INTERACTION_CATEGORIES) {
+    if (!categories.some(category => String(category?.key || "").toLowerCase() === key)) {
+      categories.push({ key, name: key.charAt(0).toUpperCase() + key.slice(1), items: [] });
+      changed = true;
+    }
   }
-  return settings.interactionCategories;
-}
-
-function normalizeInteractionCategory(value) {
-  return String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().replace(/[^a-z0-9_-]+/g, "_").replace(/^[_-]+|[_-]+$/g, "").slice(0, 32);
-}
-
-async function handleInteractionCategoryCommand(message, command, args) {
-  const categories = getInteractionCategories();
-  if (["interacoes", "categoriasinteracao", "categorias"].includes(command)) {
-    await storage.save();
-    const names = Object.keys(categories).sort();
-    await send(message, v2("## Interações do Gojo\n" + names.map(name => "• z." + name).join("\n") + "\n\nUse uma categoria e mencione alguém."));
-    return true;
+  if (global.settings?.interactionCategories) {
+    delete global.settings.interactionCategories;
+    changed = true;
   }
-  if (command === "categoriacriar" || command === "criarcategoria") {
-    if (!isOwner(message.author.id)) { await send(message, v2(UI.alerta + " Apenas o proprietário global pode criar categorias.")); return true; }
-    const name = normalizeInteractionCategory(args.join(" "));
-    if (!name) { await send(message, v2("Informe um nome. Exemplo: z.categoriacriar highfive.")); return true; }
-    if (categories[name]) { await send(message, v2(UI.alerta + " Essa categoria já existe.")); return true; }
-    categories[name] = { name, createdAt: new Date().toISOString() };
-    await storage.save();
-    await send(message, v2(UI.online + " Categoria " + name + " criada. Comando: z." + name + " @usuário.")); return true;
-  }
-  if (command === "categoriaeditar" || command === "renomearcategoria") {
-    if (!isOwner(message.author.id)) { await send(message, v2(UI.alerta + " Apenas o proprietário global pode editar categorias.")); return true; }
-    const oldName = normalizeInteractionCategory(args[0]);
-    const newName = normalizeInteractionCategory(args.slice(1).join(" "));
-    if (!oldName || !categories[oldName] || !newName) { await send(message, v2("Use: z.categoriaeditar nome_atual novo_nome.")); return true; }
-    if (categories[newName]) { await send(message, v2(UI.alerta + " Já existe uma categoria com esse nome.")); return true; }
-    if (DEFAULT_INTERACTION_CATEGORIES.includes(oldName)) { await send(message, v2(UI.alerta + " As categorias iniciais não podem ser renomeadas.")); return true; }
-    const data = categories[oldName];
-    delete categories[oldName];
-    data.name = newName;
-    categories[newName] = data;
-    await storage.save();
-    await send(message, v2(UI.online + " Categoria renomeada para " + newName + ". Novo comando: z." + newName + " @usuário."));
-    return true;
-  }
-  if (command === "categoriaremover" || command === "removercategoria") {
-    if (!isOwner(message.author.id)) { await send(message, v2(UI.alerta + " Apenas o proprietário global pode remover categorias.")); return true; }
-    const name = normalizeInteractionCategory(args.join(" "));
-    if (!name || !categories[name]) { await send(message, v2(UI.alerta + " Categoria não encontrada.")); return true; }
-    if (DEFAULT_INTERACTION_CATEGORIES.includes(name)) { await send(message, v2(UI.alerta + " As sete categorias iniciais são protegidas.")); return true; }
-    delete categories[name]; await storage.save();
-    await send(message, v2(UI.online + " Categoria " + name + " removida.")); return true;
-  }
-  return false;
+  if (changed) storage.save().catch(error => console.error("[GOJO] Falha ao inicializar categorias de GIF:", error));
+  return categories;
 }
 
 async function handleDynamicInteraction(message, command) {
   const categories = getInteractionCategories();
-  const category = categories[command];
+  const category = categories.find(item => String(item?.key || "").toLowerCase() === command);
   if (!category) return false;
-  await storage.save();
   const target = message.mentions.users.first();
-  if (!target) { await send(message, v2("Mencione alguém. Exemplo: z." + command + " @usuário.")); return true; }
-  if (target.id === message.author.id) { await send(message, v2("Essa interação precisa ser direcionada a outra pessoa.")); return true; }
-  if (target.bot) { await send(message, v2("Escolha uma pessoa, não um bot.")); return true; }
-  const labels = { abraco: "deu um abraço em", soco: "deu um soco virtual de brincadeira em", carinho: "fez carinho em", danca: "chamou para dançar com", comemorar: "está comemorando com", chorar: "está chorando junto com", rir: "está rindo junto com" };
-  const label = labels[command] || ("fez a interação " + String(category.name || command) + " com");
-  await send(message, v2("## " + UI.online + " Interação do Gojo\n" + message.author + " " + label + " " + target + "!"));
+  if (!target) {
+    await send(message, v2("Mencione alguém para usar esta interação. Exemplo: z." + command + " @usuário."));
+    return true;
+  }
+  if (target.id === message.author.id) {
+    await send(message, v2("Essa interação precisa ser direcionada a outra pessoa."));
+    return true;
+  }
+  if (target.bot) {
+    await send(message, v2("Escolha uma pessoa, não um bot."));
+    return true;
+  }
+  const items = Array.isArray(category.items) ? category.items.filter(item => {
+    try {
+      const url = new URL(String(item?.url || ""));
+      return url.protocol === "https:" && !url.username && !url.password;
+    } catch {
+      return false;
+    }
+  }) : [];
+  const chosen = items.length ? items[Math.floor(Math.random() * items.length)] : null;
+  const title = String(category.name || command).slice(0, 80);
+  const payload = {
+    content: "## " + UI.online + " " + title + "\n" + message.author + " fez " + title.toLowerCase() + " com " + target + "!",
+    allowedMentions: { users: [target.id], parse: [] }
+  };
+  if (chosen?.url) {
+    payload.embeds = [{
+      color: 0x22D3EE,
+      image: { url: chosen.url },
+      footer: { text: String(chosen.label || title).slice(0, 200) }
+    }];
+  } else {
+    payload.content += "\nEsta categoria ainda não tem GIF cadastrado no Dashboard.";
+  }
+  await message.channel.send(payload);
   return true;
 }
 
@@ -2059,7 +2049,6 @@ async function handlePrefixMessage(message) {
     return true;
   }
 
-  if (await handleInteractionCategoryCommand(message, command, args)) return true;
   if (await handleDynamicInteraction(message, command)) return true;
 
   if (command === "ping") {
