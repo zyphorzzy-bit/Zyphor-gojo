@@ -470,8 +470,7 @@ function buildTicketWelcome(record) {
         .setLabel(label)
         .setStyle(style);
       if (emoji) {
-        const markup = EMOJIS[emoji] ? `<:${EMOJIS[emoji].name}:${EMOJIS[emoji].id}>` : emoji;
-        const parsed = parseEmoji(markup);
+        const parsed = parseEmoji(emoji);
         if (parsed) button.setEmoji(parsed);
       }
       return button;
