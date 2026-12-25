@@ -89,6 +89,7 @@ function getTicketConfig(guildId) {
   config.managerRoleId ??= null;
   config.managementMode ??= "buttons";
   config.managementActions ??= { rename: true, assume: true, release: true, transfer: true, add: true, remove: true, close: true };
+  config.managementEmojis ??= { rename:"✏️", assume:"🧑‍💼", release:"🔓", transfer:"🔁", add:"➕", remove:"➖", close:"🔒" };
 
   return config;
 }
@@ -383,12 +384,19 @@ async function configureTickets(guildId, changes) {
     "managerUserId",
     "managerRoleId",
     "managementMode",
-    "managementActions"
+    "managementActions",
+    "managementEmojis"
   ];
 
   for (const key of allowed) {
     if (Object.prototype.hasOwnProperty.call(changes, key)) {
       if (key === "managementMode" && !["buttons", "select"].includes(changes[key])) throw new Error("Formato de gerenciamento inválido.");
+      if (key === "managementEmojis") {
+        const emojiKeys = ["rename","assume","release","transfer","add","remove","close"];
+        if (!changes[key] || typeof changes[key] !== "object" || Array.isArray(changes[key])) throw new Error("Emojis de gerenciamento inválidos.");
+        config.managementEmojis = Object.fromEntries(emojiKeys.map(action => [action, String(changes[key][action] || "").slice(0,100)]));
+        continue;
+      }
       if (key === "managementActions") {
         const allowedActions = ["rename", "assume", "release", "transfer", "add", "remove", "close"];
         if (!changes[key] || typeof changes[key] !== "object" || Array.isArray(changes[key])) throw new Error("Ações de gerenciamento inválidas.");
@@ -477,7 +485,8 @@ function buildTicketWelcome(record, config = {}) {
       .setPlaceholder("Gerenciar este ticket")
       .addOptions(enabledActions.map(([action, label]) => ({
         label,
-        value: action
+        value: action,
+        emoji: parseEmoji(config.managementEmojis?.[action] || ({rename:"✏️",assume:"🧑‍💼",release:"🔓",transfer:"🔁",add:"➕",remove:"➖",close:"🔒"})[action])
       })));
     rows.push(new ActionRowBuilder().addComponents(select));
   } else {
@@ -486,6 +495,7 @@ function buildTicketWelcome(record, config = {}) {
         .setCustomId(`gojo_ticket_action:${record.id}:${action}`)
         .setLabel(label)
         .setStyle(style)
+        .setEmoji(parseEmoji(config.managementEmojis?.[action] || ({rename:"✏️",assume:"🧑‍💼",release:"🔓",transfer:"🔁",add:"➕",remove:"➖",close:"🔒"})[action]))
     );
     for (let index = 0; index < buttons.length; index += 5) {
       rows.push(new ActionRowBuilder().addComponents(buttons.slice(index, index + 5)));
@@ -1218,7 +1228,7 @@ async function handleTicketInteraction(interaction) {
     const [, guildId, recordId] = id.split(":");
     const config = getTicketConfig(guildId);
     const record = config.records[recordId];
-    if (!record || record.status !== "closed") {
+    if (!record || !["closed", "deleted"].includes(record.status)) {
       await interaction.reply({ content: "Este ticket não está disponível para avaliação.", flags: EPHEMERAL });
       return true;
     }
