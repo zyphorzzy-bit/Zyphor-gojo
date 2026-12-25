@@ -229,28 +229,67 @@ async function setupGuild(guild, channelMode) {
     console.error("[GOJO LOGS] Não foi possível ajustar a privacidade da categoria:", error);
   });
 
-  for (const [key, suffix] of Object.entries(CHANNELS)) {
-    const expectedName = "📰・logs・" + suffix;
-    let channel = config.channels[key] ? guild.channels.cache.get(config.channels[key]) : null;
-    const expectedType = forumMode ? ChannelType.GuildForum : ChannelType.GuildText;
-    if (!channel || channel.type !== expectedType) {
-      channel = await guild.channels.create({
-        name: expectedName,
-        type: expectedType,
+  if (forumMode) {
+    let forum = config.forumChannelId ? guild.channels.cache.get(config.forumChannelId) : null;
+    if (!forum || forum.type !== ChannelType.GuildForum) {
+      forum = await guild.channels.create({
+        name: "📰・logs・Zyphor",
+        type: ChannelType.GuildForum,
         parent: category.id,
         permissionOverwrites: overwrite,
-        reason: "Criação automática dos canais de logs do Gojo (" + config.channelMode + ")"
+        reason: "Criação da central única de logs em fórum do Gojo"
       });
-      config.channels[key] = channel.id;
-      if (!config.createdChannels.includes(channel.id)) config.createdChannels.push(channel.id);
-      continue;
+      config.forumChannelId = forum.id;
+      if (!config.createdChannels.includes(forum.id)) config.createdChannels.push(forum.id);
+      config.forumThreads = {};
+    } else if (config.createdChannels.includes(forum.id)) {
+      if (forum.name !== "📰・logs・Zyphor") await forum.setName("📰・logs・Zyphor", "Padronização da central de logs").catch(() => null);
+      if (forum.parentId !== category.id) await forum.setParent(category.id, { lockPermissions: false }).catch(() => null);
+      await forum.permissionOverwrites.set(overwrite).catch(() => null);
     }
 
-    // Só altera nome, categoria e permissões de canais que o próprio Gojo criou.
-    if (config.createdChannels.includes(channel.id)) {
-      if (channel.name !== expectedName) await channel.setName(expectedName, "Padronização dos canais de logs").catch(() => null);
-      if (channel.parentId !== category.id) await channel.setParent(category.id, { lockPermissions: false }).catch(() => null);
-      await channel.permissionOverwrites.set(overwrite).catch(() => null);
+    // Todas as categorias apontam para o mesmo fórum; cada categoria possui uma postagem fixa.
+    for (const [key, suffix] of Object.entries(CHANNELS)) {
+      config.channels[key] = forum.id;
+      let thread = config.forumThreads[key] ? await guild.channels.fetch(config.forumThreads[key]).catch(() => null) : null;
+      if (!thread || thread.parentId !== forum.id || typeof thread.send !== "function") {
+        const starter = new EmbedBuilder()
+          .setColor(COLORS[key] || COLORS.server)
+          .setTitle(`Central de logs • ${GROUP_LABELS[key] || suffix.toUpperCase()}`)
+          .setDescription(`Todos os registros de **${GROUP_LABELS[key] || suffix.toUpperCase()}** serão publicados nesta postagem.`)
+          .setFooter({ text: "ZYPhor • GOJO • Registro contínuo" });
+        thread = await forum.threads.create({
+          name: `📰・logs・${suffix}`.slice(0, 100),
+          message: { embeds: [starter], allowedMentions: { parse: [] } },
+          autoArchiveDuration: 10080,
+          reason: "Criação da postagem fixa da categoria de logs"
+        });
+        config.forumThreads[key] = thread.id;
+      }
+    }
+  } else {
+    for (const [key, suffix] of Object.entries(CHANNELS)) {
+      const expectedName = "📰・logs・" + suffix;
+      let channel = config.channels[key] ? guild.channels.cache.get(config.channels[key]) : null;
+      if (!channel || channel.type !== ChannelType.GuildText) {
+        channel = await guild.channels.create({
+          name: expectedName,
+          type: ChannelType.GuildText,
+          parent: category.id,
+          permissionOverwrites: overwrite,
+          reason: "Criação automática dos canais de logs do Gojo (normal)"
+        });
+        config.channels[key] = channel.id;
+        if (!config.createdChannels.includes(channel.id)) config.createdChannels.push(channel.id);
+        continue;
+      }
+
+      // Só altera nome, categoria e permissões de canais que o próprio Gojo criou.
+      if (config.createdChannels.includes(channel.id)) {
+        if (channel.name !== expectedName) await channel.setName(expectedName, "Padronização dos canais de logs").catch(() => null);
+        if (channel.parentId !== category.id) await channel.setParent(category.id, { lockPermissions: false }).catch(() => null);
+        await channel.permissionOverwrites.set(overwrite).catch(() => null);
+      }
     }
   }
 
@@ -340,14 +379,35 @@ async function record(guildId, type, details = {}) {
   const embed = makeLogEmbed(guild, type, details, entry.timestamp);
   const payload = { embeds: [embed], allowedMentions: { parse: [] } };
   if (channel.type === ChannelType.GuildForum) {
-    const date = new Date(entry.timestamp).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
-    const threadName = (EVENT_LABELS[type] || titleFor(type)).slice(0, 70) + " • " + date;
-    await channel.threads.create({
-      name: threadName.slice(0, 100),
-      message: payload,
-      autoArchiveDuration: 1440,
-      reason: "Registro automático da central de logs do Gojo"
-    }).catch(error => console.error("[GOJO LOGS] Falha ao criar publicação no fórum:", error));
+    let thread = config.forumThreads?.[group]
+      ? await guild.channels.fetch(config.forumThreads[group]).catch(() => null)
+      : null;
+
+    if (!thread || thread.parentId !== channel.id || typeof thread.send !== "function") {
+      const suffix = CHANNELS[group] || group;
+      thread = await channel.threads.create({
+        name: `📰・logs・${suffix}`.slice(0, 100),
+        message: {
+          embeds: [new EmbedBuilder()
+            .setColor(COLORS[group] || COLORS.server)
+            .setTitle(`Central de logs • ${GROUP_LABELS[group] || suffix.toUpperCase()}`)
+            .setDescription("Postagem fixa para os registros desta categoria.")
+            .setFooter({ text: "ZYPhor • GOJO • Registro contínuo" })],
+          allowedMentions: { parse: [] }
+        },
+        autoArchiveDuration: 10080,
+        reason: "Recriação da postagem fixa da categoria de logs"
+      }).catch(error => {
+        console.error("[GOJO LOGS] Falha ao criar postagem da categoria:", error);
+        return null;
+      });
+      if (thread) {
+        config.forumThreads[group] = thread.id;
+        await storage.save();
+      }
+    }
+
+    if (thread) await thread.send(payload).catch(error => console.error("[GOJO LOGS] Falha ao publicar no tópico de logs:", error));
   } else {
     await channel.send(payload).catch(error => console.error("[GOJO LOGS] Falha ao publicar:", error));
   }
