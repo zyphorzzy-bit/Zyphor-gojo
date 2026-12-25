@@ -21,6 +21,7 @@ const welcome = require("./welcome");
 const tickets = require("./tickets");
 const giveaways = require("./giveaways");
 const economy = require("./economy");
+const progression = require("./progression");
 
 const MAX_PROFILE_IMAGE_BYTES = 8 * 1024 * 1024;
 
@@ -2221,6 +2222,55 @@ router.post("/servers/:guildId/giveaways/:giveawayId/reroll", requireGuildAccess
 });
 
 /* ECONOMIA ZCOINS — CONFIGURAÇÃO REAL COMPARTILHADA COM O BOT */
+/* CONFIGURAÇÃO DE RANKINGS */
+router.get("/servers/:guildId/rankings", requireGuildAccess, verifyGuildMembership, (req, res) => {
+  try {
+    return res.json({
+      success: true,
+      rankings: sanitizeValue(progression.getRankConfig(req.guildId)),
+      channels: [...req.guild.channels.cache.values()].filter(channel => channel.type === 0).map(channel => ({ id: channel.id, name: channel.name })),
+      roles: [...req.guild.roles.cache.values()].filter(role => role.id !== req.guild.id && !role.managed).map(role => ({ id: role.id, name: role.name }))
+    });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível carregar os rankings." });
+  }
+});
+router.put("/servers/:guildId/rankings", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const changes = {};
+    if (body.enabled !== undefined) {
+      if (typeof body.enabled !== "boolean") throw new Error("Ativação inválida.");
+      changes.enabled = body.enabled;
+    }
+    if (body.channelId !== undefined) {
+      const channel = body.channelId ? req.guild.channels.cache.get(body.channelId) : null;
+      if (body.channelId && (!channel || channel.type !== 0)) throw new Error("Selecione um canal de texto válido.");
+      changes.channelId = body.channelId || null;
+    }
+    if (body.resetPeriod !== undefined) {
+      if (!["never", "daily", "weekly", "monthly"].includes(body.resetPeriod)) throw new Error("Período de reset inválido.");
+      changes.resetPeriod = body.resetPeriod;
+    }
+    if (body.leaderboardLimit !== undefined) {
+      const limit = Number(body.leaderboardLimit);
+      if (!Number.isInteger(limit) || limit < 3 || limit > 100) throw new Error("O limite deve ficar entre 3 e 100 posições.");
+      changes.leaderboardLimit = limit;
+    }
+    for (const key of ["firstRoleId", "secondRoleId", "thirdRoleId"]) {
+      if (body[key] !== undefined) {
+        const roleId = body[key] || null;
+        if (roleId && (!req.guild.roles.cache.has(roleId) || req.guild.roles.cache.get(roleId).managed || roleId === req.guild.id)) throw new Error("Selecione um cargo válido para o pódio.");
+        changes[key] = roleId;
+      }
+    }
+    const saved = await progression.updateRankConfig(req.guildId, changes);
+    return res.json({ success: true, rankings: sanitizeValue(saved), message: "Configurações de rankings salvas no Gojo." });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar os rankings." });
+  }
+});
+
 router.get("/servers/:guildId/economy", requireGuildAccess, verifyGuildMembership, (req, res) => {
   try {
     const status = economy.getEconomyStatus(req.guildId);
