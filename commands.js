@@ -2022,8 +2022,8 @@ async function handleInteractionCategoryCommand(message, command, args) {
 async function handleDynamicInteraction(message, command) {
   const categories = getInteractionCategories();
   const category = categories[command];
-  await storage.save();
   if (!category) return false;
+  await storage.save();
   const target = message.mentions.users.first();
   if (!target) { await send(message, v2("Mencione alguém. Exemplo: z." + command + " @usuário.")); return true; }
   if (target.id === message.author.id) { await send(message, v2("Essa interação precisa ser direcionada a outra pessoa.")); return true; }
