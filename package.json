@@ -19,5 +19,6 @@
     "express": "^5.1.0",
     "play-dl": "^1.9.7",
     "qrcode": "^1.5.4"
-  }
+  },
+  "packageManager": "npm@10.9.4"
 }
