@@ -1375,6 +1375,11 @@ router.put("/servers/:guildId/tickets", requireGuildAccess, verifyGuildMembershi
       if (!["buttons", "select"].includes(body.managementMode)) throw new Error("Escolha botões ou menu de seleção para gerenciar tickets.");
       changes.managementMode = body.managementMode;
     }
+    if (body.managementEmojis !== undefined) {
+      if (!body.managementEmojis || typeof body.managementEmojis !== "object" || Array.isArray(body.managementEmojis)) throw new Error("Emojis de gerenciamento inválidos.");
+      const emojiKeys=["rename","assume","release","transfer","add","remove","close"];
+      changes.managementEmojis=Object.fromEntries(emojiKeys.map(key=>[key,String(body.managementEmojis[key]||"").slice(0,100)]));
+    }
     if (body.managementActions !== undefined) {
       if (!body.managementActions || typeof body.managementActions !== "object" || Array.isArray(body.managementActions)) throw new Error("Ações de gerenciamento inválidas.");
       const allowedActions = ["rename", "assume", "release", "transfer", "add", "remove", "close"];
