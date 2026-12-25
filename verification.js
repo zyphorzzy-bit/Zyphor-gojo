@@ -12,6 +12,7 @@ const {
   ActionRowBuilder,
   ButtonBuilder,
   StringSelectMenuBuilder,
+  UserSelectMenuBuilder,
   ButtonStyle,
   ModalBuilder,
   TextInputBuilder,
@@ -247,21 +248,29 @@ async function startVerification(interaction) {
   return interaction.reply({flags:V2|EPHEMERAL,components:[response]});
 }
 
+async function showDescriptionModal(interaction) {
+  const modal=new ModalBuilder().setCustomId("gojo_verify_application").setTitle("Informações adicionais")
+    .addComponents(new ActionRowBuilder().addComponents(
+      new TextInputBuilder().setCustomId("verification_description").setLabel("Descrição (opcional)").setPlaceholder("Conte algo que a equipe deveria saber").setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(500)
+    ));
+  return interaction.showModal(modal);
+}
+
 async function showMemberChoice(interaction) {
   const config=getConfig(interaction.guildId);
   const pending=config.pending[interaction.user.id];
   if(!pending || pending.expiresAt<=Date.now()) return interaction.reply({content:"Seu código expirou. Inicie novamente.",flags:EPHEMERAL});
-  const members=await interaction.guild.members.fetch().catch(()=>interaction.guild.members.cache);
-  const choices=[...members.values()]
-    .filter(member=>!member.user.bot && member.id!==interaction.user.id)
-    .sort((a,b)=>a.displayName.localeCompare(b.displayName,"pt-BR"))
-    .slice(0,24)
-    .map(member=>({label:member.displayName.slice(0,100),description:`@${member.user.username}`.slice(0,100),value:member.id}));
-  choices.push({label:"Não conheço ninguém",value:"none",description:"Não conheço nenhum membro deste servidor."});
-  const menu=new StringSelectMenuBuilder().setCustomId("gojo_verify_known").setPlaceholder("Escolha alguém que você conhece").setMinValues(1).setMaxValues(1).addOptions(choices);
+  const menu=new UserSelectMenuBuilder()
+    .setCustomId("gojo_verify_member")
+    .setPlaceholder("Selecione alguém que você conhece")
+    .setMinValues(1)
+    .setMaxValues(1);
   const container=new ContainerBuilder()
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent("## Conhece alguém neste servidor?\nSelecione uma pessoa na lista ou escolha **Não conheço ninguém**."))
-    .addActionRowComponents(new ActionRowBuilder().addComponents(menu));
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent("## Conhece alguém neste servidor?\\nUse o seletor para escolher uma pessoa. Se não conhecer ninguém, escolha a opção abaixo."))
+    .addActionRowComponents(new ActionRowBuilder().addComponents(menu))
+    .addActionRowComponents(new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId("gojo_verify_none").setLabel("Não conheço ninguém").setStyle(ButtonStyle.Secondary)
+    ));
   return interaction.reply({flags:V2|EPHEMERAL,components:[container]});
 }
 
@@ -357,15 +366,13 @@ async function handleInteraction(interaction) {
       if(id.startsWith("gojo_verify_accept:")){await reviewSubmission(interaction,true);return true;}
       if(id.startsWith("gojo_verify_reject:")){await reviewSubmission(interaction,false);return true;}
     }
-    if(interaction.isStringSelectMenu()&&id==="gojo_verify_known"){
+    if((interaction.isUserSelectMenu()&&id==="gojo_verify_member")||(interaction.isButton()&&id==="gojo_verify_none")){
       const config=getConfig(interaction.guildId);
       const pending=config.pending[interaction.user.id];
       if(!pending||!pending.codeConfirmed) {await interaction.reply({content:"Etapa expirada. Inicie novamente.",flags:EPHEMERAL});return true;}
-      pending.knownUserId=interaction.values[0];
+      pending.knownUserId=id==="gojo_verify_none"?"none":interaction.values[0];
       await save();
-      const modal=new ModalBuilder().setCustomId("gojo_verify_application").setTitle("Informações adicionais")
-        .addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("verification_description").setLabel("Descrição (opcional)").setPlaceholder("Conte algo que a equipe deveria saber").setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(500)));
-      await interaction.showModal(modal);return true;
+      await showDescriptionModal(interaction);return true;
     }
     if(interaction.isModalSubmit()&&id==="gojo_verify_submit"){await submitCode(interaction);return true;}
     if(interaction.isModalSubmit()&&id==="gojo_verify_application"){await submitApplication(interaction);return true;}
