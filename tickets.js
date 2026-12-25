@@ -147,10 +147,6 @@ function validatePanel(panel) {
   panel.menus = Array.isArray(panel.menus) ? panel.menus : [];
   panel.buttons = Array.isArray(panel.buttons) ? panel.buttons : [];
 
-  if (panel.menus.length + panel.buttons.length < 1) {
-    throw new Error("O painel precisa ter pelo menos um botão ou menu de seleção.");
-  }
-
   if (panel.menus.length > 5 || panel.menus.length + Math.ceil(panel.buttons.length / 5) > 5) {
     throw new Error("O painel ultrapassa o limite de 5 linhas de componentes do Discord.");
   }
@@ -354,6 +350,10 @@ async function publishTicketPanel(guild, panelId, channelId) {
     message = await oldChannel?.messages
       ?.fetch(panel.messageId)
       .catch(() => null);
+  }
+
+  if (!(panel.menus || []).length && !(panel.buttons || []).length) {
+    throw new Error("Adicione pelo menos um botão ou select menu antes de publicar o painel.");
   }
 
   const payload = buildPanelMessage({ ...panel, format: panel.format || config.format }, panelId);
@@ -1180,6 +1180,44 @@ async function closeTicket(interaction, recordId) {
   });
 }
 
+async function closeAllOpenTickets(guild, actor) {
+  if (!guild) throw new Error("Servidor inválido.");
+  const config = getTicketConfig(guild.id);
+  const actorId = String(actor?.id || guild.client?.user?.id || "");
+  const actorTag = String(actor?.tag || actor?.username || "Dashboard");
+  const records = Object.values(config.records || {}).filter(record => record && ["open", "creating"].includes(String(record.status || "").toLowerCase()));
+  let closed = 0;
+  let failed = 0;
+  for (const record of records) {
+    const channel = await guild.channels.fetch(record.channelId).catch(() => null);
+    record.status = "closed";
+    record.closedAt = new Date().toISOString();
+    record.closedBy = actorId;
+    record.closedByTag = actorTag;
+    if (config.openTickets[record.userId] === record.id) delete config.openTickets[record.userId];
+    const transcript = channel?.isTextBased?.() && channel.messages ? await buildTicketTranscript(channel, record).catch(() => null) : null;
+    await save();
+    let deleted = false;
+    if (channel?.deletable) {
+      try {
+        await channel.delete("Ticket #" + record.number + " encerrado em massa pelo Dashboard");
+        deleted = true;
+        record.status = "deleted";
+        record.deletedAt = new Date().toISOString();
+        await save();
+      } catch (error) {
+        record.deleteError = String(error.message || error).slice(0, 500);
+        await save().catch(() => null);
+      }
+    } else {
+      record.deleteError = channel ? "O bot não tem permissão para excluir este canal." : "Canal do ticket não encontrado.";
+      await save().catch(() => null);
+    }
+    if (deleted) closed++; else failed++;
+    await sendLog(guild, config, "**STATUS:** " + (deleted ? "FECHADO E CANAL EXCLUÍDO" : "MARCADO COMO FECHADO; CANAL NÃO EXCLUÍDO") + "\\n**Ticket:** #" + record.number + "\\n**Autor:** <@" + record.userId + ">\\n**Assunto:** " + (record.subject || record.category || "Não informado") + "\\n**Fechado por:** <@" + actorId + ">\\n**Fechamento em massa pelo Dashboard.**", transcript ? [transcript] : []);
+  }
+  return { total: records.length, closed, failed };
+}
 async function handleTicketInteraction(interaction) {
   const id = interaction.customId || "";
   if (interaction.isStringSelectMenu() && id.startsWith("gojo_ticket_rating:")) {
@@ -1288,5 +1326,6 @@ module.exports = {
   handleTicketInteraction,
   openTicket: createTicket,
   closeTicket,
+  closeAllOpenTickets,
   isSupportMember
 };
