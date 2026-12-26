@@ -210,14 +210,20 @@ async function updateWelcomeConfig(guildId, changes) {
     if (["deleteAfterSeconds", "goodbyeDeleteAfterSeconds"].includes(key)) { const n = Number(value); if (!Number.isInteger(n) || n < 0 || n > 604800) throw new Error("Tempo inválido."); config[key] = n; continue; }
     if (["color", "goodbyeColor"].includes(key)) { const n = Number(value); if (!Number.isInteger(n) || n < 0 || n > 0xffffff) throw new Error("Cor inválida."); config[key] = n; continue; }
     if (["fields", "goodbyeFields"].includes(key)) { if (!Array.isArray(value) || value.length > 25 || value.some(f => !f || typeof f.name !== "string" || typeof f.value !== "string" || f.name.length > 256 || f.value.length > 1024)) throw new Error("Campos inválidos."); config[key] = value; continue; }
-    if (["thumbnail", "goodbyeThumbnail"].includes(key) && value !== null && !isValidImageUrl(value)) throw new Error("URL de thumbnail inválida.");
-
-    if (
-      ["image", "goodbyeImage"].includes(key) &&
-      value !== null &&
-      !isValidImageUrl(value)
-    ) {
-      throw new Error(`URL de imagem inválida para ${key}.`);
+    if (["thumbnail", "goodbyeThumbnail", "image", "goodbyeImage"].includes(key)) {
+      // Campos opcionais vazios significam "sem imagem", não uma URL inválida.
+      const normalizedUrl = value == null || (typeof value === "string" && !value.trim())
+        ? null
+        : String(value).trim();
+      if (normalizedUrl !== null && !isValidImageUrl(normalizedUrl)) {
+        throw new Error(
+          ["thumbnail", "goodbyeThumbnail"].includes(key)
+            ? "URL de thumbnail inválida."
+            : `URL de imagem inválida para ${key}.`
+        );
+      }
+      config[key] = normalizedUrl;
+      continue;
     }
 
     config[key] = value;
