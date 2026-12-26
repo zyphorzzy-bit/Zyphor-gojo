@@ -405,13 +405,45 @@ async function handlePaymentEvent(event, client) {
   if (!supportedEvents.has(eventName)) {
     return { ignored: true, eventName };
   }
-  const charge = event.charge || event.data?.charge || event.data?.object || {};
-  const metadata = charge.metadata || {};
-  const orderId = metadata.order_id || metadata.orderId || charge.order_id;
-  const order = orderId ? await findOrderByReference(orderId) : null;
+  const charge =
+    event.charge ||
+    event.data?.charge ||
+    event.data?.object ||
+    event.data ||
+    {};
+  const metadata =
+    charge.metadata ||
+    event.metadata ||
+    event.data?.metadata ||
+    event.data?.charge?.metadata ||
+    event.data?.object?.metadata ||
+    {};
+  const orderId =
+    metadata.order_id ||
+    metadata.orderId ||
+    charge.order_id ||
+    event.order_id ||
+    event.data?.order_id;
+
+  // Alguns formatos de webhook omitem metadata, embora o ID da cobrança
+  // continue presente. Nesse caso, localiza o pedido pelo chargeId já salvo.
+  let order = orderId ? await findOrderByReference(orderId) : null;
+  if (!order && charge.id) {
+    order = Object.values(storage.getData().orders || {}).find(candidate =>
+      candidate &&
+      candidate.paymentProvider === "a4therpay" &&
+      String(candidate.a4therpay?.chargeId || "") === String(charge.id)
+    ) || null;
+  }
+
   if (!order) {
     if (["charge.expired", "charge.cancelled", "charge.refunded"].includes(eventName)) return { ignored: true };
-    throw new Error("Pedido correspondente não encontrado nos metadados da cobrança.");
+    console.error("[GOJO A4THERPAY] Pedido não localizado para cobrança:", {
+      eventName,
+      chargeId: clean(charge.id, 150),
+      metadataOrderId: clean(orderId, 150)
+    });
+    throw new Error("Pedido correspondente não encontrado nos metadados nem pelo ID da cobrança.");
   }
   if (order.paymentProvider !== "a4therpay" ||
       !order.a4therpay?.chargeId ||
