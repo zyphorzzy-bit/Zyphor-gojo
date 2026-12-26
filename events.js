@@ -1,6 +1,6 @@
 "use strict";
 
-const { Events } = require("discord.js");
+const { Events, AuditLogEvent } = require("discord.js");
 
 const welcome = require("./welcome");
 const security = require("./security");
@@ -45,6 +45,17 @@ function registerEvents(client) {
       const addedRoles = newRoles.filter(id => !oldRoles.includes(id));
       const removedRoles = oldRoles.filter(id => !newRoles.includes(id));
       const nicknameChanged = oldMember.nickname !== newMember.nickname;
+      const oldTimeout = oldMember.communicationDisabledUntilTimestamp || null;
+      const newTimeout = newMember.communicationDisabledUntilTimestamp || null;
+      if (oldTimeout !== newTimeout) {
+        const type = newTimeout ? "moderation_timeout" : "moderation_untimeout";
+        const alreadyLogged = logs.getHistory(newMember.guild.id, { type, limit: 100 })
+          .some(entry => String(entry.details?.targetId) === String(newMember.id) && Date.now() - entry.timestamp < 15000);
+        if (!alreadyLogged) await logs.record(newMember.guild.id, type, {
+          targetId: newMember.id,
+          duration: newTimeout ? new Date(newTimeout).toISOString() : "Removido"
+        }).catch(error => console.error("[GOJO LOGS] Falha ao registrar timeout:", error));
+      }
       if (addedRoles.length || removedRoles.length || nicknameChanged) {
         await logs.record(newMember.guild.id, "member_update", {
           userId: newMember.id,
@@ -75,10 +86,46 @@ function registerEvents(client) {
   client.on(Events.GuildMemberRemove, async member => {
     try {
       await welcome.sendGoodbye(member);
-      await logs.publish(member.guild, "member_leave", "Saída: " + member.user.tag + " (" + member.id + ")", { userId: member.id }).catch(() => null);
+      let kickEntry = null;
+      try {
+        const audit = await member.guild.fetchAuditLogs({ type: AuditLogEvent.MemberKick, limit: 6 });
+        kickEntry = audit.entries.find(entry =>
+          String(entry.target?.id || entry.targetId) === String(member.id) &&
+          Date.now() - entry.createdTimestamp < 15000
+        ) || null;
+      } catch (auditError) {
+        console.warn("[GOJO LOGS] Não foi possível consultar o autor da saída:", auditError.message);
+      }
+      if (kickEntry) {
+        const alreadyLogged = logs.getHistory(member.guild.id, { type: "moderation_kick", limit: 100 })
+          .some(entry => String(entry.details?.targetId) === String(member.id) && Date.now() - entry.timestamp < 15000);
+        if (!alreadyLogged) await logs.publish(member.guild, "moderation_kick", "Expulsão detectada pelo registro de auditoria do Discord.", {
+          targetId: member.id, moderatorId: kickEntry.executor?.id || null,
+          reason: kickEntry.reason || "Motivo não informado"
+        }).catch(error => console.error("[GOJO LOGS] Falha ao registrar expulsão:", error));
+      } else {
+        await logs.publish(member.guild, "member_leave", "Saída: " + member.user.tag + " (" + member.id + ")", { userId: member.id })
+          .catch(error => console.error("[GOJO LOGS] Falha ao registrar saída:", error));
+      }
     } catch (error) {
-      console.error("[GOJO] Erro na despedida:", error);
+      console.error("[GOJO] Erro ao registrar saída:", error);
     }
+  });
+
+  client.on(Events.GuildBanAdd, async ban => {
+    try {
+      const alreadyLogged = logs.getHistory(ban.guild.id, { type: "moderation_ban", limit: 100 })
+        .some(entry => String(entry.details?.targetId) === String(ban.user.id) && Date.now() - entry.timestamp < 15000);
+      if (!alreadyLogged) await logs.publish(ban.guild, "moderation_ban", "Banimento detectado pelo Discord.", {
+        targetId: ban.user.id, reason: ban.reason || "Motivo não informado"
+      });
+    } catch (error) { console.error("[GOJO LOGS] Falha ao registrar banimento:", error); }
+  });
+
+  client.on(Events.GuildBanRemove, async ban => {
+    await logs.publish(ban.guild, "moderation_unban", "Banimento removido para " + ban.user.tag + ".", {
+      targetId: ban.user.id
+    }).catch(error => console.error("[GOJO LOGS] Falha ao registrar desbanimento:", error));
   });
 
   client.on(Events.MessageCreate, async message => {
@@ -334,6 +381,12 @@ function registerEvents(client) {
       content: content ? content.slice(0, 900) : "Conteúdo não disponível (mensagem não estava em cache).",
       attachments: attachmentUrls.join("\\n") || "Nenhum"
     }).catch(() => null);
+  });
+  client.on(Events.MessageBulkDelete, async (messages, channel) => {
+    if (!channel?.guild || !messages?.size) return;
+    await logs.publish(channel.guild, "message_bulk_delete", messages.size + " mensagens foram apagadas em <#" + channel.id + ">.", {
+      channelId: channel.id, deleted: messages.size
+    }).catch(error => console.error("[GOJO LOGS] Falha ao registrar exclusão em massa:", error));
   });
   client.on(Events.MessageUpdate, async (oldMessage, newMessage) => {
     if (!newMessage.guild) return;
