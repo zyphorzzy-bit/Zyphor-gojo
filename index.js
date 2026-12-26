@@ -309,14 +309,7 @@ async function start() {
       const owner = require("./owner");
       if (owner.getGlobalSetting("automaticLogSetup", false) === true) {
         const logs = require("./logs");
-        for (const guild of readyClient.guilds.cache.values()) {
-          try {
-            await logs.setupGuild(guild, "forum");
-            console.log(`[GOJO LOGS] Fórum de logs sincronizado: ${guild.name}`);
-          } catch (error) {
-            console.error(`[GOJO LOGS] Falha ao preparar fórum em ${guild.name}:`, error);
-          }
-        }
+        // A central de logs só é criada quando o administrador ativa e configura no Dashboard.
       }
     });
 
