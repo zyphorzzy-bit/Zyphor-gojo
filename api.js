@@ -1208,66 +1208,90 @@ router.put(
 /* VERIFICAÇÃO */
 router.get("/servers/:guildId/verification", requireGuildAccess, verifyGuildMembership, async (req, res) => {
   try {
-    await Promise.all([req.guild.channels.fetch().catch(() => null), req.guild.roles.fetch().catch(() => null)]);
-    return res.json({success:true, verification:sanitizeValue(verification.getConfig(req.guildId)),
-      channels:[...req.guild.channels.cache.values()].filter(ch=>ch.type===0||ch.type===5).map(ch=>({id:ch.id,name:ch.name})).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")),
-      roles:[...req.guild.roles.cache.values()].filter(role=>role.id!==req.guild.id&&!role.managed).map(role=>({id:role.id,name:role.name,position:role.position})).sort((a,b)=>b.position-a.position)
-    });
-  } catch(error) { return res.status(400).json({success:false,error:error.message||"Não foi possível carregar a verificação."}); }
+    const [channelsResult, rolesResult] = await Promise.all([
+      req.guild.channels.fetch(),
+      req.guild.roles.fetch()
+    ]);
+    const channels = [...channelsResult.values()]
+      .filter(ch => ch && (ch.type === 0 || ch.type === 5) && !ch.isThread?.())
+      .map(ch => ({ id: ch.id, name: ch.name, type: ch.type }))
+      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+    const roles = [...rolesResult.values()]
+      .filter(role => role && role.id !== req.guild.id && !role.managed)
+      .map(role => ({ id: role.id, name: role.name, position: role.position }))
+      .sort((a, b) => b.position - a.position);
+    return res.json({ success: true, verification: sanitizeValue(verification.getConfig(req.guildId)), channels, roles });
+  } catch (error) {
+    console.error("[VERIFICATION OPTIONS]", error);
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível carregar canais e cargos da verificação." });
+  }
 });
-router.put("/servers/:guildId/verification", requireGuildAccess, verifyGuildMembership, async (req,res)=>{
+router.put("/servers/:guildId/verification", requireGuildAccess, verifyGuildMembership, async (req, res) => {
   try {
-    const body=req.body||{};
-    if (!body || typeof body!=="object" || Array.isArray(body)) throw new Error("Configuração inválida.");
-    await req.guild.roles.fetch().catch(()=>null);
-    await req.guild.channels.fetch().catch(()=>null);
-    if (body.channelId && !req.guild.channels.cache.get(String(body.channelId))?.isTextBased()) throw new Error("Selecione um canal de texto válido.");
-    for (const key of ["logChannelId","pendingLogChannelId","acceptedLogChannelId","rejectedLogChannelId"]) {
-      if (body[key] && !req.guild.channels.cache.get(String(body[key]))?.isTextBased()) throw new Error("Selecione um canal de logs válido para " + key + ".");
+    const body = req.body || {};
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Configuração inválida.");
+    const [channels, roles] = await Promise.all([req.guild.channels.fetch(), req.guild.roles.fetch()]);
+    if (body.channelId) {
+      const channel = channels.get(String(body.channelId));
+      if (!channel || ![0, 5].includes(channel.type) || channel.isThread?.()) throw new Error("Selecione um canal de texto válido para publicar o painel.");
+    }
+    for (const key of ["logChannelId", "pendingLogChannelId", "acceptedLogChannelId", "rejectedLogChannelId"]) {
+      if (!body[key]) continue;
+      const channel = channels.get(String(body[key]));
+      if (!channel || ![0, 5].includes(channel.type) || channel.isThread?.()) throw new Error("Selecione um canal de texto válido para " + key + ".");
     }
     if (body.reviewRoleIds !== undefined) {
       if (!Array.isArray(body.reviewRoleIds) || body.reviewRoleIds.length > 20) throw new Error("Selecione até 20 cargos autorizados.");
-      for (const id of body.reviewRoleIds) {
-        const role=req.guild.roles.cache.get(String(id));
-        if (!role || role.managed || role.id===req.guild.id) throw new Error("Um dos cargos de revisão não é válido.");
+      const uniqueIds = [...new Set(body.reviewRoleIds.map(String))];
+      if (uniqueIds.length !== body.reviewRoleIds.length) throw new Error("Remova cargos repetidos da lista de revisão.");
+      for (const id of uniqueIds) {
+        const role = roles.get(id);
+        if (!role || role.managed || role.id === req.guild.id) throw new Error("Um dos cargos de revisão não é válido.");
       }
+      body.reviewRoleIds = uniqueIds;
     }
-    if (body.rejectAction !== undefined && !["none","kick","ban"].includes(body.rejectAction)) throw new Error("Ação de recusa inválida.");
-    if (body.rejectAction === "kick" && !req.guild.members.me?.permissions.has("KickMembers")) throw new Error("O Gojo precisa da permissão Expulsar Membros para usar essa ação.");
-    if (body.rejectAction === "ban" && !req.guild.members.me?.permissions.has("BanMembers")) throw new Error("O Gojo precisa da permissão Banir Membros para usar essa ação.");
-    const botMember=req.guild.members.me || await req.guild.members.fetchMe();
-    for (const key of ["pendingLogChannelId","acceptedLogChannelId","rejectedLogChannelId"]) {
-      const channelId=body[key];
+    if (body.rejectAction !== undefined && !["none", "kick", "ban"].includes(body.rejectAction)) throw new Error("Ação de recusa inválida.");
+    const botMember = req.guild.members.me || await req.guild.members.fetchMe();
+    if (body.rejectAction === "kick" && !botMember.permissions.has("KickMembers")) throw new Error("O Gojo precisa da permissão Expulsar Membros para usar essa ação.");
+    if (body.rejectAction === "ban" && !botMember.permissions.has("BanMembers")) throw new Error("O Gojo precisa da permissão Banir Membros para usar essa ação.");
+    for (const key of ["channelId", "pendingLogChannelId", "acceptedLogChannelId", "rejectedLogChannelId"]) {
+      const channelId = body[key];
       if (!channelId) continue;
-      const channel=req.guild.channels.cache.get(String(channelId));
-      if (channel && !channel.permissionsFor(botMember)?.has(["ViewChannel","SendMessages"])) throw new Error("O Gojo precisa de Ver Canal e Enviar Mensagens em " + key + ".");
+      const channel = channels.get(String(channelId));
+      if (channel && !channel.permissionsFor(botMember)?.has(["ViewChannel", "SendMessages"])) throw new Error("O Gojo precisa de Ver Canal e Enviar Mensagens no canal selecionado (" + channel.name + ").");
     }
     if (body.verifiedRoleId) {
-      const role=req.guild.roles.cache.get(String(body.verifiedRoleId));
-      if (!role || role.managed || role.id===req.guild.id) throw new Error("Selecione um cargo válido.");
-      const me=req.guild.members.me || await req.guild.members.fetchMe();
-      if (!me.permissions.has("ManageRoles") || role.position>=me.roles.highest.position) throw new Error("O cargo escolhido precisa ficar abaixo do cargo mais alto do Gojo, e o bot precisa de Gerenciar Cargos.");
+      const role = roles.get(String(body.verifiedRoleId));
+      if (!role || role.managed || role.id === req.guild.id) throw new Error("Selecione um cargo válido.");
+      if (!botMember.permissions.has("ManageRoles") || role.position >= botMember.roles.highest.position) throw new Error("O cargo escolhido precisa ficar abaixo do cargo mais alto do Gojo, e o bot precisa de Gerenciar Cargos.");
     }
-    const config=await verification.updateConfig(req.guildId,body);
-    return res.json({success:true,verification:sanitizeValue(config),message:"Configuração de verificação salva."});
-  } catch(error) { return res.status(400).json({success:false,error:error.message||"Não foi possível salvar a verificação."}); }
+    const config = await verification.updateConfig(req.guildId, body);
+    return res.json({ success: true, verification: sanitizeValue(config), message: "Configuração de verificação salva." });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar a verificação." });
+  }
 });
-router.post("/servers/:guildId/verification/publish", requireGuildAccess, verifyGuildMembership, async (req,res)=>{
+router.post("/servers/:guildId/verification/publish", requireGuildAccess, verifyGuildMembership, async (req, res) => {
   try {
-    const config=verification.getConfig(req.guildId);
+    const config = verification.getConfig(req.guildId);
     if (!config.enabled) throw new Error("Ative a verificação antes de publicar o painel.");
     if (!config.verifiedRoleId) throw new Error("Selecione o cargo de verificado antes de publicar.");
     if (!config.pendingLogChannelId && !config.logChannelId) throw new Error("Configure o canal de logs pendentes para a equipe receber e analisar as solicitações.");
     if (!config.acceptedLogChannelId && !config.logChannelId) throw new Error("Configure o canal de logs das verificações aceitas.");
     if (!config.rejectedLogChannelId) throw new Error("Configure o canal de logs das verificações recusadas.");
-    const channelId=String(req.body?.channelId||config.channelId||"");
+    const channelId = String(req.body?.channelId || config.channelId || "");
     if (!channelId) throw new Error("Selecione o canal do painel.");
-    const role=await req.guild.roles.fetch(config.verifiedRoleId).catch(()=>null);
-    const me=req.guild.members.me || await req.guild.members.fetchMe();
-    if (!role || !me.permissions.has("ManageRoles") || me.roles.highest.comparePositionTo(role)<=0) throw new Error("Verifique a existência e a posição do cargo de verificado.");
-    const message=await verification.publishPanel(req.guild,channelId);
-    return res.json({success:true,messageId:message.id,channelId:message.channelId,message:"Painel publicado."});
-  } catch(error) { return res.status(400).json({success:false,error:error.message||"Não foi possível publicar o painel."}); }
+    const channel = await req.guild.channels.fetch(channelId).catch(() => null);
+    const botMember = req.guild.members.me || await req.guild.members.fetchMe();
+    if (!channel || ![0, 5].includes(channel.type) || channel.isThread?.()) throw new Error("O canal selecionado para o painel não é válido.");
+    if (!channel.permissionsFor(botMember)?.has(["ViewChannel", "SendMessages"])) throw new Error("O Gojo precisa de Ver Canal e Enviar Mensagens no canal do painel.");
+    const role = await req.guild.roles.fetch(config.verifiedRoleId).catch(() => null);
+    if (!role || !botMember.permissions.has("ManageRoles") || botMember.roles.highest.comparePositionTo(role) <= 0) throw new Error("Verifique a existência e a posição do cargo de verificado.");
+    const message = await verification.publishPanel(req.guild, channelId);
+    return res.json({ success: true, messageId: message.id, channelId: message.channelId, message: "Painel publicado." });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível publicar o painel." });
+  }
 });
 
 /* BOAS-VINDAS E DESPEDIDAS */
