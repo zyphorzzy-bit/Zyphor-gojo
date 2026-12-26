@@ -12,8 +12,8 @@ const CONFIG = {
   ownerId: OWNER_ID,
 
   streaming: {
-    enabled: Boolean(process.env.STREAMING_URL),
-    url: process.env.STREAMING_URL || null,
+    enabled: true,
+    url: process.env.STREAMING_URL || "https://www.youtube.com/@Zyphorapps",
     interval: 30_000
   },
 
