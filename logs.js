@@ -235,7 +235,7 @@ async function setupGuild(guild, channelMode) {
   });
 
   if (forumMode) {
-    let forum = config.forumChannelId ? guild.channels.cache.get(config.forumChannelId) : null;
+    let forum = config.forumChannelId ? await guild.channels.fetch(config.forumChannelId).catch(() => null) : null;
     if (!forum || forum.type !== ChannelType.GuildForum) {
       forum = await guild.channels.create({
         name: "📰・logs・Zyphor",
@@ -247,10 +247,10 @@ async function setupGuild(guild, channelMode) {
       config.forumChannelId = forum.id;
       if (!config.createdChannels.includes(forum.id)) config.createdChannels.push(forum.id);
       config.forumThreads = {};
-    } else if (config.createdChannels.includes(forum.id)) {
+    } else {
       if (forum.name !== "📰・logs・Zyphor") await forum.setName("📰・logs・Zyphor", "Padronização da central de logs").catch(() => null);
       if (forum.parentId !== category.id) await forum.setParent(category.id, { lockPermissions: false }).catch(() => null);
-      await forum.permissionOverwrites.set(overwrite).catch(() => null);
+      await forum.permissionOverwrites.set(overwrite).catch(error => console.error("[GOJO LOGS] Não foi possível atualizar as permissões do fórum:", error));
     }
 
     // Um fórum central, com uma postagem fixa independente para cada tipo de evento.
@@ -371,6 +371,16 @@ async function record(guildId, type, details = {}) {
   if (!config.enabled || config.enabledTypes[group] === false) return null;
   const sourceChannelId = details?.channelId ? String(details.channelId) : (details?.to || details?.from ? String(details.to || details.from) : null);
   if (sourceChannelId && config.ignoredChannels.includes(sourceChannelId)) return null;
+
+  const targetId = details?.targetId || details?.userId || null;
+  if (targetId) {
+    const duplicate = config.history.find(item =>
+      item.type === String(type) &&
+      String(item.details?.targetId || item.details?.userId || "") === String(targetId) &&
+      Date.now() - Number(item.timestamp || 0) < 2500
+    );
+    if (duplicate) return duplicate;
+  }
 
   const entry = {
     id: Date.now() + "-" + Math.random().toString(36).slice(2, 8),
