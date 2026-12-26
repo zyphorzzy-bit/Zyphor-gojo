@@ -253,6 +253,15 @@ async function start() {
   try {
     storage.load();
 
+    const savedStreaming = storage.getData().global?.settings?.streaming;
+    if (savedStreaming && typeof savedStreaming === "object") {
+      config.CONFIG.streaming = {
+        enabled: savedStreaming.enabled !== false,
+        url: String(savedStreaming.url || config.CONFIG.streaming.url),
+        interval: Math.max(15, Math.min(300, Number(savedStreaming.interval) || 30)) * 1000
+      };
+    }
+
     console.log("[GOJO] Dados carregados.");
 
     eventModule.registerEvents(client);
