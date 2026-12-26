@@ -11,6 +11,17 @@ const moderation = require("./moderation");
 const usernameSniper = require("./username_sniper");
 const ai = require("./ai");
 const voice = require("./voice");
+
+function cleanSpokenReply(value) {
+  let text = String(value || "").trim();
+  const genericClosers = [
+    /[,.;!?—-]?\s*(?:caso você precise de ajuda|caso queira ajuda|se você precisar de ajuda|se quiser ajuda)[^.!?]*[.!?]?\s*$/i,
+    /[,.;!?—-]?\s*(?:estou (?:sempre )?à disposição|qualquer coisa (?:é|eh) só chamar|é só me chamar)[^.!?]*[.!?]?\s*$/i,
+    /[,.;!?—-]?\s*(?:posso ajudar em (?:mais )?alguma coisa|quer ajuda com mais alguma coisa)[^.!?]*[.!?]?\s*$/i
+  ];
+  for (const pattern of genericClosers) text = text.replace(pattern, "").trim();
+  return text;
+}
 const tickets = require("./tickets");
 const instagram = require("./instagram");
 const social = require("./social");
@@ -278,14 +289,15 @@ function registerEvents(client) {
           });
           if (aiConfig.voiceEnabled === true) {
             try {
-              const audio = await voice.synthesize(answer);
+              const spokenAnswer = cleanSpokenReply(answer) || answer;
+              const audio = await voice.synthesize(spokenAnswer);
               if (!audio) throw new Error("O provedor de voz não retornou áudio.");
               await message.channel.send({ files: [audio], allowedMentions: { parse: [] } });
             } catch (voiceError) {
               // Nunca deixa o usuário sem resposta se o TTS falhar.
               console.error("[GOJO VOICEHUE] Falha ao gerar áudio:", voiceError);
               await message.channel.send({
-                content: "Não consegui gerar o áudio desta vez, mas aqui está minha resposta:\n" + answer.slice(0, 1700),
+                content: "Não consegui gerar o áudio desta vez, mas aqui está minha resposta:\n" + cleanSpokenReply(answer).slice(0, 1700),
                 allowedMentions: { parse: [] }
               });
             }
