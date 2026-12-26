@@ -17,12 +17,16 @@ const CHANNELS = {
 const EVENT_LABELS = {
   message_delete: "Mensagem apagada",
   message_edit: "Mensagem editada",
+  message_bulk_delete: "Mensagens apagadas em massa",
   member_join: "Membro entrou",
   member_leave: "Membro saiu",
+  member_kick: "Membro expulso",
   member_update: "Perfil do membro atualizado",
   moderation_ban: "Banimento aplicado",
   moderation_kick: "Expulsão aplicada",
   moderation_timeout: "Timeout aplicado",
+  moderation_untimeout: "Timeout removido",
+  moderation_unban: "Banimento removido",
   moderation_mute: "Silenciamento aplicado",
   moderation_warn: "Advertência aplicada",
   moderation_purge: "Limpeza de mensagens",
@@ -249,23 +253,26 @@ async function setupGuild(guild, channelMode) {
       await forum.permissionOverwrites.set(overwrite).catch(() => null);
     }
 
-    // Todas as categorias apontam para o mesmo fórum; cada categoria possui uma postagem fixa.
-    for (const [key, suffix] of Object.entries(CHANNELS)) {
-      config.channels[key] = forum.id;
-      let thread = config.forumThreads[key] ? await guild.channels.fetch(config.forumThreads[key]).catch(() => null) : null;
+    // Um fórum central, com uma postagem fixa independente para cada tipo de evento.
+    for (const key of Object.keys(CHANNELS)) config.channels[key] = forum.id;
+    for (const [eventType, label] of Object.entries(EVENT_LABELS)) {
+      let thread = config.forumThreads[eventType]
+        ? await guild.channels.fetch(config.forumThreads[eventType]).catch(() => null)
+        : null;
       if (!thread || thread.parentId !== forum.id || typeof thread.send !== "function") {
+        const group = typeForEvent(eventType);
         const starter = new EmbedBuilder()
-          .setColor(COLORS[key] || COLORS.server)
-          .setTitle(`Central de logs • ${GROUP_LABELS[key] || suffix.toUpperCase()}`)
-          .setDescription(`Todos os registros de **${GROUP_LABELS[key] || suffix.toUpperCase()}** serão publicados nesta postagem.`)
+          .setColor(COLORS[group] || COLORS.server)
+          .setTitle("Log • " + label)
+          .setDescription("Todos os registros de **" + label.toLowerCase() + "** serão publicados nesta postagem.")
           .setFooter({ text: "ZYPhor • GOJO • Registro contínuo" });
         thread = await forum.threads.create({
-          name: `📰・logs・${suffix}`.slice(0, 100),
+          name: threadNameFor(eventType),
           message: { embeds: [starter], allowedMentions: { parse: [] } },
           autoArchiveDuration: 10080,
-          reason: "Criação da postagem fixa da categoria de logs"
+          reason: "Criação da postagem fixa do tipo de evento: " + eventType
         });
-        config.forumThreads[key] = thread.id;
+        config.forumThreads[eventType] = thread.id;
       }
     }
   } else {
@@ -314,6 +321,11 @@ function typeForEvent(type) {
 
 function titleFor(type) {
   return EVENT_LABELS[type] || String(type).replace(/[_-]+/g, " ").replace(/\b\w/g, letter => letter.toUpperCase());
+}
+
+function threadNameFor(type) {
+  const slug = titleFor(type).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return ("📰・" + (slug || String(type).toLowerCase())).slice(0, 100);
 }
 
 function formatValue(key, value) {
@@ -380,34 +392,32 @@ async function record(guildId, type, details = {}) {
   const embed = makeLogEmbed(guild, type, details, entry.timestamp);
   const payload = { embeds: [embed], allowedMentions: { parse: [] } };
   if (channel.type === ChannelType.GuildForum) {
-    let thread = config.forumThreads?.[group]
-      ? await guild.channels.fetch(config.forumThreads[group]).catch(() => null)
+    let thread = config.forumThreads?.[type]
+      ? await guild.channels.fetch(config.forumThreads[type]).catch(() => null)
       : null;
 
     if (!thread || thread.parentId !== channel.id || typeof thread.send !== "function") {
-      const suffix = CHANNELS[group] || group;
       thread = await channel.threads.create({
-        name: `📰・logs・${suffix}`.slice(0, 100),
+        name: threadNameFor(type),
         message: {
           embeds: [new EmbedBuilder()
             .setColor(COLORS[group] || COLORS.server)
-            .setTitle(`Central de logs • ${GROUP_LABELS[group] || suffix.toUpperCase()}`)
-            .setDescription("Postagem fixa para os registros desta categoria.")
+            .setTitle("Log • " + titleFor(type))
+            .setDescription("Postagem fixa para os registros: **" + titleFor(type).toLowerCase() + "**.")
             .setFooter({ text: "ZYPhor • GOJO • Registro contínuo" })],
           allowedMentions: { parse: [] }
         },
         autoArchiveDuration: 10080,
-        reason: "Recriação da postagem fixa da categoria de logs"
+        reason: "Recriação da postagem fixa do evento: " + type
       }).catch(error => {
-        console.error("[GOJO LOGS] Falha ao criar postagem da categoria:", error);
+        console.error("[GOJO LOGS] Falha ao criar postagem do evento " + type + ":", error);
         return null;
       });
       if (thread) {
-        config.forumThreads[group] = thread.id;
+        config.forumThreads[type] = thread.id;
         await storage.save();
       }
     }
-
     if (thread) {
       if (thread.archived) {
         await thread.setArchived(false).catch(error => {
@@ -419,7 +429,7 @@ async function record(guildId, type, details = {}) {
         await thread.send(payload).catch(async error => {
           console.error("[GOJO LOGS] Falha ao publicar no tópico de logs:", error);
           if ([10003, 10008, 50083].includes(Number(error?.code))) {
-            delete config.forumThreads[group];
+            delete config.forumThreads[type];
             await storage.save().catch(() => null);
           }
         });
