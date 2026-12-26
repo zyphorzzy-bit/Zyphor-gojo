@@ -60,14 +60,23 @@ let shuttingDown = false;
 function updatePresence() {
   if (!client.user) return;
 
+  const streamingUrl = config.CONFIG.streaming?.url;
+  const canStream =
+    config.CONFIG.streaming?.enabled &&
+    config.isValidStreamingUrl(streamingUrl);
+
+  const activity = {
+    name: statusMessages[statusIndex],
+    type: canStream ? ActivityType.Streaming : ActivityType.Playing
+  };
+
+  if (canStream) {
+    activity.url = streamingUrl;
+  }
+
   client.user.setPresence({
     status: "online",
-    activities: [
-      {
-        name: statusMessages[statusIndex],
-        type: ActivityType.Playing
-      }
-    ]
+    activities: [activity]
   });
 
   statusIndex = (statusIndex + 1) % statusMessages.length;
