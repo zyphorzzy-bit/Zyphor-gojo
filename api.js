@@ -2152,7 +2152,7 @@ router.put("/owner/logs-automation", requireGlobalOwner, async (req, res) => {
     const enabled = req.body?.automaticLogSetup;
     if (typeof enabled !== "boolean") throw new Error("Informe se a criação automática deve ficar ativada ou desativada.");
     const owner = require("./owner");
-    await owner.setGlobalSetting(req.user.id, "automaticLogSetup", enabled);
+    await owner.setGlobalSetting(req.discordUserId, "automaticLogSetup", enabled);
     if (enabled) {
       const client = getDiscordClient(req);
       const logsModule = require("./logs");
