@@ -13,7 +13,9 @@ const CONFIG = {
 
   streaming: {
     enabled: true,
-    url: process.env.STREAMING_URL || "https://www.youtube.com/@Zyphorapps",
+    url: isValidStreamingUrl(process.env.STREAMING_URL)
+      ? process.env.STREAMING_URL
+      : "https://www.youtube.com/@Zyphorapps",
     interval: 30_000
   },
 
