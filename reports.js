@@ -58,7 +58,7 @@ function normalizeTemplate(input, existing = null) {
     name,
     description: String(input.description || "").trim().slice(0, 300),
     emoji: String(input.emoji || "📋").slice(0, 32),
-    submitRoleIds: Array.isArray(input.submitRoleIds) ? input.submitRoleIds.filter(x => /^\\d{17,20}$/.test(String(x))).slice(0, 20) : [],
+    submitRoleIds: Array.isArray(input.submitRoleIds) ? input.submitRoleIds.filter(x => /^\d{17,20}$/.test(String(x))).slice(0, 20) : [],
     questions: normalizedQuestions,
     createdAt: existing?.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString()
