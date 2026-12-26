@@ -160,6 +160,40 @@ async function runFunctionalChecks() {
     if (verified.deliveryId !== "ci-event-001" || verified.eventName !== "charge.paid") {
       throw new Error("Verificação do webhook A4therPay retornou identificadores incorretos.");
     }
+
+    // Eventos de criação devem receber HTTP 200 e nunca consultar pedidos ou entregar benefícios.
+    const createdBody = Buffer.from(JSON.stringify({
+      mode: "live",
+      event: "charge.created",
+      charge: {
+        id: "ci-charge-created",
+        status: "pending",
+        paid_at: null,
+        amount_cents: 840,
+        end_to_end_id: null
+      },
+      status: "pending",
+      charge_id: "ci-charge-created",
+      amount_cents: 840
+    }));
+    const createdTimestamp = String(Math.floor(Date.now() / 1000));
+    const createdSignature = crypto
+      .createHmac("sha256", webhookSecret)
+      .update(Buffer.concat([Buffer.from(createdTimestamp + ".", "utf8"), createdBody]))
+      .digest("hex");
+    const createdResult = await payments.processWebhook(createdBody, {
+      "X-A4therPay-Signature": "v1=" + createdSignature,
+      "X-A4therPay-Timestamp": createdTimestamp,
+      "X-A4therPay-Delivery-Id": "ci-event-created-001",
+      "X-A4therPay-Event": "charge.created"
+    }, null);
+    if (createdResult.status !== 200 ||
+        createdResult.body?.success !== true ||
+        createdResult.body?.result?.ignored !== true) {
+      throw new Error("charge.created não foi ignorado com HTTP 200.");
+    }
+    console.log("[FUNCTIONAL OK] charge.created validado e ignorado com HTTP 200, sem entrega.");
+
     let tamperedRejected = false;
     try {
       payments.verifyWebhook(Buffer.from(rawBody.toString() + " "), headers);
