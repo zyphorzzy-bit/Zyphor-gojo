@@ -1130,7 +1130,6 @@ router.put(
       const body = req.body || {};
       if (typeof body !== "object" || Array.isArray(body)) throw new Error("Configuração inválida.");
       if (body.channelMode !== undefined && !["normal", "forum"].includes(body.channelMode)) throw new Error("Escolha canal normal ou fórum.");
-      if (body.setup === true) await logs.setupGuild(req.guild, body.channelMode);
       if (body.enabled !== undefined && typeof body.enabled !== "boolean") throw new Error("Estado dos logs inválido.");
       const updates = {};
       if (body.enabled !== undefined) updates.enabled = body.enabled;
@@ -1157,10 +1156,13 @@ router.put(
       }
       if (body.retentionDays !== undefined) updates.retentionDays = Number(body.retentionDays);
       const saved = Object.keys(updates).length ? await logs.configure(req.guildId, updates) : logs.getConfig(req.guildId);
-      if (body.accessRoleIds !== undefined && saved.categoryId) {
-        await logs.setupGuild(req.guild);
+      // Só cria a estrutura quando o administrador solicita explicitamente setup=true
+      // e os logs já estão ativados. Salvar opções/cargos nunca cria canais.
+      if (body.setup === true) {
+        if (saved.enabled !== true) throw new Error("Ative os logs antes de criar a estrutura.");
+        await logs.setupGuild(req.guild, body.channelMode);
       }
-      return res.json({ success: true, logs: sanitizeValue(saved) });
+      return res.json({ success: true, logs: sanitizeValue(logs.getConfig(req.guildId)) });
     } catch (error) {
       return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar os logs." });
     }
@@ -2153,12 +2155,11 @@ router.put("/owner/logs-automation", requireGlobalOwner, async (req, res) => {
     if (typeof enabled !== "boolean") throw new Error("Informe se a criação automática deve ficar ativada ou desativada.");
     const owner = require("./owner");
     await owner.setGlobalSetting(req.discordUserId, "automaticLogSetup", enabled);
-    if (enabled) {
-      const client = getDiscordClient(req);
-      const logsModule = require("./logs");
-      for (const guild of client?.guilds?.cache?.values?.() || []) await logsModule.setupGuild(guild, "forum");
-    }
-    return res.json({ success: true, automaticLogSetup: enabled, message: enabled ? "Criação automática ativada e fóruns sincronizados." : "Criação automática desativada. Os canais existentes não foram apagados." });
+    return res.json({
+      success: true,
+      automaticLogSetup: false,
+      message: "A criação global em massa foi desativada. A estrutura de logs agora só é criada quando solicitada individualmente nas configurações do servidor."
+    });
   } catch (error) {
     return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar a configuração." });
   }
