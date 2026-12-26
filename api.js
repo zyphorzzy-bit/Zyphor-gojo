@@ -7,6 +7,7 @@ const dns = require("node:dns").promises;
 const net = require("node:net");
 
 const storage = require("./storage");
+const config = require("./config");
 const plans = require("./plans");
 const permissions = require("./permissions");
 const payments = require("./payments");
@@ -2105,6 +2106,39 @@ router.put("/owner/gifs", requireGlobalOwner, async (req, res) => {
     return res.json({ success: true, categories: sanitizeValue(clean) });
   } catch (error) {
     return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar os GIFs." });
+  }
+});
+
+router.get("/owner/streaming", requireGlobalOwner, (req, res) => {
+  const saved = storage.getData().global.settings?.streaming || {};
+  return res.json({ success: true, streaming: {
+    enabled: saved.enabled !== false,
+    url: String(saved.url || "https://www.youtube.com/@Zyphorapps"),
+    interval: Math.max(15, Math.min(300, Number(saved.interval) || 30))
+  }});
+});
+
+router.put("/owner/streaming", requireGlobalOwner, async (req, res) => {
+  try {
+    const input = req.body?.streaming;
+    if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Configuração inválida.");
+    const enabled = input.enabled !== false;
+    const url = String(input.url || "").trim();
+    const interval = Number(input.interval);
+    if (enabled && !config.isValidStreamingUrl(url)) throw new Error("Informe um link HTTPS válido do YouTube ou Twitch.");
+    if (!Number.isInteger(interval) || interval < 15 || interval > 300) throw new Error("O intervalo deve ficar entre 15 e 300 segundos.");
+    storage.getData().global.settings.streaming = { enabled, url, interval };
+    config.CONFIG.streaming = { enabled, url, interval: interval * 1000 };
+    const client = getDiscordClient(req);
+    if (client?.user) {
+      const activity = { name: "/config", type: enabled ? 1 : 0 };
+      if (enabled) activity.url = url;
+      client.user.setPresence({ status: "online", activities: [activity] });
+    }
+    await storage.save();
+    return res.json({ success: true, streaming: { enabled, url, interval }, message: "Streaming salvo e aplicado ao perfil do Gojo." });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar o streaming." });
   }
 });
 
