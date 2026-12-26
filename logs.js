@@ -140,7 +140,7 @@ function getConfig(guildId) {
   }
   const config = server.logs;
   config.channels = config.channels && typeof config.channels === "object" ? config.channels : {};
-  config.channelMode = config.channelMode === "forum" ? "forum" : "normal";
+  config.channelMode = "forum";
   if (!Array.isArray(config.createdChannels)) config.createdChannels = Object.values(config.channels).filter(Boolean);
   config.enabledTypes = { ...DEFAULT_TYPES, ...(config.enabledTypes || {}) };
   config.accessRoleIds = Array.isArray(config.accessRoleIds) ? config.accessRoleIds : [];
@@ -372,7 +372,7 @@ async function record(guildId, type, details = {}) {
   const guild = global.client?.guilds?.cache?.get(String(guildId));
   const channelId = config.channels[group];
   const channel = guild && channelId && !config.ignoredChannels.includes(channelId)
-    ? guild.channels.cache.get(channelId)
+    ? await guild.channels.fetch(channelId).catch(() => null)
     : null;
   if (!channel?.isTextBased?.()) return entry;
 
@@ -407,7 +407,23 @@ async function record(guildId, type, details = {}) {
       }
     }
 
-    if (thread) await thread.send(payload).catch(error => console.error("[GOJO LOGS] Falha ao publicar no tópico de logs:", error));
+    if (thread) {
+      if (thread.archived) {
+        await thread.setArchived(false).catch(error => {
+          console.error("[GOJO LOGS] Não foi possível reabrir a postagem:", error);
+          thread = null;
+        });
+      }
+      if (thread) {
+        await thread.send(payload).catch(async error => {
+          console.error("[GOJO LOGS] Falha ao publicar no tópico de logs:", error);
+          if ([10003, 10008, 50083].includes(Number(error?.code))) {
+            delete config.forumThreads[group];
+            await storage.save().catch(() => null);
+          }
+        });
+      }
+    }
   } else {
     await channel.send(payload).catch(error => console.error("[GOJO LOGS] Falha ao publicar:", error));
   }
