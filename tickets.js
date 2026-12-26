@@ -1167,6 +1167,14 @@ async function closeTicket(interaction, recordId) {
     }).catch(error => console.error("[GOJO TICKETS] Não foi possível enviar avaliação por DM:", error));
   }
 
+  // Atualiza a resposta da interação antes de excluir o canal de origem.
+  // Assim o webhook da interação não tenta editar uma mensagem invalidada pela exclusão.
+  await interaction.editReply({
+    content: `${emojiMarkup("load")} Encerrando o ticket #${record.number} e registrando o histórico...`
+  }).catch(error => {
+    console.warn("[GOJO TICKETS] Não foi possível atualizar a confirmação antes do fechamento:", error.message || error);
+  });
+
   let deleted = false;
   try {
     await channel.delete(`Ticket #${record.number} fechado por ${interaction.user.tag || interaction.user.id}`);
@@ -1188,11 +1196,14 @@ async function closeTicket(interaction, recordId) {
     transcript ? [transcript] : []
   );
 
-  await interaction.editReply({
-    content: deleted
-      ? `${emojiMarkup("certo")} Ticket #${record.number} fechado e o canal foi excluído. O histórico foi enviado aos logs quando disponível.`
-      : `${emojiMarkup("alerta")} Ticket #${record.number} foi marcado como fechado, mas não consegui excluir o canal. Verifique a permissão Gerenciar canais do Gojo.`
-  });
+  if (!deleted) {
+    await interaction.followUp({
+      content: `${emojiMarkup("alerta")} Ticket #${record.number} foi marcado como fechado, mas não consegui excluir o canal. Verifique a permissão Gerenciar canais do Gojo.`,
+      flags: EPHEMERAL
+    }).catch(error => {
+      console.warn("[GOJO TICKETS] Não foi possível enviar o aviso de exclusão:", error.message || error);
+    });
+  }
 }
 
 async function closeAllOpenTickets(guild, actor) {
