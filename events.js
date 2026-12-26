@@ -104,8 +104,21 @@ function registerEvents(client) {
           reason: kickEntry.reason || "Motivo não informado"
         }).catch(error => console.error("[GOJO LOGS] Falha ao registrar expulsão:", error));
       } else {
-        await logs.publish(member.guild, "member_leave", "Saída: " + member.user.tag + " (" + member.id + ")", { userId: member.id })
-          .catch(error => console.error("[GOJO LOGS] Falha ao registrar saída:", error));
+        let wasBanned = logs.getHistory(member.guild.id, { type: "moderation_ban", limit: 100 })
+          .some(entry => String(entry.details?.targetId) === String(member.id) && Date.now() - entry.timestamp < 15000);
+        if (!wasBanned) {
+          try {
+            const audit = await member.guild.fetchAuditLogs({ type: AuditLogEvent.MemberBanAdd, limit: 6 });
+            wasBanned = audit.entries.some(entry =>
+              String(entry.target?.id || entry.targetId) === String(member.id) &&
+              Date.now() - entry.createdTimestamp < 15000
+            );
+          } catch (_) {}
+        }
+        if (!wasBanned) {
+          await logs.publish(member.guild, "member_leave", "Saída: " + member.user.tag + " (" + member.id + ")", { userId: member.id })
+            .catch(error => console.error("[GOJO LOGS] Falha ao registrar saída:", error));
+        }
       }
     } catch (error) {
       console.error("[GOJO] Erro ao registrar saída:", error);
