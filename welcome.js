@@ -211,8 +211,13 @@ async function updateWelcomeConfig(guildId, changes) {
     if (["color", "goodbyeColor"].includes(key)) { const n = Number(value); if (!Number.isInteger(n) || n < 0 || n > 0xffffff) throw new Error("Cor inválida."); config[key] = n; continue; }
     if (["fields", "goodbyeFields"].includes(key)) { if (!Array.isArray(value) || value.length > 25 || value.some(f => !f || typeof f.name !== "string" || typeof f.value !== "string" || f.name.length > 256 || f.value.length > 1024)) throw new Error("Campos inválidos."); config[key] = value; continue; }
     if (["thumbnail", "goodbyeThumbnail", "image", "goodbyeImage"].includes(key)) {
-      // Campos opcionais vazios significam "sem imagem", não uma URL inválida.
-      const normalizedUrl = value == null || (typeof value === "string" && !value.trim())
+      // Se o recurso estiver desativado, descarta o valor antigo sem validar a URL.
+      const featureDisabled =
+        (key === "thumbnail" && changes.thumbnailEnabled === false) ||
+        (key === "goodbyeThumbnail" && changes.goodbyeThumbnailEnabled === false) ||
+        (key === "image" && changes.imageEnabled === false) ||
+        (key === "goodbyeImage" && changes.goodbyeImageEnabled === false);
+      const normalizedUrl = featureDisabled || value == null || (typeof value === "string" && !value.trim())
         ? null
         : String(value).trim();
       if (normalizedUrl !== null && !isValidImageUrl(normalizedUrl)) {
