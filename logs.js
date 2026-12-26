@@ -140,6 +140,7 @@ function getConfig(guildId) {
   }
   const config = server.logs;
   config.channels = config.channels && typeof config.channels === "object" ? config.channels : {};
+  config.forumThreads = config.forumThreads && typeof config.forumThreads === "object" ? config.forumThreads : {};
   config.channelMode = "forum";
   if (!Array.isArray(config.createdChannels)) config.createdChannels = Object.values(config.channels).filter(Boolean);
   config.enabledTypes = { ...DEFAULT_TYPES, ...(config.enabledTypes || {}) };
