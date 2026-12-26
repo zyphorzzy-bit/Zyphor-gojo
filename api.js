@@ -2142,6 +2142,28 @@ router.put("/owner/streaming", requireGlobalOwner, async (req, res) => {
   }
 });
 
+router.get("/owner/logs-automation", requireGlobalOwner, (req, res) => {
+  const owner = require("./owner");
+  return res.json({ automaticLogSetup: owner.getGlobalSetting("automaticLogSetup", false) === true });
+});
+
+router.put("/owner/logs-automation", requireGlobalOwner, async (req, res) => {
+  try {
+    const enabled = req.body?.automaticLogSetup;
+    if (typeof enabled !== "boolean") throw new Error("Informe se a criação automática deve ficar ativada ou desativada.");
+    const owner = require("./owner");
+    await owner.setGlobalSetting(req.user.id, "automaticLogSetup", enabled);
+    if (enabled) {
+      const client = getDiscordClient(req);
+      const logsModule = require("./logs");
+      for (const guild of client?.guilds?.cache?.values?.() || []) await logsModule.setupGuild(guild, "forum");
+    }
+    return res.json({ success: true, automaticLogSetup: enabled, message: enabled ? "Criação automática ativada e fóruns sincronizados." : "Criação automática desativada. Os canais existentes não foram apagados." });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar a configuração." });
+  }
+});
+
 router.get("/owner/status", requireGlobalOwner, (req, res) => {
   res.json({
     success: true,
@@ -2398,6 +2420,34 @@ router.put("/servers/:guildId/rankings", requireGuildAccess, verifyGuildMembersh
     return res.json({ success: true, rankings: sanitizeValue(saved), message: "Configurações dos três rankings salvas no Gojo." });
   } catch (error) {
     return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar os rankings." });
+  }
+});
+
+router.post("/servers/:guildId/rankings/:kind/publish", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    const kind = String(req.params.kind || "");
+    if (!["economy", "messages", "calls"].includes(kind)) throw new Error("Tipo de ranking inválido.");
+    const settings = progression.getRankConfig(req.guildId)[kind];
+    if (!settings?.channelId) throw new Error("Escolha e salve o canal deste ranking antes de publicar.");
+    const channel = await req.guild.channels.fetch(settings.channelId).catch(() => null);
+    if (!channel || channel.type !== 0 || typeof channel.send !== "function") throw new Error("O canal configurado não está disponível.");
+    const { EmbedBuilder } = require("discord.js");
+    let rows = [];
+    let title = "";
+    if (kind === "economy") {
+      rows = economy.getLeaderboard(req.guildId, settings.leaderboardLimit || 10).map((item, i) => `**${i + 1}.** <@${item.userId}> — **${Number(item.balance).toLocaleString("pt-BR")} ZCoins**`);
+      title = "Ranking de ZCoins";
+    } else if (kind === "messages") {
+      rows = progression.getLeaderboard(req.guildId, settings.leaderboardLimit || 10).map((item, i) => `**${i + 1}.** <@${item.userId}> — nível **${item.level}** · ${Number(item.totalXp).toLocaleString("pt-BR")} XP`);
+      title = "Ranking de atividade";
+    } else {
+      throw new Error("O ranking de chamadas ainda não possui uma tabela de classificação consolidada para publicação.");
+    }
+    const embed = new EmbedBuilder().setColor(0x8296A5).setTitle(title).setDescription(rows.join("\n") || "Ainda não há participantes registrados.").setFooter({ text: req.guild.name + " • ZYPhor Gojo" }).setTimestamp();
+    const message = await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+    return res.json({ success: true, channelId: channel.id, messageId: message.id, message: "Painel publicado em #" + channel.name + "." });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error.message || "Não foi possível publicar o ranking." });
   }
 });
 
