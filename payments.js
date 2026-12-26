@@ -401,6 +401,10 @@ async function retryPendingShopDeliveries(client) {
 
 async function handlePaymentEvent(event, client) {
   const eventName = clean(event.event, 150);
+  const supportedEvents = new Set(["charge.paid", "charge.expired", "charge.cancelled", "charge.failed", "charge.refunded"]);
+  if (!supportedEvents.has(eventName)) {
+    return { ignored: true, eventName };
+  }
   const charge = event.charge || event.data?.charge || event.data?.object || {};
   const metadata = charge.metadata || {};
   const orderId = metadata.order_id || metadata.orderId || charge.order_id;
