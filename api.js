@@ -2365,13 +2365,25 @@ router.post("/servers/:guildId/giveaways/:giveawayId/reroll", requireGuildAccess
 
 /* ECONOMIA ZCOINS — CONFIGURAÇÃO REAL COMPARTILHADA COM O BOT */
 /* CONFIGURAÇÃO DE RANKINGS */
-router.get("/servers/:guildId/rankings", requireGuildAccess, verifyGuildMembership, (req, res) => {
+router.get("/servers/:guildId/rankings", requireGuildAccess, verifyGuildMembership, async (req, res) => {
   try {
+    const [channelsResult, rolesResult] = await Promise.all([
+      req.guild.channels.fetch().catch(() => req.guild.channels.cache),
+      req.guild.roles.fetch().catch(() => req.guild.roles.cache)
+    ]);
+    const channels = [...channelsResult.values()]
+      .filter(channel => channel && channel.type === 0 && channel.viewable !== false)
+      .map(channel => ({ id: channel.id, name: channel.name }))
+      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+    const roles = [...rolesResult.values()]
+      .filter(role => role && role.id !== req.guild.id && !role.managed)
+      .map(role => ({ id: role.id, name: role.name }))
+      .sort((a, b) => a.position === b.position ? a.name.localeCompare(b.name, "pt-BR") : b.position - a.position);
     return res.json({
       success: true,
       rankings: sanitizeValue(progression.getRankConfig(req.guildId)),
-      channels: [...req.guild.channels.cache.values()].filter(channel => channel.type === 0).map(channel => ({ id: channel.id, name: channel.name })),
-      roles: [...req.guild.roles.cache.values()].filter(role => role.id !== req.guild.id && !role.managed).map(role => ({ id: role.id, name: role.name }))
+      channels,
+      roles
     });
   } catch (error) {
     return res.status(400).json({ success: false, error: error.message || "Não foi possível carregar os rankings." });
