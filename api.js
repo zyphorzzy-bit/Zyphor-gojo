@@ -2410,9 +2410,11 @@ router.get("/servers/:guildId/reports", requireGuildAccess, verifyGuildMembershi
 router.put("/servers/:guildId/reports", requireGuildAccess, verifyGuildMembership, async (req, res) => {
   try {
     const body = req.body || {};
-    if (body.channelId !== undefined && body.channelId !== null && body.channelId !== "") {
-      const channel = await req.guild.channels.fetch(String(body.channelId)).catch(() => null);
-      if (!channel?.isTextBased?.() || channel.isThread?.()) throw new Error("Selecione um canal de texto válido para receber os relatórios.");
+    for (const [field, message] of [["channelId", "Selecione um canal de texto válido para receber os relatórios."], ["panelChannelId", "Selecione um canal de texto válido para publicar o painel."]]) {
+      if (body[field] !== undefined && body[field] !== null && body[field] !== "") {
+        const channel = await req.guild.channels.fetch(String(body[field])).catch(() => null);
+        if (!channel?.isTextBased?.() || channel.isThread?.()) throw new Error(message);
+      }
     }
     if (body.templates !== undefined) {
       if (!Array.isArray(body.templates)) throw new Error("Lista de modelos inválida.");
@@ -2433,7 +2435,7 @@ router.put("/servers/:guildId/reports", requireGuildAccess, verifyGuildMembershi
 router.post("/servers/:guildId/reports/publish", requireGuildAccess, verifyGuildMembership, async (req, res) => {
   try {
     const channelId = String(req.body?.channelId || "");
-    if (!/^\\d{17,20}$/.test(channelId)) throw new Error("Selecione o canal onde o painel será publicado.");
+    if (!/^\d{17,20}$/.test(channelId)) throw new Error("Selecione o canal onde o painel será publicado.");
     const message = await reports.publishPanel(req.guild, channelId);
     return res.json({ success: true, messageId: message.id, channelId: message.channelId });
   } catch (error) {
