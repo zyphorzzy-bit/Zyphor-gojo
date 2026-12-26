@@ -260,26 +260,26 @@ async function setupGuild(guild, channelMode) {
       await forum.permissionOverwrites.set(overwrite).catch(error => console.error("[GOJO LOGS] Não foi possível atualizar as permissões do fórum:", error));
     }
 
-    // Um fórum central, com uma postagem fixa independente para cada tipo de evento.
+    // Um fórum central com apenas uma postagem por categoria (8 no total).
     for (const key of Object.keys(CHANNELS)) config.channels[key] = forum.id;
-    for (const [eventType, label] of Object.entries(EVENT_LABELS)) {
-      let thread = config.forumThreads[eventType]
-        ? await guild.channels.fetch(config.forumThreads[eventType]).catch(() => null)
+    for (const [group, label] of Object.entries(GROUP_LABELS)) {
+      let thread = config.forumThreads[group]
+        ? await guild.channels.fetch(config.forumThreads[group]).catch(() => null)
         : null;
       if (!thread || thread.parentId !== forum.id || typeof thread.send !== "function") {
-        const group = typeForEvent(eventType);
         const starter = new EmbedBuilder()
           .setColor(COLORS[group] || COLORS.server)
-          .setTitle("Log • " + label)
-          .setDescription("Todos os registros de **" + label.toLowerCase() + "** serão publicados nesta postagem.")
+          .setTitle("Logs • " + label)
+          .setDescription("Todos os registros da categoria **" + label.toLowerCase() + "** serão publicados nesta única postagem.")
           .setFooter({ text: "ZYPhor • GOJO • Registro contínuo" });
         thread = await forum.threads.create({
-          name: threadNameFor(eventType),
+          name: "📰・logs・" + group,
           message: { embeds: [starter], allowedMentions: { parse: [] } },
           autoArchiveDuration: 10080,
-          reason: "Criação da postagem fixa do tipo de evento: " + eventType
+          reason: "Criação da postagem única da categoria: " + group
         });
-        config.forumThreads[eventType] = thread.id;
+        config.forumThreads[group] = thread.id;
+        await storage.save();
       }
     }
   } else {
@@ -413,8 +413,9 @@ async function record(guildId, type, details = {}) {
   const embed = makeLogEmbed(guild, type, details, entry.timestamp);
   const payload = { embeds: [embed], allowedMentions: { parse: [] } };
   if (channel.type === ChannelType.GuildForum) {
-    let thread = config.forumThreads?.[type]
-      ? await guild.channels.fetch(config.forumThreads[type]).catch(() => null)
+    const forumGroup = group;
+    let thread = config.forumThreads?.[forumGroup]
+      ? await guild.channels.fetch(config.forumThreads[forumGroup]).catch(() => null)
       : null;
 
     if (!thread || thread.parentId !== channel.id || typeof thread.send !== "function") {
@@ -435,7 +436,7 @@ async function record(guildId, type, details = {}) {
         return null;
       });
       if (thread) {
-        config.forumThreads[type] = thread.id;
+        config.forumThreads[forumGroup] = thread.id;
         await storage.save();
       }
     }
@@ -450,7 +451,7 @@ async function record(guildId, type, details = {}) {
         await thread.send(payload).catch(async error => {
           console.error("[GOJO LOGS] Falha ao publicar no tópico de logs:", error);
           if ([10003, 10008, 50083].includes(Number(error?.code))) {
-            delete config.forumThreads[type];
+            delete config.forumThreads[forumGroup];
             await storage.save().catch(() => null);
           }
         });
