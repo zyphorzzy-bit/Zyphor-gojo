@@ -403,7 +403,11 @@ async function record(guildId, type, details = {}) {
   const channel = guild && channelId && !config.ignoredChannels.includes(channelId)
     ? await guild.channels.fetch(channelId).catch(() => null)
     : null;
-  if (!channel?.isTextBased?.()) return entry;
+  const isForumChannel = channel?.type === ChannelType.GuildForum;
+  if (!channel || (!channel.isTextBased?.() && !isForumChannel)) {
+    console.error("[GOJO LOGS] Canal de destino inválido para o evento " + type + " no servidor " + guildId + ".");
+    return entry;
+  }
 
   const embed = makeLogEmbed(guild, type, details, entry.timestamp);
   const payload = { embeds: [embed], allowedMentions: { parse: [] } };
