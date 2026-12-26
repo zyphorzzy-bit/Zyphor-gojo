@@ -151,7 +151,7 @@ function getConfig(guildId) {
   const config = server.logs;
   config.channels = config.channels && typeof config.channels === "object" ? config.channels : {};
   config.forumThreads = config.forumThreads && typeof config.forumThreads === "object" ? config.forumThreads : {};
-  if (!["normal", "forum"].includes(config.channelMode)) config.channelMode = "forum";
+  if (!["normal", "forum"].includes(config.channelMode)) config.channelMode = "normal";
   if (!Array.isArray(config.createdChannels)) config.createdChannels = Object.values(config.channels).filter(Boolean);
   config.enabledTypes = { ...DEFAULT_TYPES, ...(config.enabledTypes || {}) };
   config.accessRoleIds = Array.isArray(config.accessRoleIds) ? config.accessRoleIds : [];
@@ -199,6 +199,7 @@ async function configure(guildId, changes = {}) {
 async function setupGuild(guild, channelMode) {
   if (!guild?.channels || !guild?.roles) throw new Error("Servidor inválido.");
   const config = getConfig(guild.id);
+  if (!config.enabled) return { skipped: true, reason: "Logs desativados" };
   if (channelMode !== undefined) {
     if (!["normal", "forum"].includes(channelMode)) throw new Error("Escolha canal normal ou fórum.");
     config.channelMode = channelMode;
