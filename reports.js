@@ -69,6 +69,7 @@ async function saveConfig(guildId, updates) {
   const config = getConfig(guildId);
   if (updates.enabled !== undefined) config.enabled = Boolean(updates.enabled);
   if (updates.channelId !== undefined) config.channelId = updates.channelId || null;
+  if (updates.panelChannelId !== undefined) config.panelChannelId = updates.panelChannelId || null;
   if (updates.templates !== undefined) {
     if (!Array.isArray(updates.templates) || updates.templates.length > MAX_TEMPLATES) {
       throw new Error("A central aceita até 25 modelos.");
