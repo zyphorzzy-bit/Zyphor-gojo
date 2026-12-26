@@ -65,7 +65,13 @@ const EVENT_LABELS = {
   role_update: "Cargo atualizado",
   guild_update: "Servidor atualizado",
   emoji_update: "Emojis atualizados",
-  sticker_update: "Figurinhas atualizadas"
+  sticker_update: "Figurinhas atualizadas",
+  invite_create: "Convite criado",
+  invite_delete: "Convite removido",
+  thread_create: "Tópico criado",
+  thread_delete: "Tópico removido",
+  thread_update: "Tópico atualizado",
+  webhook_update: "Webhooks atualizados"
 };
 
 const DEFAULT_TYPES = Object.fromEntries(Object.keys(CHANNELS).map(key => [key, true]));
@@ -315,7 +321,7 @@ function typeForEvent(type) {
   if (["message_delete", "message_edit", "message_bulk_delete"].includes(value)) return "messages";
   if (["member_join", "member_leave", "member_update", "welcome_sent", "goodbye_sent", "welcome_error", "goodbye_error"].includes(value)) return "members";
   if (value.startsWith("voice")) return "voice";
-  if (["channel_create", "channel_delete", "channel_update", "role_create", "role_delete", "role_update", "guild_update", "emoji_update", "sticker_update"].includes(value)) return "server";
+  if (["channel_create", "channel_delete", "channel_update", "role_create", "role_delete", "role_update", "guild_update", "emoji_update", "sticker_update", "invite_create", "invite_delete", "thread_create", "thread_delete", "thread_update", "webhook_update"].includes(value)) return "server";
   return "server";
 }
 
