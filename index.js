@@ -293,6 +293,18 @@ async function start() {
 
       await startDashboardApi();
       await registerSlashCommands();
+
+      // Inicializa a central de logs em fórum em todos os servidores.
+      // O setup é idempotente: reutiliza categoria, fórum e postagens salvas.
+      const logs = require("./logs");
+      for (const guild of readyClient.guilds.cache.values()) {
+        try {
+          await logs.setupGuild(guild, "forum");
+          console.log(`[GOJO LOGS] Fórum de logs pronto: ${guild.name}`);
+        } catch (error) {
+          console.error(`[GOJO LOGS] Falha ao preparar fórum em ${guild.name}:`, error);
+        }
+      }
     });
 
     await client.login(TOKEN);
