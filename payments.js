@@ -522,6 +522,11 @@ async function processWebhook(rawBody, headers, client) {
   if (!eventName || eventName !== verified.eventName || !(event.charge || event.data)) {
     return { status: 400, body: { success: false, error: "Dados do webhook não correspondem aos cabeçalhos." } };
   }
+  const supportedEvents = new Set(["charge.paid", "charge.expired", "charge.cancelled", "charge.failed", "charge.refunded"]);
+  if (!supportedEvents.has(eventName)) {
+    console.info("[GOJO A4THERPAY] Evento ignorado:", eventName, verified.deliveryId);
+    return { status: 200, body: { success: true, ignored: true, event: eventName } };
+  }
   const database = getPaymentDatabase();
   if (database.processedEvents[eventId]) return { status: 200, body: { success: true, duplicate: true } };
   const claimed = await claimEvent(eventId, eventName);
