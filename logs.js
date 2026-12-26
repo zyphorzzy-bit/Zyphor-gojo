@@ -312,7 +312,7 @@ function typeForEvent(type) {
   if (value.startsWith("moderation_")) return "moderation";
   if (value.startsWith("ticket_")) return "tickets";
   if (value.startsWith("economy_")) return "economy";
-  if (["message_delete", "message_edit"].includes(value)) return "messages";
+  if (["message_delete", "message_edit", "message_bulk_delete"].includes(value)) return "messages";
   if (["member_join", "member_leave", "member_update", "welcome_sent", "goodbye_sent", "welcome_error", "goodbye_error"].includes(value)) return "members";
   if (value.startsWith("voice")) return "voice";
   if (["channel_create", "channel_delete", "channel_update", "role_create", "role_delete", "role_update", "guild_update", "emoji_update", "sticker_update"].includes(value)) return "server";
