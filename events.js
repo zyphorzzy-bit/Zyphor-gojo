@@ -446,6 +446,58 @@ function registerEvents(client) {
     const action = !oldState.channelId && newState.channelId ? "entrou na voz" : oldState.channelId && !newState.channelId ? "saiu da voz" : oldState.channelId !== newState.channelId ? "mudou de canal de voz" : null;
     if (action) await logs.publish(member.guild, "voice_update", member.user.tag + " " + action, { userId: member.id, from: oldState.channelId, to: newState.channelId }).catch(() => null);
   });
+  client.on(Events.GuildEmojisUpdate, async (oldEmojis, newEmojis) => {
+    const guild = newEmojis?.first()?.guild || oldEmojis?.first()?.guild;
+    if (!guild) return;
+    const before = new Set(oldEmojis.map(item => item.id));
+    const after = new Set(newEmojis.map(item => item.id));
+    const added = [...after].filter(id => !before.has(id));
+    const removed = [...before].filter(id => !after.has(id));
+    if (added.length || removed.length) await logs.publish(guild, "emoji_update", "Coleção de emojis alterada.", {
+      added: added.length, removed: removed.length
+    }).catch(error => console.error("[GOJO LOGS] Falha ao registrar emojis:", error));
+  });
+  client.on(Events.GuildStickersUpdate, async (oldStickers, newStickers) => {
+    const guild = newStickers?.first()?.guild || oldStickers?.first()?.guild;
+    if (!guild) return;
+    const before = new Set(oldStickers.map(item => item.id));
+    const after = new Set(newStickers.map(item => item.id));
+    const added = [...after].filter(id => !before.has(id));
+    const removed = [...before].filter(id => !after.has(id));
+    if (added.length || removed.length) await logs.publish(guild, "sticker_update", "Coleção de figurinhas alterada.", {
+      added: added.length, removed: removed.length
+    }).catch(error => console.error("[GOJO LOGS] Falha ao registrar figurinhas:", error));
+  });
+  client.on(Events.ThreadCreate, async thread => {
+    if (thread.guild) await logs.publish(thread.guild, "thread_create", "Tópico criado: " + thread.name, { channelId: thread.id }).catch(error => console.error("[GOJO LOGS] Falha ao registrar tópico:", error));
+  });
+  client.on(Events.ThreadDelete, async thread => {
+    if (thread.guild) await logs.publish(thread.guild, "thread_delete", "Tópico removido: " + thread.name, { channelId: thread.id }).catch(error => console.error("[GOJO LOGS] Falha ao registrar remoção de tópico:", error));
+  });
+  client.on(Events.ThreadUpdate, async (oldThread, newThread) => {
+    if (newThread.guild && (oldThread.name !== newThread.name || oldThread.archived !== newThread.archived || oldThread.locked !== newThread.locked)) {
+      await logs.publish(newThread.guild, "thread_update", "Tópico atualizado: " + newThread.name, {
+        channelId: newThread.id, before: oldThread.name, after: newThread.name,
+        status: newThread.archived ? "Arquivado" : newThread.locked ? "Bloqueado" : "Ativo"
+      }).catch(error => console.error("[GOJO LOGS] Falha ao registrar atualização de tópico:", error));
+    }
+  });
+  client.on(Events.InviteCreate, async invite => {
+    if (invite.guild) await logs.publish(invite.guild, "invite_create", "Convite criado para o servidor.", {
+      userId: invite.inviter?.id || null, channelId: invite.channelId || null,
+      content: invite.code, duration: invite.maxAge || 0
+    }).catch(error => console.error("[GOJO LOGS] Falha ao registrar convite:", error));
+  });
+  client.on(Events.InviteDelete, async invite => {
+    if (invite.guild) await logs.publish(invite.guild, "invite_delete", "Convite removido do servidor.", {
+      channelId: invite.channelId || null, content: invite.code
+    }).catch(error => console.error("[GOJO LOGS] Falha ao registrar remoção de convite:", error));
+  });
+  client.on(Events.WebhooksUpdate, async channel => {
+    if (channel.guild) await logs.publish(channel.guild, "webhook_update", "Webhooks do canal <#" + channel.id + "> foram atualizados.", {
+      channelId: channel.id
+    }).catch(error => console.error("[GOJO LOGS] Falha ao registrar webhook:", error));
+  });
   client.on(Events.GuildUpdate, async (oldGuild, newGuild) => {
     const changes = [];
     if (oldGuild.name !== newGuild.name) changes.push("Nome: " + oldGuild.name + " → " + newGuild.name);
