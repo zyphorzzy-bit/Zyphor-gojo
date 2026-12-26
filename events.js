@@ -469,13 +469,15 @@ function registerEvents(client) {
     }).catch(error => console.error("[GOJO LOGS] Falha ao registrar figurinhas:", error));
   });
   client.on(Events.ThreadCreate, async thread => {
-    if (thread.guild) await logs.publish(thread.guild, "thread_create", "Tópico criado: " + thread.name, { channelId: thread.id }).catch(error => console.error("[GOJO LOGS] Falha ao registrar tópico:", error));
+    if (!thread.guild || thread.parentId === logs.getConfig(thread.guild.id).forumChannelId) return;
+    await logs.publish(thread.guild, "thread_create", "Tópico criado: " + thread.name, { channelId: thread.id }).catch(error => console.error("[GOJO LOGS] Falha ao registrar tópico:", error));
   });
   client.on(Events.ThreadDelete, async thread => {
-    if (thread.guild) await logs.publish(thread.guild, "thread_delete", "Tópico removido: " + thread.name, { channelId: thread.id }).catch(error => console.error("[GOJO LOGS] Falha ao registrar remoção de tópico:", error));
+    if (!thread.guild || thread.parentId === logs.getConfig(thread.guild.id).forumChannelId) return;
+    await logs.publish(thread.guild, "thread_delete", "Tópico removido: " + thread.name, { channelId: thread.id }).catch(error => console.error("[GOJO LOGS] Falha ao registrar remoção de tópico:", error));
   });
   client.on(Events.ThreadUpdate, async (oldThread, newThread) => {
-    if (newThread.guild && (oldThread.name !== newThread.name || oldThread.archived !== newThread.archived || oldThread.locked !== newThread.locked)) {
+    if (newThread.guild && newThread.parentId !== logs.getConfig(newThread.guild.id).forumChannelId && (oldThread.name !== newThread.name || oldThread.archived !== newThread.archived || oldThread.locked !== newThread.locked)) {
       await logs.publish(newThread.guild, "thread_update", "Tópico atualizado: " + newThread.name, {
         channelId: newThread.id, before: oldThread.name, after: newThread.name,
         status: newThread.archived ? "Arquivado" : newThread.locked ? "Bloqueado" : "Ativo"
