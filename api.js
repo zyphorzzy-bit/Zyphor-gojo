@@ -2315,6 +2315,20 @@ router.post("/owner/plans/:guildId", requireGlobalOwner, async (req, res) => {
   }
 });
 
+router.post("/owner/plans/:guildId/renew", requireGlobalOwner, async (req, res) => {
+  try {
+    const guildId = String(req.params.guildId || "");
+    if (!/^\d{17,20}$/.test(guildId)) throw new Error("ID do servidor inválido.");
+    const result = await plans.renewServerPlan(guildId, { days: req.body?.days, updatedBy: req.discordUserId });
+    const data = storage.getData();
+    data.global.ownerPlanAudit = Array.isArray(data.global.ownerPlanAudit) ? data.global.ownerPlanAudit : [];
+    data.global.ownerPlanAudit.unshift({ action: "renew", guildId, actorId: req.discordUserId, at: Date.now() });
+    data.global.ownerPlanAudit = data.global.ownerPlanAudit.slice(0, 500);
+    await storage.save();
+    return res.json({ success: true, plan: result });
+  } catch (error) { return res.status(400).json({ success: false, error: error.message || "Não foi possível renovar o plano." }); }
+});
+
 router.delete("/owner/plans/:guildId", requireGlobalOwner, async (req, res) => {
   try {
     const guildId = String(req.params.guildId || "");
