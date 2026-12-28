@@ -2180,6 +2180,7 @@ router.put("/owner/streaming", requireGlobalOwner, async (req, res) => {
       client.user.setPresence({ status: "online", activities: [activity] });
     }
     await storage.save();
+    if (client) client.emit("gojoStreamingUpdated");
     return res.json({ success: true, streaming: { enabled, url, interval }, message: "Streaming salvo e aplicado ao perfil do Gojo." });
   } catch (error) {
     return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar o streaming." });
