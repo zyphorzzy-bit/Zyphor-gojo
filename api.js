@@ -2380,8 +2380,14 @@ router.post("/owner/plans/:guildId", requireGlobalOwner, async (req, res) => {
 
     const definition = plans.getPlanDefinition(planId);
     if (!definition || definition.active === false) throw new Error("Escolha um plano ativo.");
-    const days = planId === "free" ? null : Number(req.body?.days || definition.durationDays || 30);
-    if (planId !== "free" && (!Number.isInteger(days) || days < 1 || days > 3650)) throw new Error("A duração deve ser de 1 a 3650 dias.");
+    const rawDays = req.body?.days;
+    const days = planId === "free" ? null : planId === "vip"
+      ? Number(rawDays || 30)
+      : rawDays === null || Number(rawDays) === 0 || (rawDays === undefined && definition.durationDays == null)
+        ? null
+        : Number(rawDays || definition.durationDays);
+    if (planId === "vip" && ![30, 365].includes(days)) throw new Error("O VIP deve ter duração de 30 ou 365 dias.");
+    if (planId !== "free" && planId !== "vip" && days !== null && (!Number.isInteger(days) || days < 1 || days > 3650)) throw new Error("A duração deve ser de 1 a 3650 dias.");
 
     const result = await plans.setServerPlan(guildId, planId, {
       days,
