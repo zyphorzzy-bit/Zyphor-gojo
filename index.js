@@ -69,7 +69,7 @@ function updatePresence() {
     config.isValidStreamingUrl(streamingUrl);
 
   const activity = {
-    name: statusMessages[statusIndex],
+    name: canStream ? "ZYPhor • Gojo" : statusMessages[statusIndex],
     type: canStream ? ActivityType.Streaming : ActivityType.Playing
   };
 
@@ -257,7 +257,7 @@ async function start() {
     const savedStreaming = storage.getData().global?.settings?.streaming;
     if (savedStreaming && typeof savedStreaming === "object") {
       config.CONFIG.streaming = {
-        enabled: savedStreaming.enabled !== false,
+        enabled: savedStreaming.enabled === true,
         url: String(savedStreaming.url || config.CONFIG.streaming.url),
         interval: Math.max(15, Math.min(300, Number(savedStreaming.interval) || 30)) * 1000
       };
