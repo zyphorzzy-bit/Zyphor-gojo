@@ -3,7 +3,7 @@
 const { AttachmentBuilder } = require("discord.js");
 
 const API_URL = "https://voicehue.com/v1/audio/speech";
-const VOICE_ID = "vh-s3-ptbr-rafael";
+const DEFAULT_VOICE_ID = "vh-s3-ptbr-beatriz";
 const MAX_INPUT = 4500;
 const TIMEOUT_MS = 45000;
 
@@ -11,7 +11,7 @@ function isConfigured() {
   return Boolean(process.env.VOICEHUE_API_KEY);
 }
 
-async function synthesize(text) {
+async function synthesize(text, voiceId = DEFAULT_VOICE_ID) {
   const apiKey = process.env.VOICEHUE_API_KEY;
   if (!apiKey) return null;
 
@@ -30,7 +30,7 @@ async function synthesize(text) {
       },
       body: JSON.stringify({
         model: "voicehue-tts",
-        voice: VOICE_ID,
+        voice: voiceId === "vh-s3-ptbr-rafael" ? voiceId : DEFAULT_VOICE_ID,
         input,
         response_format: "mp3",
         speed: 1.05
@@ -53,7 +53,7 @@ async function synthesize(text) {
     if (!audio.length) throw new Error("VoiceHue retornou um áudio vazio.");
 
     return new AttachmentBuilder(audio, {
-      name: "gojo-voz.mp3",
+      name: "gojo-resposta.mp3",
       description: "Resposta em áudio do Gojo"
     });
   } finally {
@@ -61,4 +61,4 @@ async function synthesize(text) {
   }
 }
 
-module.exports = { isConfigured, synthesize, VOICE_ID };
+module.exports = { isConfigured, synthesize, DEFAULT_VOICE_ID };
