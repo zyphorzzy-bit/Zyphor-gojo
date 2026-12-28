@@ -12,7 +12,7 @@ const CONFIG = {
   ownerId: OWNER_ID,
 
   streaming: {
-    enabled: true,
+    enabled: false,
     url: isValidStreamingUrl(process.env.STREAMING_URL)
       ? process.env.STREAMING_URL
       : "https://www.youtube.com/@Zyphorapps",
