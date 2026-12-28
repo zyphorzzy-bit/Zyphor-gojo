@@ -2335,10 +2335,19 @@ router.delete("/owner/coupons/:code", requireGlobalOwner, async (req, res) => {
 });
 
 router.get("/owner/audit", requireGlobalOwner, (req, res) => {
-  const global = storage.getData().global || {};
+  const data = storage.getData();
+  const global = data.global || {};
   const plansAudit = Array.isArray(global.ownerPlanAudit) ? global.ownerPlanAudit : [];
   const actions = Array.isArray(global.logs) ? global.logs : [];
-  return res.json({ success: true, entries: sanitizeValue([...plansAudit, ...actions.map(item => ({ ...item, action: item.action || "owner_action", at: item.timestamp }))].sort((a,b) => Number(b.at || 0) - Number(a.at || 0)).slice(0, 300)) });
+  const licenseHistory = Array.isArray(data.licenseHistory) ? data.licenseHistory : [];
+  const subscriptionHistory = Array.isArray(data.subscriptionHistory) ? data.subscriptionHistory : [];
+  const entries = [
+    ...plansAudit,
+    ...actions.map(item => ({ ...item, action: item.action || "owner_action", at: item.timestamp })),
+    ...licenseHistory.map(item => ({ ...item, at: item.timestamp || item.createdAt, actorId: item.createdBy || item.renewedBy || null })),
+    ...subscriptionHistory.map(item => ({ ...item, at: item.createdAt, actorId: item.updatedBy || item.cancelledBy || null }))
+  ].sort((a,b) => Number(b.at || 0) - Number(a.at || 0)).slice(0, 500);
+  return res.json({ success: true, entries: sanitizeValue(entries) });
 });
 
 router.get("/owner/status", requireGlobalOwner, (req, res) => {
