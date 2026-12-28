@@ -2156,7 +2156,7 @@ router.put("/owner/gifs", requireGlobalOwner, async (req, res) => {
 router.get("/owner/streaming", requireGlobalOwner, (req, res) => {
   const saved = storage.getData().global.settings?.streaming || {};
   return res.json({ success: true, streaming: {
-    enabled: saved.enabled !== false,
+    enabled: saved.enabled === true,
     url: String(saved.url || "https://www.youtube.com/@Zyphorapps"),
     interval: Math.max(15, Math.min(300, Number(saved.interval) || 30))
   }});
