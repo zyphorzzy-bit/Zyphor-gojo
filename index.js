@@ -279,6 +279,19 @@ async function start() {
 
     client.on("gojoInteraction", handleInteraction);
 
+    client.on(Events.GuildCreate, async guild => {
+      try {
+        const owner = require("./owner");
+        if (owner.getGlobalSetting("automaticLogSetup", false) !== true) return;
+        const logs = require("./logs");
+        await logs.configure(guild.id, { enabled: true });
+        await logs.setupGuild(guild);
+        console.log("[GOJO LOGS] Central criada no novo servidor " + guild.id + " por configuração global do Owner.");
+      } catch (error) {
+        console.error("[GOJO LOGS] Falha ao configurar logs no novo servidor:", error);
+      }
+    });
+
     client.once(Events.ClientReady, async readyClient => {
       console.log("--------------------------------");
       console.log(`[GOJO] Online como ${readyClient.user.tag}`);
@@ -305,12 +318,7 @@ async function start() {
       await startDashboardApi();
       await registerSlashCommands();
 
-      // Criação automática de canais de logs fica desligada por padrão e é controlada pelo Owner Panel.
-      const owner = require("./owner");
-      if (owner.getGlobalSetting("automaticLogSetup", false) === true) {
-        const logs = require("./logs");
-        // A central de logs só é criada quando o administrador ativa e configura no Dashboard.
-      }
+      // O Owner Panel controla apenas a criação automática em novos servidores; nunca faz varredura em massa.
     });
 
     await client.login(TOKEN);
