@@ -2607,16 +2607,20 @@ router.post("/servers/:guildId/rankings/:kind/publish", requireGuildAccess, veri
     if (!channel || channel.type !== 0 || typeof channel.send !== "function") throw new Error("O canal configurado não está disponível.");
     const { EmbedBuilder } = require("discord.js");
     let rows = [];
+    let rankedUsers = [];
     let title = "";
     await progression.applyRankResets(req.guildId);
     if (kind === "economy") {
-      rows = progression.getEconomyRankLeaderboard(req.guildId, settings.leaderboardLimit || 10).map((item, i) => `**${i + 1}.** <@${item.userId}> — **${Math.max(0, Number(item.balance)).toLocaleString("pt-BR")} ZCoins no período**`);
+      rankedUsers = progression.getEconomyRankLeaderboard(req.guildId, settings.leaderboardLimit || 10);
+      rows = rankedUsers.map((item, i) => `**${i + 1}.** <@${item.userId}> — **${Math.max(0, Number(item.balance)).toLocaleString("pt-BR")} ZCoins no período**`);
       title = "Ranking de ZCoins";
     } else if (kind === "messages") {
-      rows = progression.getMessageLeaderboard(req.guildId, settings.leaderboardLimit || 10).map((item, i) => `**${i + 1}.** <@${item.userId}> — **${Number(item.messages).toLocaleString("pt-BR")} mensagens** · ${Number(item.totalXp).toLocaleString("pt-BR")} XP total`);
+      rankedUsers = progression.getMessageLeaderboard(req.guildId, settings.leaderboardLimit || 10);
+      rows = rankedUsers.map((item, i) => `**${i + 1}.** <@${item.userId}> — **${Number(item.messages).toLocaleString("pt-BR")} mensagens** · ${Number(item.totalXp).toLocaleString("pt-BR")} XP total`);
       title = "Ranking de mensagens e XP";
     } else {
-      rows = progression.getCallLeaderboard(req.guildId, settings.leaderboardLimit || 10).map((item, i) => {
+      rankedUsers = progression.getCallLeaderboard(req.guildId, settings.leaderboardLimit || 10);
+      rows = rankedUsers.map((item, i) => {
         const minutes = Math.floor(Number(item.totalMs || 0) / 60000);
         return `**${i + 1}.** <@${item.userId}> — **${Math.floor(minutes / 60)}h ${minutes % 60}min**`;
       });
@@ -2624,7 +2628,30 @@ router.post("/servers/:guildId/rankings/:kind/publish", requireGuildAccess, veri
     }
     const embed = new EmbedBuilder().setColor(0x8296A5).setTitle(title).setDescription(rows.join("\n") || "Ainda não há participantes registrados.").setFooter({ text: req.guild.name + " • ZYPhor Gojo" }).setTimestamp();
     const message = await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
-    return res.json({ success: true, channelId: channel.id, messageId: message.id, message: "Painel publicado em #" + channel.name + "." });
+
+    const podiumRoles = [settings.firstRoleId, settings.secondRoleId, settings.thirdRoleId].filter(Boolean);
+    if (podiumRoles.length) {
+      const botMember = req.guild.members.me || await req.guild.members.fetchMe();
+      if (!botMember.permissions.has("ManageRoles")) throw new Error("O painel foi publicado, mas o Gojo precisa da permissão Gerenciar Cargos para atualizar o pódio.");
+      await req.guild.members.fetch();
+      const assignments = [
+        { roleId: settings.firstRoleId, userId: rankedUsers[0]?.userId },
+        { roleId: settings.secondRoleId, userId: rankedUsers[1]?.userId },
+        { roleId: settings.thirdRoleId, userId: rankedUsers[2]?.userId }
+      ].filter(item => item.roleId);
+      for (const item of assignments) {
+        const role = await req.guild.roles.fetch(item.roleId).catch(() => null);
+        if (!role || role.managed || role.position >= botMember.roles.highest.position) throw new Error("O cargo do pódio precisa existir e ficar abaixo do cargo mais alto do Gojo.");
+        for (const member of req.guild.members.cache.values()) {
+          if (member.roles.cache.has(role.id) && member.id !== item.userId) await member.roles.remove(role, "Atualização do pódio de ranking").catch(() => null);
+        }
+        if (item.userId) {
+          const winner = await req.guild.members.fetch(item.userId).catch(() => null);
+          if (winner && !winner.roles.cache.has(role.id)) await winner.roles.add(role, "Pódio do ranking " + kind);
+        }
+      }
+    }
+    return res.json({ success: true, channelId: channel.id, messageId: message.id, message: "Painel publicado em #" + channel.name + " e pódio atualizado." });
   } catch (error) {
     return res.status(400).json({ success: false, error: error.message || "Não foi possível publicar o ranking." });
   }
