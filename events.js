@@ -440,7 +440,9 @@ function registerEvents(client) {
     try {
       const account = economy.getAccount(member.guild.id, member.id);
       if ((wasEligible && (!isEligible || changedChannel)) && account.voiceActivityStartedAt) {
-        const result = await economy.rewardVoiceSession(member.guild.id, member.id, account.voiceActivityStartedAt, Date.now());
+        const endedAt = Date.now();
+        await progression.endCall(member.guild.id, member.id, endedAt).catch(error => console.error("[GOJO RANK CALLS]", error));
+        const result = await economy.rewardVoiceSession(member.guild.id, member.id, account.voiceActivityStartedAt, endedAt);
         if (result) {
           await logs.record(member.guild.id, "economy_voice_reward", {
             userId: member.id, amount: result.amount, balance: result.balance
@@ -450,7 +452,9 @@ function registerEvents(client) {
         await require("./storage").save();
       }
       if (isEligible && (!wasEligible || changedChannel)) {
-        account.voiceActivityStartedAt = Date.now();
+        const startedAt = Date.now();
+        account.voiceActivityStartedAt = startedAt;
+        await progression.startCall(member.guild.id, member.id, startedAt).catch(error => console.error("[GOJO RANK CALLS]", error));
         await require("./storage").save();
       }
     } catch (error) {
