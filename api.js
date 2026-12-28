@@ -1649,6 +1649,7 @@ router.post(
   async (req, res) => {
     try {
       const duration = Number(req.body?.duration);
+      const couponCode = String(req.body?.couponCode || "").trim().toUpperCase();
 
       if (![30, 365].includes(duration)) {
         return res.status(400).json({
@@ -1673,6 +1674,7 @@ router.post(
           String(order.guildId) === String(req.guildId) &&
           String(order.userId) === String(req.discordUserId) &&
           order.paymentStatus === "pending" &&
+          String(order.couponCode || "") === couponCode &&
           order.paymentProvider === "a4therpay" &&
           order.a4therpay?.chargeId &&
           order.a4therpay?.pixCode
@@ -1731,7 +1733,19 @@ router.post(
         throw new Error("Preço do VIP não configurado.");
       }
 
-      const totalCents = Math.round(amount * 100);
+      let discountCents = 0;
+      if (couponCode) {
+        const coupon = storage.getData().global?.coupons?.[couponCode];
+        if (!coupon || coupon.active !== true) throw new Error("Cupom inválido ou desativado.");
+        if (coupon.expiresAt && Date.now() >= new Date(coupon.expiresAt).getTime()) throw new Error("Este cupom expirou.");
+        if (coupon.maxUses != null && Number(coupon.uses || 0) >= Number(coupon.maxUses)) throw new Error("Este cupom atingiu o limite de utilizações.");
+        discountCents = coupon.type === "percent"
+          ? Math.round(Math.round(amount * 100) * Number(coupon.value) / 100)
+          : Math.round(Number(coupon.value) * 100);
+        discountCents = Math.min(discountCents, Math.round(amount * 100) - 100);
+      }
+      const subtotalCents = Math.round(amount * 100);
+      const totalCents = subtotalCents - discountCents;
       const orderId = crypto.randomUUID();
 
       const order = {
@@ -1742,7 +1756,11 @@ router.post(
         userId: req.discordUserId,
         planId: "vip",
         planDays: duration,
-        amount,
+        amount: totalCents / 100,
+        subtotalCents,
+        discountCents,
+        couponCode: couponCode || null,
+        couponUsageRecorded: false,
         totalCents,
         currency: "BRL",
         status: "created",
@@ -2191,6 +2209,70 @@ router.put("/owner/logs-automation", requireGlobalOwner, async (req, res) => {
   }
 });
 
+router.get("/owner/coupons", requireGlobalOwner, (req, res) => {
+  const global = storage.getData().global;
+  global.coupons = global.coupons && typeof global.coupons === "object" ? global.coupons : {};
+  return res.json({ success: true, coupons: sanitizeValue(Object.values(global.coupons).sort((a,b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))) });
+});
+
+router.post("/owner/coupons", requireGlobalOwner, async (req, res) => {
+  try {
+    const code = String(req.body?.code || "").trim().toUpperCase();
+    const type = String(req.body?.type || "percent");
+    const value = Number(req.body?.value);
+    const maxUses = req.body?.maxUses === "" || req.body?.maxUses == null ? null : Number(req.body.maxUses);
+    const expiresAt = req.body?.expiresAt ? new Date(req.body.expiresAt).toISOString() : null;
+    if (!/^[A-Z0-9_-]{3,24}$/.test(code)) throw new Error("O código deve ter de 3 a 24 caracteres.");
+    if (!["percent", "fixed"].includes(type)) throw new Error("Tipo de desconto inválido.");
+    if (!Number.isFinite(value) || value <= 0 || (type === "percent" && value > 90) || (type === "fixed" && value > 100000)) throw new Error("Valor de desconto inválido.");
+    if (maxUses !== null && (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 1000000)) throw new Error("Limite de usos inválido.");
+    const global = storage.getData().global;
+    global.coupons = global.coupons && typeof global.coupons === "object" ? global.coupons : {};
+    if (global.coupons[code]) throw new Error("Esse cupom já existe.");
+    const coupon = { code, type, value, maxUses, uses: 0, expiresAt, active: true, createdAt: Date.now(), updatedAt: Date.now() };
+    global.coupons[code] = coupon;
+    global.ownerPlanAudit = Array.isArray(global.ownerPlanAudit) ? global.ownerPlanAudit : [];
+    global.ownerPlanAudit.unshift({ action: "coupon_create", planId: code, actorId: req.discordUserId, at: Date.now() });
+    global.ownerPlanAudit = global.ownerPlanAudit.slice(0, 500);
+    await storage.save();
+    return res.status(201).json({ success: true, coupon, coupons: sanitizeValue(Object.values(global.coupons)) });
+  } catch (error) { return res.status(400).json({ success: false, error: error.message || "Não foi possível criar o cupom." }); }
+});
+
+router.patch("/owner/coupons/:code", requireGlobalOwner, async (req, res) => {
+  try {
+    const code = String(req.params.code || "").trim().toUpperCase();
+    const coupon = storage.getData().global.coupons?.[code];
+    if (!coupon) throw new Error("Cupom não encontrado.");
+    if (typeof req.body?.active !== "boolean") throw new Error("Informe o novo estado do cupom.");
+    coupon.active = req.body.active;
+    coupon.updatedAt = Date.now();
+    await storage.save();
+    return res.json({ success: true, coupon });
+  } catch (error) { return res.status(400).json({ success: false, error: error.message || "Não foi possível atualizar o cupom." }); }
+});
+
+router.delete("/owner/coupons/:code", requireGlobalOwner, async (req, res) => {
+  try {
+    const code = String(req.params.code || "").trim().toUpperCase();
+    const global = storage.getData().global;
+    if (!global.coupons?.[code]) throw new Error("Cupom não encontrado.");
+    delete global.coupons[code];
+    global.ownerPlanAudit = Array.isArray(global.ownerPlanAudit) ? global.ownerPlanAudit : [];
+    global.ownerPlanAudit.unshift({ action: "coupon_delete", planId: code, actorId: req.discordUserId, at: Date.now() });
+    global.ownerPlanAudit = global.ownerPlanAudit.slice(0, 500);
+    await storage.save();
+    return res.json({ success: true, coupons: sanitizeValue(Object.values(global.coupons)) });
+  } catch (error) { return res.status(400).json({ success: false, error: error.message || "Não foi possível excluir o cupom." }); }
+});
+
+router.get("/owner/audit", requireGlobalOwner, (req, res) => {
+  const global = storage.getData().global || {};
+  const plansAudit = Array.isArray(global.ownerPlanAudit) ? global.ownerPlanAudit : [];
+  const actions = Array.isArray(global.logs) ? global.logs : [];
+  return res.json({ success: true, entries: sanitizeValue([...plansAudit, ...actions.map(item => ({ ...item, action: item.action || "owner_action", at: item.timestamp }))].sort((a,b) => Number(b.at || 0) - Number(a.at || 0)).slice(0, 300)) });
+});
+
 router.get("/owner/status", requireGlobalOwner, (req, res) => {
   res.json({
     success: true,
@@ -2359,20 +2441,17 @@ router.get("/owner/sales", requireGlobalOwner, (req, res) => {
   try {
     const data = storage.getData();
     const orders = Object.values(data.orders || {})
-      .filter(order => order.type === "vip");
-
-    const revenue = orders
-      .filter(order => order.status === "paid" || order.paymentStatus === "paid")
-      .reduce((total, order) => {
-        return total + Number(
-          order.amount ?? (Number(order.totalCents || 0) / 100)
-        );
-      }, 0);
-
+      .sort((left, right) => new Date(right.createdAt || 0).getTime() - new Date(left.createdAt || 0).getTime());
+    const paid = orders.filter(order => order.paymentStatus === "paid" && order.status !== "refunded");
+    const revenueCents = paid.reduce((total, order) => total + Number(order.totalCents || Math.round(Number(order.amount || 0) * 100)), 0);
+    const refundedCents = orders.filter(order => order.paymentStatus === "refunded" || order.status === "refunded").reduce((total, order) => total + Number(order.totalCents || 0), 0);
+    const hasFeeData = paid.length > 0 && paid.every(order => Number.isFinite(Number(order.providerFeeCents ?? order.feeCents ?? order.feesCents)));
+    const feeCents = hasFeeData ? paid.reduce((total, order) => total + Number(order.providerFeeCents ?? order.feeCents ?? order.feesCents), 0) : null;
     res.json({
       success: true,
       sales: orders,
-      revenue
+      revenue: revenueCents / 100,
+      finance: { grossCents: revenueCents, refundedCents, feeCents, netCents: hasFeeData ? revenueCents - feeCents : null, feesKnown: hasFeeData, totalOrders: orders.length, paidOrders: paid.length, pendingOrders: orders.filter(order => order.paymentStatus === "pending").length }
     });
   } catch (error) {
     console.error("[OWNER SALES]", error);
