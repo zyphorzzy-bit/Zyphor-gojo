@@ -217,7 +217,9 @@ async function setServerPlan(guildId, planId, options = {}) {
 
   const days = id === "free"
     ? null
-    : Number(options.days || 30);
+    : options.days === null
+      ? null
+      : Number(options.days || plan.durationDays || 30);
 
   if (
     id === "vip" &&
@@ -233,7 +235,7 @@ async function setServerPlan(guildId, planId, options = {}) {
     id: plan.id,
     status: "active",
     startedAt: now,
-    expiresAt: id === "free"
+    expiresAt: id === "free" || days === null
       ? null
       : now + days * 24 * 60 * 60 * 1000,
     source: String(options.source || "manual"),
@@ -255,14 +257,14 @@ async function renewServerPlan(guildId, options = {}) {
   const server = storage.getServer(String(guildId));
   const currentPlan = server.plan;
 
-  if (!currentPlan || currentPlan.id !== "vip") {
-    throw new Error("O servidor não possui VIP para renovar.");
+  if (!currentPlan || currentPlan.id === "free") {
+    throw new Error("O servidor não possui um plano pago para renovar.");
   }
-
-  const days = Number(options.days || 30);
-
-  if (![30, 365].includes(days)) {
-    throw new Error("A renovação deve ser de 30 ou 365 dias.");
+  const definition = getPlanDefinition(currentPlan.id);
+  if (!definition) throw new Error("O plano atual não existe mais.");
+  const days = Number(options.days || definition.durationDays || 30);
+  if (!Number.isInteger(days) || days < 1 || days > 3650) {
+    throw new Error("A renovação deve ser de 1 a 3650 dias.");
   }
 
   const now = Date.now();
