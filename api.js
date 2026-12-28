@@ -2372,19 +2372,34 @@ router.get("/owner/status", requireGlobalOwner, (req, res) => {
 router.get("/owner/plans", requireGlobalOwner, (req, res) => {
   try {
     const data = storage.getData();
-    const servers = [];
+    const serversById = new Map();
+    const client = getDiscordClient(req);
 
     for (const [guildId, server] of Object.entries(data.servers || {})) {
       const plan = plans.getServerPlan(guildId);
-
-      servers.push({
+      const guild = client?.guilds?.cache?.get(guildId) || null;
+      serversById.set(guildId, {
         guildId,
         plan: plan.id,
         status: plan.status,
         expiresAt: plan.expiresAt || null,
-        serverName: server.name || null
+        serverName: guild?.name || server.name || guildId
       });
     }
+
+    // Inclui também servidores em que o Gojo está, mesmo que ainda não tenham configuração salva.
+    for (const guild of client?.guilds?.cache?.values?.() || []) {
+      if (serversById.has(guild.id)) continue;
+      const plan = plans.getServerPlan(guild.id);
+      serversById.set(guild.id, {
+        guildId: guild.id,
+        plan: plan.id,
+        status: plan.status,
+        expiresAt: plan.expiresAt || null,
+        serverName: guild.name
+      });
+    }
+    const servers = [...serversById.values()].sort((x, y) => x.serverName.localeCompare(y.serverName, "pt-BR"));
 
     res.json({
       success: true,
