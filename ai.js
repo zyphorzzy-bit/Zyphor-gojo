@@ -120,6 +120,8 @@ function getGuildConfig(guildId) {
       allowConfigurationActions: false,
       voiceEnabled: false,
       voiceChannelId: null,
+      voiceId: "vh-s3-ptbr-beatriz",
+      responseIntervalSeconds: 3,
       allowConfigurationActions: false
     };
   }
@@ -131,6 +133,8 @@ function getGuildConfig(guildId) {
   server.ai.allowConfigurationActions ??= false;
   server.ai.voiceEnabled ??= false;
   server.ai.voiceChannelId ??= null;
+  server.ai.voiceId ??= "vh-s3-ptbr-beatriz";
+  server.ai.responseIntervalSeconds = Math.max(0, Math.min(60, Number(server.ai.responseIntervalSeconds ?? 3) || 0));
   server.ai.allowConfigurationActions ??= false;
   return server.ai;
 }
@@ -145,6 +149,16 @@ async function configureGuild(guildId, changes = {}) {
   }
   for (const key of ["channelId", "staffChannelId", "voiceChannelId"]) {
     if (changes[key] !== undefined) config[key] = changes[key] ? String(changes[key]) : null;
+  }
+  if (changes.voiceId !== undefined) {
+    const allowedVoices = new Set(["vh-s3-ptbr-beatriz", "vh-s3-ptbr-rafael"]);
+    if (!allowedVoices.has(String(changes.voiceId))) throw new Error("Selecione uma voz disponível em português do Brasil.");
+    config.voiceId = String(changes.voiceId);
+  }
+  if (changes.responseIntervalSeconds !== undefined) {
+    const interval = Number(changes.responseIntervalSeconds);
+    if (!Number.isInteger(interval) || interval < 0 || interval > 60) throw new Error("O intervalo da IA deve ficar entre 0 e 60 segundos.");
+    config.responseIntervalSeconds = interval;
   }
   await storage.save();
   return config;
