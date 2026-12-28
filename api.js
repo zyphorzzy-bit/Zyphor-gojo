@@ -2178,12 +2178,13 @@ router.put("/owner/logs-automation", requireGlobalOwner, async (req, res) => {
     const enabled = req.body?.automaticLogSetup;
     if (typeof enabled !== "boolean") throw new Error("Informe se a criação automática deve ficar ativada ou desativada.");
     const owner = require("./owner");
-    // Mantém a automação global desligada: ela criava estrutura em todos os servidores.
-    await owner.setGlobalSetting(req.discordUserId, "automaticLogSetup", false);
+    await owner.setGlobalSetting(req.discordUserId, "automaticLogSetup", enabled);
     return res.json({
       success: true,
-      automaticLogSetup: false,
-      message: "A criação global em massa foi desativada. A estrutura de logs agora só é criada quando solicitada individualmente nas configurações do servidor."
+      automaticLogSetup: enabled,
+      message: enabled
+        ? "Criação automática ativada somente para servidores que o Gojo entrar daqui em diante. Nenhum servidor atual será alterado em massa."
+        : "Criação automática desativada. Os logs existentes e as configurações individuais foram preservados."
     });
   } catch (error) {
     return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar a configuração." });
@@ -2528,14 +2529,19 @@ router.post("/servers/:guildId/rankings/:kind/publish", requireGuildAccess, veri
     const { EmbedBuilder } = require("discord.js");
     let rows = [];
     let title = "";
+    await progression.applyRankResets(req.guildId);
     if (kind === "economy") {
-      rows = economy.getLeaderboard(req.guildId, settings.leaderboardLimit || 10).map((item, i) => `**${i + 1}.** <@${item.userId}> — **${Number(item.balance).toLocaleString("pt-BR")} ZCoins**`);
+      rows = progression.getEconomyRankLeaderboard(req.guildId, settings.leaderboardLimit || 10).map((item, i) => `**${i + 1}.** <@${item.userId}> — **${Math.max(0, Number(item.balance)).toLocaleString("pt-BR")} ZCoins no período**`);
       title = "Ranking de ZCoins";
     } else if (kind === "messages") {
-      rows = progression.getLeaderboard(req.guildId, settings.leaderboardLimit || 10).map((item, i) => `**${i + 1}.** <@${item.userId}> — nível **${item.level}** · ${Number(item.totalXp).toLocaleString("pt-BR")} XP`);
-      title = "Ranking de atividade";
+      rows = progression.getMessageLeaderboard(req.guildId, settings.leaderboardLimit || 10).map((item, i) => `**${i + 1}.** <@${item.userId}> — **${Number(item.messages).toLocaleString("pt-BR")} mensagens** · ${Number(item.totalXp).toLocaleString("pt-BR")} XP total`);
+      title = "Ranking de mensagens e XP";
     } else {
-      throw new Error("O ranking de chamadas ainda não possui uma tabela de classificação consolidada para publicação.");
+      rows = progression.getCallLeaderboard(req.guildId, settings.leaderboardLimit || 10).map((item, i) => {
+        const minutes = Math.floor(Number(item.totalMs || 0) / 60000);
+        return `**${i + 1}.** <@${item.userId}> — **${Math.floor(minutes / 60)}h ${minutes % 60}min**`;
+      });
+      title = "Ranking de chamadas";
     }
     const embed = new EmbedBuilder().setColor(0x8296A5).setTitle(title).setDescription(rows.join("\n") || "Ainda não há participantes registrados.").setFooter({ text: req.guild.name + " • ZYPhor Gojo" }).setTimestamp();
     const message = await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
