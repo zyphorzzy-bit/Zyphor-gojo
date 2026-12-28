@@ -280,6 +280,14 @@ async function start() {
 
     client.on("gojoInteraction", handleInteraction);
 
+    client.on("gojoStreamingUpdated", () => {
+      if (!client.user) return;
+      updatePresence();
+      if (presenceInterval) clearInterval(presenceInterval);
+      presenceInterval = setInterval(updatePresence, Math.max(15000, Number(config.CONFIG.streaming.interval) || 30000));
+      presenceInterval.unref?.();
+    });
+
     client.on(Events.GuildCreate, async guild => {
       try {
         const owner = require("./owner");
