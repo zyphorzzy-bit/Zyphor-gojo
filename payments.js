@@ -481,6 +481,14 @@ async function handlePaymentEvent(event, client) {
       order.paidAt = new Date(paidAtMs).toISOString();
       order.providerReference = charge.id;
       order.deliveryStatus = "pending";
+      if (order.couponCode && !order.couponUsageRecorded) {
+        const coupon = storage.getData().global?.coupons?.[String(order.couponCode).toUpperCase()];
+        if (coupon) {
+          coupon.uses = Number(coupon.uses || 0) + 1;
+          coupon.updatedAt = Date.now();
+          order.couponUsageRecorded = true;
+        }
+      }
       await storage.setOrder(order.id, order);
     }
     if (order.type === "vip") {
