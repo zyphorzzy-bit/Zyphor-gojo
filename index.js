@@ -58,6 +58,7 @@ let statusIndex = 0;
 let presenceInterval = null;
 let apiServer = null;
 let shuttingDown = false;
+let rankResetInterval = null;
 
 function updatePresence() {
   if (!client.user) return;
@@ -300,6 +301,26 @@ async function start() {
       console.log("--------------------------------");
 
       updatePresence();
+
+      const progression = require("./progression");
+      const refreshRankPeriods = async () => {
+        for (const guild of readyClient.guilds.cache.values()) {
+          await progression.applyRankResets(guild.id).catch(error => console.error("[GOJO RANKINGS] Falha ao aplicar reset:", guild.id, error));
+        }
+      };
+      await refreshRankPeriods();
+      if (rankResetInterval) clearInterval(rankResetInterval);
+      rankResetInterval = setInterval(() => { void refreshRankPeriods(); }, 60 * 60 * 1000);
+      rankResetInterval.unref?.();
+
+      for (const guild of readyClient.guilds.cache.values()) {
+        await progression.resetCallSessions(guild.id).catch(error => console.error("[GOJO RANK CALLS] Falha ao reiniciar sessões:", guild.id, error));
+        for (const state of guild.voiceStates.cache.values()) {
+          const member = state.member;
+          if (!member || member.user?.bot || !state.channelId || state.selfMute || state.selfDeaf || state.serverMute || state.serverDeaf) continue;
+          await progression.startCall(guild.id, member.id, Date.now()).catch(error => console.error("[GOJO RANK CALLS] Falha ao retomar sessão:", guild.id, member.id, error));
+        }
+      }
 
       if (presenceInterval) {
         clearInterval(presenceInterval);
