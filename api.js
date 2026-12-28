@@ -958,6 +958,10 @@ router.get("/servers/:guildId/ai", requireGuildAccess, verifyGuildMembership, as
       success: true,
       configured: ai.getAIStatus().configured,
       voiceConfigured: require("./voice").isConfigured(),
+      voiceOptions: [
+        { id: "vh-s3-ptbr-beatriz", name: "Beatriz · Feminina · Português BR" },
+        { id: "vh-s3-ptbr-rafael", name: "Rafael · Masculina · Português BR" }
+      ],
       ai: sanitizeValue(config),
       channels: [...req.guild.channels.cache.values()].filter(ch => ch.isTextBased?.() && !ch.isThread?.()).map(ch => ({ id: ch.id, name: ch.name }))
     });
@@ -985,6 +989,9 @@ router.put("/servers/:guildId/ai", requireGuildAccess, verifyGuildMembership, as
         }
         changes[key] = body[key];
       }
+    }
+    for (const key of ["voiceId", "responseIntervalSeconds"]) {
+      if (body[key] !== undefined) changes[key] = body[key];
     }
     const saved = await ai.configureGuild(req.guildId, changes);
     return res.json({ success: true, ai: sanitizeValue(saved) });
