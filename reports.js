@@ -180,28 +180,42 @@ async function handleInteraction(interaction) {
       submittedAt: new Date().toISOString(),
       answers
     };
-    config.history.unshift(record);
-    config.history = config.history.slice(0, 500);
-    await storage.save();
     const target = config.channelId ? await interaction.guild.channels.fetch(config.channelId).catch(() => null) : null;
-    if (target?.isTextBased?.()) {
+    if (!target?.isTextBased?.() || target.isThread?.()) {
+      await interaction.reply({
+        content: "O canal de recebimento dos relatórios não está configurado ou não é válido. Avise a equipe para corrigir a configuração antes de enviar novamente.",
+        flags: MessageFlags.Ephemeral
+      });
+      return true;
+    }
+    try {
       const body = [
         "## 📋 " + template.name,
         "**Enviado por:** <@" + interaction.user.id + ">",
         "**Data:** <t:" + Math.floor(Date.now() / 1000) + ":F>",
-        ...answers.map(item => "**" + item.question + "**\n" + (item.answer || "Não informado"))
-      ].join("\n\n").slice(0, 5800);
+        ...answers.map(item => "**" + item.question + "**\\n" + (item.answer || "Não informado"))
+      ].join("\\n\\n").slice(0, 5800);
       const report = new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(body));
       await target.send({
         flags: MessageFlags.IsComponentsV2,
         components: [report],
         allowedMentions: { parse: [], users: [interaction.user.id] }
       });
+    } catch (deliveryError) {
+      console.error("[GOJO REPORTS] Falha ao enviar relatório:", deliveryError);
+      await interaction.reply({
+        content: "Não consegui enviar o relatório ao canal configurado. Ele não foi marcado como enviado; tente novamente mais tarde ou avise a equipe.",
+        flags: MessageFlags.Ephemeral
+      });
+      return true;
     }
+    record.deliveryStatus = "sent";
+    record.deliveredTo = target.id;
+    config.history.unshift(record);
+    config.history = config.history.slice(0, 500);
+    await storage.save();
     await interaction.reply({
-      content: target?.isTextBased?.()
-        ? "Relatório enviado e registrado com sucesso."
-        : "Relatório salvo no histórico, mas o canal de recebimento ainda não está configurado.",
+      content: "Relatório enviado e registrado com sucesso.",
       flags: MessageFlags.Ephemeral
     });
     return true;
