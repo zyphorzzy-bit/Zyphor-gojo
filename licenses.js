@@ -577,6 +577,24 @@ async function grantPlan(userId, planId, options = {}) {
   return { ...grant };
 }
 
+async function renewUserPlan(userId, grantId, options = {}) {
+  const data = getData();
+  const targetUser = String(userId || "");
+  const grant = (data.userPlans[targetUser] || []).find(item => item.id === String(grantId));
+  if (!grant) throw new Error("Concessão de plano não encontrada.");
+  if (grant.status === "revoked") throw new Error("Um plano revogado não pode ser renovado.");
+  const duration = getDuration(options, Number(grant.durationDays) || 30);
+  const now = Date.now();
+  grant.status = "active";
+  grant.permanent = duration.permanent;
+  grant.durationDays = duration.days;
+  grant.expiresAt = duration.permanent ? null : Math.max(now, Number(grant.expiresAt || 0)) + duration.days * 86400000;
+  grant.renewedAt = now;
+  addHistory("plan_renewed", { grantId: grant.id, planId: grant.planId, userId: targetUser, permanent: duration.permanent, days: duration.days, renewedBy: options.renewedBy || null });
+  await storage.save();
+  return { ...grant };
+}
+
 async function revokeUserPlan(userId, grantId, reason = "Plano revogado pelo administrador.") {
   const data = getData();
   const targetUser = String(userId || "");
@@ -835,6 +853,7 @@ module.exports = {
 
   grantPlan,
   revokeUserPlan,
+  renewUserPlan,
   getUserPlans,
   getUserEntitlements,
 
