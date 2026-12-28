@@ -1,6 +1,8 @@
 "use strict";
 
-const { Events, AuditLogEvent } = require("discord.js");
+const { Events, AuditLogEvent, EmbedBuilder } = require("discord.js");
+
+const aiResponseTimes = new Map();
 
 const welcome = require("./welcome");
 const security = require("./security");
@@ -322,6 +324,10 @@ function registerEvents(client) {
       const isAIMention = aiConfig.enabled && aiConfig.mentionEnabled !== false && Boolean(client.user && message.mentions.users.has(client.user.id));
       if (isAIChannel || isAITicket || isAIMention) {
         try {
+          const cooldownKey = message.guild.id + ":" + message.channel.id;
+          const intervalMs = Math.max(0, Math.min(60, Number(aiConfig.responseIntervalSeconds) || 0)) * 1000;
+          const lastResponseAt = aiResponseTimes.get(cooldownKey) || 0;
+          if (intervalMs > 0 && Date.now() - lastResponseAt < intervalMs) return;
           await message.channel.sendTyping().catch(() => null);
           const wantsStaff = /\b(staff|atendente|suporte humano|falar com (uma pessoa|algu[eé]m))\b/i.test(message.content || "");
           if (wantsStaff && aiConfig.staffChannelId) {
@@ -347,12 +353,18 @@ function registerEvents(client) {
             username: message.member?.displayName || message.author.username,
             message: String(message.content || "").replace(client.user ? new RegExp("<@!?" + client.user.id + ">", "g") : /$^/, "").trim() || message.content
           });
+          aiResponseTimes.set(cooldownKey, Date.now());
+          if (aiResponseTimes.size > 5000) {
+            const cutoff = Date.now() - 10 * 60 * 1000;
+            for (const [key, timestamp] of aiResponseTimes) if (timestamp < cutoff) aiResponseTimes.delete(key);
+          }
           if (aiConfig.voiceEnabled === true) {
             try {
               const spokenAnswer = cleanSpokenReply(answer) || answer;
-              const audio = await voice.synthesize(spokenAnswer);
+              const audio = await voice.synthesize(spokenAnswer, aiConfig.voiceId);
               if (!audio) throw new Error("O provedor de voz não retornou áudio.");
-              await message.channel.send({ files: [audio], allowedMentions: { parse: [] } });
+              const audioCard = new EmbedBuilder().setColor(0x8b5cf6).setTitle("Resposta em áudio").setDescription("Gojo respondeu em português do Brasil. Toque no player abaixo para ouvir.");
+              await message.reply({ content: "🎧 **Resposta do Gojo**", embeds: [audioCard], files: [audio], allowedMentions: { parse: [], repliedUser: false } });
             } catch (voiceError) {
               // Nunca deixa o usuário sem resposta se o TTS falhar.
               console.error("[GOJO VOICEHUE] Falha ao gerar áudio:", voiceError);
@@ -362,7 +374,7 @@ function registerEvents(client) {
               });
             }
           } else {
-            await message.channel.send({ content: answer.slice(0, 1900), allowedMentions: { parse: [] } });
+            await message.reply({ content: answer.slice(0, 1900), allowedMentions: { parse: [], repliedUser: false } });
           }
         } catch (error) {
           console.error("[GOJO AI]", error);
