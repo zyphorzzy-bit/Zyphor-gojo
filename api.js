@@ -25,6 +25,7 @@ const giveaways = require("./giveaways");
 const economy = require("./economy");
 const progression = require("./progression");
 const reports = require("./reports");
+const licenses = require("./licenses");
 
 const MAX_PROFILE_IMAGE_BYTES = 8 * 1024 * 1024;
 
@@ -2208,6 +2209,72 @@ router.put("/owner/logs-automation", requireGlobalOwner, async (req, res) => {
   } catch (error) {
     return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar a configuração." });
   }
+});
+
+/* ACESSOS DIRETOS POR DISCORD — sem Keys para concessões feitas pelo Owner */
+router.get("/owner/entitlement-plans", requireGlobalOwner, (req, res) => {
+  return res.json({ success: true, plans: sanitizeValue(licenses.getPlans()) });
+});
+
+router.post("/owner/entitlement-plans", requireGlobalOwner, async (req, res) => {
+  try {
+    const plan = await licenses.createPlan({ ...req.body, createdBy: req.discordUserId });
+    return res.status(201).json({ success: true, plan, plans: sanitizeValue(licenses.getPlans()) });
+  } catch (error) { return res.status(400).json({ success: false, error: error.message || "Não foi possível criar o plano de acesso." }); }
+});
+
+router.put("/owner/entitlement-plans/:planId", requireGlobalOwner, async (req, res) => {
+  try {
+    const plan = await licenses.updatePlan(req.params.planId, req.body || {});
+    return res.json({ success: true, plan, plans: sanitizeValue(licenses.getPlans()) });
+  } catch (error) { return res.status(400).json({ success: false, error: error.message || "Não foi possível editar o plano de acesso." }); }
+});
+
+router.delete("/owner/entitlement-plans/:planId", requireGlobalOwner, async (req, res) => {
+  try {
+    await licenses.deletePlan(req.params.planId);
+    return res.json({ success: true, plans: sanitizeValue(licenses.getPlans()) });
+  } catch (error) { return res.status(400).json({ success: false, error: error.message || "Não foi possível excluir o plano de acesso." }); }
+});
+
+router.get("/owner/users/:userId/entitlements", requireGlobalOwner, (req, res) => {
+  try {
+    const userId = String(req.params.userId || "");
+    if (!/^\d{17,20}$/.test(userId)) throw new Error("ID Discord inválido.");
+    return res.json({ success: true, userId, grants: sanitizeValue(licenses.getUserLicenses(userId)), entitlements: sanitizeValue(licenses.getUserEntitlements(userId)) });
+  } catch (error) { return res.status(400).json({ success: false, error: error.message || "Não foi possível carregar os acessos." }); }
+});
+
+router.post("/owner/users/:userId/plans", requireGlobalOwner, async (req, res) => {
+  try {
+    const userId = String(req.params.userId || "");
+    if (!/^\d{17,20}$/.test(userId)) throw new Error("ID Discord inválido.");
+    const grant = await licenses.grantPlan(userId, req.body?.planId, { days: req.body?.days, permanent: req.body?.permanent === true, features: req.body?.features, note: req.body?.note, createdBy: req.discordUserId });
+    const data = storage.getData();
+    data.global.ownerPlanAudit = Array.isArray(data.global.ownerPlanAudit) ? data.global.ownerPlanAudit : [];
+    data.global.ownerPlanAudit.unshift({ action: "user_plan_granted", planId: grant.planId, actorId: req.discordUserId, userId, at: Date.now() });
+    data.global.ownerPlanAudit = data.global.ownerPlanAudit.slice(0, 500);
+    await storage.save();
+    return res.status(201).json({ success: true, grant, grants: sanitizeValue(licenses.getUserLicenses(userId)) });
+  } catch (error) { return res.status(400).json({ success: false, error: error.message || "Não foi possível conceder o acesso." }); }
+});
+
+router.post("/owner/users/:userId/plans/:grantId/renew", requireGlobalOwner, async (req, res) => {
+  try {
+    const userId = String(req.params.userId || "");
+    if (!/^\d{17,20}$/.test(userId)) throw new Error("ID Discord inválido.");
+    const grant = await licenses.renewUserPlan(userId, req.params.grantId, { days: req.body?.days, permanent: req.body?.permanent === true, renewedBy: req.discordUserId });
+    return res.json({ success: true, grant, grants: sanitizeValue(licenses.getUserLicenses(userId)) });
+  } catch (error) { return res.status(400).json({ success: false, error: error.message || "Não foi possível renovar o acesso." }); }
+});
+
+router.delete("/owner/users/:userId/plans/:grantId", requireGlobalOwner, async (req, res) => {
+  try {
+    const userId = String(req.params.userId || "");
+    if (!/^\d{17,20}$/.test(userId)) throw new Error("ID Discord inválido.");
+    await licenses.revokeUserPlan(userId, req.params.grantId, String(req.body?.reason || "Revogado pelo Owner Panel."));
+    return res.json({ success: true, grants: sanitizeValue(licenses.getUserLicenses(userId)) });
+  } catch (error) { return res.status(400).json({ success: false, error: error.message || "Não foi possível revogar o acesso." }); }
 });
 
 router.get("/owner/coupons", requireGlobalOwner, (req, res) => {
