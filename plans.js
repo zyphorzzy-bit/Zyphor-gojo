@@ -96,9 +96,8 @@ function getPlanDefinition(planId) {
 }
 
 function listPlans(includeInactive = false) {
-  return Object.values(DEFAULT_PLANS).filter(plan => {
-    return includeInactive || plan.active !== false;
-  });
+  const all = [...Object.values(DEFAULT_PLANS), ...Object.values(getData())];
+  return all.filter(plan => includeInactive || plan.active !== false);
 }
 
 function getServerPlan(guildId) {
@@ -306,11 +305,78 @@ async function removeServerPlan(guildId, options = {}) {
 }
 
 async function createCustomPlan(planId, definition) {
-  throw new Error("Planos personalizados foram desativados.");
+  const id = String(planId || "").trim().toLowerCase();
+  if (!/^[a-z0-9_-]{3,32}$/.test(id) || ["free", "vip", "basic", "premium"].includes(id)) {
+    throw new Error("Use um identificador único de 3 a 32 caracteres.");
+  }
+  if (getPlanDefinition(id)) throw new Error("Já existe um plano com esse identificador.");
+  if (!definition || typeof definition !== "object" || Array.isArray(definition)) throw new Error("Definição do plano inválida.");
+  const name = String(definition.name || "").trim().slice(0, 60);
+  if (!name) throw new Error("Informe o nome do plano.");
+  const durationDays = definition.durationDays == null || definition.durationDays === "" ? null : Number(definition.durationDays);
+  if (durationDays !== null && (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 3650)) throw new Error("A duração deve ser de 1 a 3650 dias ou permanente.");
+  const features = Array.isArray(definition.features) ? [...new Set(definition.features.map(value => String(value).trim().toLowerCase()).filter(value => /^[a-z0-9_-]{2,60}$/.test(value)))].slice(0, 100) : [];
+  const rawLimits = definition.limits && typeof definition.limits === "object" ? definition.limits : {};
+  const limits = {};
+  for (const key of ["ticketPanels", "products", "giveaways", "customPanels"]) {
+    const value = Number(rawLimits[key] ?? 0);
+    if (!Number.isInteger(value) || value < 0 || value > 100000) throw new Error("Limite inválido: " + key);
+    limits[key] = value;
+  }
+  const price = definition.price == null || definition.price === "" ? null : Number(definition.price);
+  if (price !== null && (!Number.isFinite(price) || price < 0 || price > 100000)) throw new Error("Preço inválido.");
+  const plan = { id, name, description: String(definition.description || "").trim().slice(0, 500), durationDays, price, features, limits, active: definition.active !== false, createdAt: Date.now(), updatedAt: Date.now() };
+  getData()[id] = plan;
+  await storage.save();
+  return plan;
+}
+
+async function updateCustomPlan(planId, definition) {
+  const id = String(planId || "").trim().toLowerCase();
+  const current = getData()[id];
+  if (!current) throw new Error("Plano personalizado não encontrado.");
+  const merged = { ...current, ...definition, id, updatedAt: Date.now() };
+  delete merged.createdAt;
+  const saved = await createOrUpdateCustomPlan(id, merged);
+  return saved;
+}
+
+async function createOrUpdateCustomPlan(id, definition) {
+  const current = getData()[id];
+  delete getData()[id];
+  try {
+    return await createCustomPlan(id, definition);
+  } catch (error) {
+    if (current) getData()[id] = current;
+    throw error;
+  }
 }
 
 async function setPlanStatus(planId, active) {
-  throw new Error("Somente Free e VIP estão disponíveis.");
+  const id = String(planId || "").toLowerCase();
+  if (["free", "vip"].includes(id)) throw new Error("Os planos Free e VIP não podem ser desativados por aqui.");
+  const plan = getData()[id];
+  if (!plan) throw new Error("Plano personalizado não encontrado.");
+  plan.active = Boolean(active);
+  plan.updatedAt = Date.now();
+  await storage.save();
+  return plan;
+}
+
+async function deleteCustomPlan(planId) {
+  const id = String(planId || "").toLowerCase();
+  if (["free", "vip"].includes(id)) throw new Error("Os planos padrão não podem ser excluídos.");
+  const custom = getData();
+  if (!custom[id]) throw new Error("Plano personalizado não encontrado.");
+  const data = storage.getData();
+  for (const server of Object.values(data.servers || {})) {
+    if (String(server.plan?.id || "").toLowerCase() === id) {
+      server.plan = { id: "free", status: "active", startedAt: Date.now(), expiresAt: null, source: "plan_deleted", updatedAt: Date.now() };
+    }
+  }
+  delete custom[id];
+  await storage.save();
+  return true;
 }
 
 async function cleanExpiredPlans() {
@@ -371,5 +437,7 @@ module.exports = {
   removeServerPlan,
   createCustomPlan,
   setPlanStatus,
+  updateCustomPlan,
+  deleteCustomPlan,
   cleanExpiredPlans
 };
