@@ -2229,6 +2229,59 @@ router.get("/owner/plans", requireGlobalOwner, (req, res) => {
   }
 });
 
+router.post("/owner/plans/definitions", requireGlobalOwner, async (req, res) => {
+  try {
+    const definition = req.body?.plan || {};
+    const plan = await plans.createCustomPlan(definition.id, definition);
+    const data = storage.getData();
+    data.global.ownerPlanAudit = Array.isArray(data.global.ownerPlanAudit) ? data.global.ownerPlanAudit : [];
+    data.global.ownerPlanAudit.unshift({ action: "create", planId: plan.id, actorId: req.discordUserId, at: Date.now() });
+    data.global.ownerPlanAudit = data.global.ownerPlanAudit.slice(0, 500);
+    await storage.save();
+    return res.json({ success: true, plan, plans: plans.listPlans(true) });
+  } catch (error) { return res.status(400).json({ success: false, error: error.message || "Não foi possível criar o plano." }); }
+});
+
+router.put("/owner/plans/definitions/:planId", requireGlobalOwner, async (req, res) => {
+  try {
+    const planId = String(req.params.planId || "").toLowerCase();
+    if (["free", "vip"].includes(planId)) throw new Error("Os planos padrão são protegidos contra edição estrutural.");
+    const plan = await plans.updateCustomPlan(planId, req.body?.plan || {});
+    const data = storage.getData();
+    data.global.ownerPlanAudit = Array.isArray(data.global.ownerPlanAudit) ? data.global.ownerPlanAudit : [];
+    data.global.ownerPlanAudit.unshift({ action: "update", planId, actorId: req.discordUserId, at: Date.now() });
+    data.global.ownerPlanAudit = data.global.ownerPlanAudit.slice(0, 500);
+    await storage.save();
+    return res.json({ success: true, plan, plans: plans.listPlans(true) });
+  } catch (error) { return res.status(400).json({ success: false, error: error.message || "Não foi possível editar o plano." }); }
+});
+
+router.patch("/owner/plans/definitions/:planId/status", requireGlobalOwner, async (req, res) => {
+  try {
+    if (typeof req.body?.active !== "boolean") throw new Error("Informe o status do plano.");
+    const plan = await plans.setPlanStatus(req.params.planId, req.body.active);
+    const data = storage.getData();
+    data.global.ownerPlanAudit = Array.isArray(data.global.ownerPlanAudit) ? data.global.ownerPlanAudit : [];
+    data.global.ownerPlanAudit.unshift({ action: req.body.active ? "activate" : "deactivate", planId: plan.id, actorId: req.discordUserId, at: Date.now() });
+    data.global.ownerPlanAudit = data.global.ownerPlanAudit.slice(0, 500);
+    await storage.save();
+    return res.json({ success: true, plan, plans: plans.listPlans(true) });
+  } catch (error) { return res.status(400).json({ success: false, error: error.message || "Não foi possível alterar o status." }); }
+});
+
+router.delete("/owner/plans/definitions/:planId", requireGlobalOwner, async (req, res) => {
+  try {
+    const planId = String(req.params.planId || "").toLowerCase();
+    await plans.deleteCustomPlan(planId);
+    const data = storage.getData();
+    data.global.ownerPlanAudit = Array.isArray(data.global.ownerPlanAudit) ? data.global.ownerPlanAudit : [];
+    data.global.ownerPlanAudit.unshift({ action: "delete", planId, actorId: req.discordUserId, at: Date.now() });
+    data.global.ownerPlanAudit = data.global.ownerPlanAudit.slice(0, 500);
+    await storage.save();
+    return res.json({ success: true, plans: plans.listPlans(true), message: "Plano removido; servidores vinculados voltaram ao Free." });
+  } catch (error) { return res.status(400).json({ success: false, error: error.message || "Não foi possível remover o plano." }); }
+});
+
 router.post("/owner/plans/:guildId", requireGlobalOwner, async (req, res) => {
   try {
     const guildId = String(req.params.guildId || "");
@@ -2242,21 +2295,10 @@ router.post("/owner/plans/:guildId", requireGlobalOwner, async (req, res) => {
 
     const planId = String(req.body?.planId || "").toLowerCase();
 
-    if (!["free", "vip"].includes(planId)) {
-      return res.status(400).json({
-        success: false,
-        error: "Escolha Free ou VIP."
-      });
-    }
-
-    const days = planId === "vip" ? Number(req.body?.days || 30) : null;
-
-    if (planId === "vip" && ![30, 365].includes(days)) {
-      return res.status(400).json({
-        success: false,
-        error: "A duração VIP deve ser de 30 ou 365 dias."
-      });
-    }
+    const definition = plans.getPlanDefinition(planId);
+    if (!definition || definition.active === false) throw new Error("Escolha um plano ativo.");
+    const days = planId === "free" ? null : Number(req.body?.days || definition.durationDays || 30);
+    if (planId !== "free" && (!Number.isInteger(days) || days < 1 || days > 3650)) throw new Error("A duração deve ser de 1 a 3650 dias.");
 
     const result = await plans.setServerPlan(guildId, planId, {
       days,
