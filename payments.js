@@ -557,7 +557,7 @@ async function processWebhook(rawBody, headers, client) {
   const supportedEvents = new Set(["charge.paid", "charge.expired", "charge.cancelled", "charge.failed", "charge.refunded"]);
   if (!supportedEvents.has(eventName)) {
     console.info("[GOJO A4THERPAY] Evento ignorado:", eventName, verified.deliveryId);
-    return { status: 200, body: { success: true, ignored: true, event: eventName } };
+    return { status: 200, body: { success: true, ignored: true, event: eventName, result: { ignored: true, eventName } } };
   }
   const database = getPaymentDatabase();
   if (database.processedEvents[eventId]) return { status: 200, body: { success: true, duplicate: true } };
