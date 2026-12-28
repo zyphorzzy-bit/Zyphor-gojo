@@ -2315,6 +2315,10 @@ router.patch("/owner/coupons/:code", requireGlobalOwner, async (req, res) => {
     if (typeof req.body?.active !== "boolean") throw new Error("Informe o novo estado do cupom.");
     coupon.active = req.body.active;
     coupon.updatedAt = Date.now();
+    const global = storage.getData().global;
+    global.ownerPlanAudit = Array.isArray(global.ownerPlanAudit) ? global.ownerPlanAudit : [];
+    global.ownerPlanAudit.unshift({ action: req.body.active ? "coupon_activate" : "coupon_deactivate", planId: code, actorId: req.discordUserId, at: Date.now() });
+    global.ownerPlanAudit = global.ownerPlanAudit.slice(0, 500);
     await storage.save();
     return res.json({ success: true, coupon });
   } catch (error) { return res.status(400).json({ success: false, error: error.message || "Não foi possível atualizar o cupom." }); }
@@ -2471,7 +2475,11 @@ router.post("/owner/plans/:guildId", requireGlobalOwner, async (req, res) => {
       source: "owner_panel",
       updatedBy: req.discordUserId
     });
-
+    const global = storage.getData().global;
+    global.ownerPlanAudit = Array.isArray(global.ownerPlanAudit) ? global.ownerPlanAudit : [];
+    global.ownerPlanAudit.unshift({ action: "server_plan_assign", planId, guildId, actorId: req.discordUserId, at: Date.now() });
+    global.ownerPlanAudit = global.ownerPlanAudit.slice(0, 500);
+    await storage.save();
     res.json({ success: true, plan: result });
   } catch (error) {
     res.status(400).json({
