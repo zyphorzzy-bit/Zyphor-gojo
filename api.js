@@ -2721,7 +2721,12 @@ router.post("/servers/:guildId/rankings/:kind/publish", requireGuildAccess, veri
     if (!settings?.channelId) throw new Error("Escolha e salve o canal deste ranking antes de publicar.");
     const channel = await req.guild.channels.fetch(settings.channelId).catch(() => null);
     if (!channel || channel.type !== 0 || typeof channel.send !== "function") throw new Error("O canal configurado não está disponível.");
-    const { EmbedBuilder } = require("discord.js");
+    const { EmbedBuilder, PermissionFlagsBits } = require("discord.js");
+    const botMember = req.guild.members.me || await req.guild.members.fetchMe();
+    const channelPermissions = channel.permissionsFor(botMember);
+    if (!channelPermissions?.has(PermissionFlagsBits.SendMessages) || !channelPermissions.has(PermissionFlagsBits.EmbedLinks)) {
+      throw new Error("O Gojo precisa das permissões Enviar mensagens e Incorporar links no canal do ranking.");
+    }
     let rows = [];
     let rankedUsers = [];
     let title = "";
@@ -2742,32 +2747,53 @@ router.post("/servers/:guildId/rankings/:kind/publish", requireGuildAccess, veri
       });
       title = "Ranking de chamadas";
     }
-    const embed = new EmbedBuilder().setColor(0x8296A5).setTitle(title).setDescription(rows.join("\n") || "Ainda não há participantes registrados.").setFooter({ text: req.guild.name + " • ZYPhor Gojo" }).setTimestamp();
+    const embed = new EmbedBuilder().setColor(0x8296A5).setTitle(title).setDescription(rows.join("\\n") || "Ainda não há participantes registrados.").setFooter({ text: req.guild.name + " • ZYPhor Gojo" }).setTimestamp();
     const message = await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
 
+    // O painel continua publicado mesmo se a hierarquia de cargos impedir atualizar o pódio.
+    const podiumWarnings = [];
     const podiumRoles = [settings.firstRoleId, settings.secondRoleId, settings.thirdRoleId].filter(Boolean);
     if (podiumRoles.length) {
-      const botMember = req.guild.members.me || await req.guild.members.fetchMe();
-      if (!botMember.permissions.has("ManageRoles")) throw new Error("O painel foi publicado, mas o Gojo precisa da permissão Gerenciar Cargos para atualizar o pódio.");
-      await req.guild.members.fetch();
-      const assignments = [
-        { roleId: settings.firstRoleId, userId: rankedUsers[0]?.userId },
-        { roleId: settings.secondRoleId, userId: rankedUsers[1]?.userId },
-        { roleId: settings.thirdRoleId, userId: rankedUsers[2]?.userId }
-      ].filter(item => item.roleId);
-      for (const item of assignments) {
-        const role = await req.guild.roles.fetch(item.roleId).catch(() => null);
-        if (!role || role.managed || role.position >= botMember.roles.highest.position) throw new Error("O cargo do pódio precisa existir e ficar abaixo do cargo mais alto do Gojo.");
-        for (const member of req.guild.members.cache.values()) {
-          if (member.roles.cache.has(role.id) && member.id !== item.userId) await member.roles.remove(role, "Atualização do pódio de ranking").catch(() => null);
+      try {
+        if (!botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
+          throw new Error("O Gojo precisa da permissão Gerenciar Cargos para atualizar o pódio.");
         }
-        if (item.userId) {
-          const winner = await req.guild.members.fetch(item.userId).catch(() => null);
-          if (winner && !winner.roles.cache.has(role.id)) await winner.roles.add(role, "Pódio do ranking " + kind);
+        await req.guild.members.fetch();
+        const assignments = [
+          { roleId: settings.firstRoleId, userId: rankedUsers[0]?.userId },
+          { roleId: settings.secondRoleId, userId: rankedUsers[1]?.userId },
+          { roleId: settings.thirdRoleId, userId: rankedUsers[2]?.userId }
+        ].filter(item => item.roleId);
+        for (const item of assignments) {
+          const role = await req.guild.roles.fetch(item.roleId).catch(() => null);
+          if (!role || role.managed || role.position >= botMember.roles.highest.position) {
+            podiumWarnings.push("Um cargo do pódio não existe ou está acima do cargo do Gojo.");
+            continue;
+          }
+          for (const member of req.guild.members.cache.values()) {
+            if (member.roles.cache.has(role.id) && member.id !== item.userId) {
+              await member.roles.remove(role, "Atualização do pódio de ranking").catch(error => podiumWarnings.push("Não foi possível remover um cargo antigo: " + String(error.message || "permissão insuficiente")));
+            }
+          }
+          if (item.userId) {
+            const winner = await req.guild.members.fetch(item.userId).catch(() => null);
+            if (winner && !winner.roles.cache.has(role.id)) {
+              await winner.roles.add(role, "Pódio do ranking " + kind).catch(error => podiumWarnings.push("Não foi possível atribuir um cargo do pódio: " + String(error.message || "permissão insuficiente")));
+            }
+          }
         }
+      } catch (roleError) {
+        podiumWarnings.push(String(roleError.message || "Não foi possível atualizar os cargos do pódio."));
       }
     }
-    return res.json({ success: true, channelId: channel.id, messageId: message.id, message: "Painel publicado em #" + channel.name + " e pódio atualizado." });
+    return res.json({
+      success: true,
+      channelId: channel.id,
+      messageId: message.id,
+      message: podiumWarnings.length
+        ? "Ranking publicado em #" + channel.name + ". Atenção: " + [...new Set(podiumWarnings)].join(" ")
+        : "Ranking publicado em #" + channel.name + " e pódio atualizado."
+    });
   } catch (error) {
     return res.status(400).json({ success: false, error: error.message || "Não foi possível publicar o ranking." });
   }
