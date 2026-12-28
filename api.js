@@ -2586,6 +2586,9 @@ router.put("/servers/:guildId/rankings", requireGuildAccess, verifyGuildMembersh
           next[key] = roleId;
         }
       }
+      const currentCategory = progression.getRankConfig(req.guildId)[kind];
+      const podiumIds = ["firstRoleId", "secondRoleId", "thirdRoleId"].map(key => next[key] !== undefined ? next[key] : currentCategory[key]).filter(Boolean);
+      if (new Set(podiumIds).size !== podiumIds.length) throw new Error("Use um cargo diferente para cada posição do pódio.");
       changes[kind] = next;
     }
     const current = progression.getRankConfig(req.guildId);
