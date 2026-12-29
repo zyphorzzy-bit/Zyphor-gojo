@@ -2162,9 +2162,11 @@ router.put("/owner/gifs", requireGlobalOwner, async (req, res) => {
 
 router.get("/owner/streaming", requireGlobalOwner, (req, res) => {
   const saved = storage.getData().global.settings?.streaming || {};
+  const savedUrl = String(saved.url || "");
+  const validUrl = config.isValidStreamingUrl(savedUrl);
   return res.json({ success: true, streaming: {
-    enabled: saved.enabled === true,
-    url: String(saved.url || "https://www.youtube.com/@Zyphorapps"),
+    enabled: saved.enabled === true && validUrl,
+    url: validUrl ? savedUrl : "",
     interval: Math.max(15, Math.min(300, Number(saved.interval) || 30))
   }});
 });
