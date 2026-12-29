@@ -30,7 +30,7 @@ async function synthesize(text, voiceId = DEFAULT_VOICE_ID) {
       },
       body: JSON.stringify({
         model: "voicehue-tts",
-        voice: voiceId === DEFAULT_VOICE_ID ? voiceId : DEFAULT_VOICE_ID,
+        voice: [DEFAULT_VOICE_ID, "vh-s3-ptbr-rafael"].includes(String(voiceId || "")) ? String(voiceId) : DEFAULT_VOICE_ID,
         input,
         response_format: "mp3",
         speed: 1.05
@@ -53,8 +53,8 @@ async function synthesize(text, voiceId = DEFAULT_VOICE_ID) {
     if (!audio.length) throw new Error("VoiceHue retornou um áudio vazio.");
 
     return new AttachmentBuilder(audio, {
-      name: "gojo-resposta.mp3",
-      description: "Resposta em áudio do Gojo"
+      name: "resposta.mp3",
+      description: "Resposta em áudio"
     });
   } finally {
     clearTimeout(timeout);
