@@ -2,7 +2,7 @@
 
 const { Events, AuditLogEvent, EmbedBuilder } = require("discord.js");
 
-const aiResponseTimes = new Map();
+const aiResponseSlots = new Map();
 
 const welcome = require("./welcome");
 const security = require("./security");
@@ -326,9 +326,6 @@ function registerEvents(client) {
         try {
           const cooldownKey = message.guild.id + ":" + message.channel.id;
           const intervalMs = Math.max(0, Math.min(60, Number(aiConfig.responseIntervalSeconds) || 0)) * 1000;
-          const lastResponseAt = aiResponseTimes.get(cooldownKey) || 0;
-          if (intervalMs > 0 && Date.now() - lastResponseAt < intervalMs) return;
-          await message.channel.sendTyping().catch(() => null);
           const wantsStaff = /\b(staff|atendente|suporte humano|falar com (uma pessoa|algu[eé]m))\b/i.test(message.content || "");
           if (wantsStaff && aiConfig.staffChannelId) {
             const staffChannel = await message.guild.channels.fetch(aiConfig.staffChannelId).catch(() => null);
@@ -346,6 +343,18 @@ function registerEvents(client) {
             await message.channel.send({ content: action.response, allowedMentions: { parse: [] } });
             return;
           }
+          // Reserva horários em fila para não descartar mensagens quando o intervalo estiver ativo.
+          const now = Date.now();
+          const nextAllowedAt = aiResponseSlots.get(cooldownKey) || 0;
+          const responseStartAt = Math.max(now, nextAllowedAt);
+          aiResponseSlots.set(cooldownKey, responseStartAt + intervalMs);
+          const waitMs = responseStartAt - now;
+          if (waitMs > 0) await new Promise(resolve => setTimeout(resolve, waitMs));
+          await message.channel.sendTyping().catch(() => null);
+          if (aiResponseSlots.size > 5000) {
+            const cutoff = Date.now() - 10 * 60 * 1000;
+            for (const [key, timestamp] of aiResponseSlots) if (timestamp < cutoff) aiResponseSlots.delete(key);
+          }
           const answer = await ai.chat({
             userId: message.author.id,
             guildId: message.guild.id,
@@ -353,11 +362,6 @@ function registerEvents(client) {
             username: message.member?.displayName || message.author.username,
             message: String(message.content || "").replace(client.user ? new RegExp("<@!?" + client.user.id + ">", "g") : /$^/, "").trim() || message.content
           });
-          aiResponseTimes.set(cooldownKey, Date.now());
-          if (aiResponseTimes.size > 5000) {
-            const cutoff = Date.now() - 10 * 60 * 1000;
-            for (const [key, timestamp] of aiResponseTimes) if (timestamp < cutoff) aiResponseTimes.delete(key);
-          }
           if (aiConfig.voiceEnabled === true) {
             try {
               const spokenAnswer = cleanSpokenReply(answer) || answer;
@@ -368,9 +372,9 @@ function registerEvents(client) {
             } catch (voiceError) {
               // Nunca deixa o usuário sem resposta se o TTS falhar.
               console.error("[GOJO VOICEHUE] Falha ao gerar áudio:", voiceError);
-              await message.channel.send({
+              await message.reply({
                 content: "Não consegui gerar o áudio desta vez, mas aqui está minha resposta:\n" + cleanSpokenReply(answer).slice(0, 1700),
-                allowedMentions: { parse: [] }
+                allowedMentions: { parse: [], repliedUser: false }
               });
             }
           } else {
@@ -378,9 +382,9 @@ function registerEvents(client) {
           }
         } catch (error) {
           console.error("[GOJO AI]", error);
-          await message.channel.send({
+          await message.reply({
             content: "Não consegui responder agora. Detalhe: " + String(error?.message || "erro desconhecido").slice(0, 240),
-            allowedMentions: { parse: [] }
+            allowedMentions: { parse: [], repliedUser: false }
           }).catch(() => null);
         }
         return;
