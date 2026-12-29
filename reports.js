@@ -193,8 +193,8 @@ async function handleInteraction(interaction) {
         "## 📋 " + template.name,
         "**Enviado por:** <@" + interaction.user.id + ">",
         "**Data:** <t:" + Math.floor(Date.now() / 1000) + ":F>",
-        ...answers.map(item => "**" + item.question + "**\\n" + (item.answer || "Não informado"))
-      ].join("\\n\\n").slice(0, 5800);
+        ...answers.map(item => "**" + item.question + "**\n" + (item.answer || "Não informado"))
+      ].join("\n\n").slice(0, 5800);
       const report = new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(body));
       await target.send({
         flags: MessageFlags.IsComponentsV2,
