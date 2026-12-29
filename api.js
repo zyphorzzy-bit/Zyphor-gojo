@@ -960,7 +960,6 @@ router.get("/servers/:guildId/ai", requireGuildAccess, verifyGuildMembership, as
       voiceConfigured: require("./voice").isConfigured(),
       voiceOptions: [
         { id: "vh-s3-ptbr-beatriz", name: "Beatriz · Feminina · Português BR" },
-        { id: "vh-s3-ptbr-rafael", name: "Rafael · Masculina · Português BR" }
       ],
       ai: sanitizeValue(config),
       channels: [...req.guild.channels.cache.values()].filter(ch => ch.isTextBased?.() && !ch.isThread?.()).map(ch => ({ id: ch.id, name: ch.name }))
@@ -2751,7 +2750,7 @@ router.post("/servers/:guildId/rankings/:kind/publish", requireGuildAccess, veri
       });
       title = "Ranking de chamadas";
     }
-    const embed = new EmbedBuilder().setColor(0x8296A5).setTitle(title).setDescription(rows.join("\\n") || "Ainda não há participantes registrados.").setFooter({ text: req.guild.name + " • ZYPhor Gojo" }).setTimestamp();
+    const embed = new EmbedBuilder().setColor(0x8296A5).setTitle(title).setDescription(rows.join("\n") || "Ainda não há participantes registrados.").setFooter({ text: req.guild.name + " • ZYPhor Gojo" }).setTimestamp();
     const message = await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
 
     // O painel continua publicado mesmo se a hierarquia de cargos impedir atualizar o pódio.
