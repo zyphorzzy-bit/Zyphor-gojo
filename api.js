@@ -2752,7 +2752,16 @@ router.post("/servers/:guildId/rankings/:kind/publish", requireGuildAccess, veri
       });
       title = "Ranking de chamadas";
     }
-    const embed = new EmbedBuilder().setColor(0x8296A5).setTitle(title).setDescription(rows.join("\n") || "Ainda não há participantes registrados.").setFooter({ text: req.guild.name + " • ZYPhor Gojo" }).setTimestamp();
+    let description = "";
+    for (const row of rows) {
+      const next = description ? description + "\n" + row : row;
+      if (next.length > 3900) break;
+      description = next;
+    }
+    if (description.length < rows.join("\n").length) {
+      description += "\n\n*Lista limitada pelo tamanho máximo de mensagem do Discord.*";
+    }
+    const embed = new EmbedBuilder().setColor(0x8296A5).setTitle(title).setDescription(description || "Ainda não há participantes registrados.").setFooter({ text: req.guild.name + " • ZYPhor Gojo" }).setTimestamp();
     const message = await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
 
     // O painel continua publicado mesmo se a hierarquia de cargos impedir atualizar o pódio.
