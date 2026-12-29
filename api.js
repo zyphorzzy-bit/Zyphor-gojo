@@ -2697,6 +2697,26 @@ router.put("/servers/:guildId/rankings", requireGuildAccess, verifyGuildMembersh
         if (!Number.isInteger(limit) || limit < 3 || limit > 100) throw new Error("Cada ranking deve exibir entre 3 e 100 posições.");
         next.leaderboardLimit = limit;
       }
+      if (item.format !== undefined) {
+        if (!["embed", "components", "photo"].includes(item.format)) throw new Error("Formato de ranking inválido.");
+        next.format = item.format;
+      }
+      if (item.photoStyle !== undefined) {
+        if (!["dark", "gradient", "minimal"].includes(item.photoStyle)) throw new Error("Modelo visual inválido.");
+        next.photoStyle = item.photoStyle;
+      }
+      for (const key of ["photoBackground", "photoAccent"]) {
+        if (item[key] !== undefined) {
+          if (typeof item[key] !== "string" || !/^#[0-9a-fA-F]{6}$/.test(item[key])) throw new Error("Cor hexadecimal inválida.");
+          next[key] = item[key];
+        }
+      }
+      for (const key of ["showAvatars", "showBadges", "showValues"]) {
+        if (item[key] !== undefined) {
+          if (typeof item[key] !== "boolean") throw new Error("Opção visual inválida.");
+          next[key] = item[key];
+        }
+      }
       for (const key of ["firstRoleId", "secondRoleId", "thirdRoleId"]) {
         if (item[key] !== undefined) {
           const roleId = item[key] || null;
