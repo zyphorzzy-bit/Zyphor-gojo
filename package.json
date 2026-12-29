@@ -18,7 +18,8 @@
     "discord.js": "^14.19.3",
     "express": "^5.1.0",
     "play-dl": "^1.9.7",
-    "qrcode": "^1.5.4"
+    "qrcode": "^1.5.4",
+    "@napi-rs/canvas": "^0.1.68"
   },
   "packageManager": "npm@10.9.4"
 }
