@@ -270,7 +270,8 @@ async function requestGroq(messages, options = {}) {
         model: options.model || settings.model || DEFAULT_MODEL,
         messages,
         temperature: settings.temperature ?? 0.8,
-        max_tokens: settings.maxTokens || MAX_RESPONSE_TOKENS
+        max_completion_tokens: Math.max(1200, Number(settings.maxTokens) || MAX_RESPONSE_TOKENS),
+        ...((options.model || settings.model || DEFAULT_MODEL).startsWith("openai/gpt-oss-") ? { include_reasoning: false } : {})
       }),
       signal: controller.signal
     });
@@ -285,10 +286,28 @@ async function requestGroq(messages, options = {}) {
       throw new Error(message);
     }
 
-    const answer = result.choices?.[0]?.message?.content;
+    const choice = result.choices?.[0];
+    const message = choice?.message;
+    let answer = message?.content;
+
+    if (Array.isArray(answer)) {
+      answer = answer
+        .filter(part => part && (part.type === "text" || typeof part.text === "string"))
+        .map(part => typeof part.text === "string" ? part.text : "")
+        .join("\\n");
+    }
 
     if (typeof answer !== "string" || !answer.trim()) {
-      throw new Error("A Groq não retornou uma resposta válida.");
+      const finishReason = String(choice?.finish_reason || "desconhecido");
+      const returnedModel = String(result.model || options.model || settings.model || DEFAULT_MODEL);
+      const messageKeys = message && typeof message === "object" ? Object.keys(message).join(",") : "ausente";
+      console.error("[GOJO AI] Resposta sem texto da Groq:", JSON.stringify({
+        model: returnedModel,
+        finish_reason: finishReason,
+        message_keys: messageKeys,
+        has_choices: Array.isArray(result.choices)
+      }));
+      throw new Error("A Groq retornou uma resposta sem texto (modelo: " + returnedModel + "; motivo: " + finishReason + ").");
     }
 
     return answer.trim().slice(0, MAX_MESSAGE_LENGTH);
