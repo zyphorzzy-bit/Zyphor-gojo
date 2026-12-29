@@ -188,6 +188,7 @@ async function handleInteraction(interaction) {
       });
       return true;
     }
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     try {
       const body = [
         "## 📋 " + template.name,
@@ -203,9 +204,8 @@ async function handleInteraction(interaction) {
       });
     } catch (deliveryError) {
       console.error("[GOJO REPORTS] Falha ao enviar relatório:", deliveryError);
-      await interaction.reply({
-        content: "Não consegui enviar o relatório ao canal configurado. Ele não foi marcado como enviado; tente novamente mais tarde ou avise a equipe.",
-        flags: MessageFlags.Ephemeral
+      await interaction.editReply({
+        content: "Não consegui enviar o relatório ao canal configurado. Ele não foi marcado como enviado; tente novamente mais tarde ou avise a equipe."
       });
       return true;
     }
@@ -214,9 +214,8 @@ async function handleInteraction(interaction) {
     config.history.unshift(record);
     config.history = config.history.slice(0, 500);
     await storage.save();
-    await interaction.reply({
-      content: "Relatório enviado e registrado com sucesso.",
-      flags: MessageFlags.Ephemeral
+    await interaction.editReply({
+      content: "Relatório enviado e registrado com sucesso."
     });
     return true;
   }
