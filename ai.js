@@ -150,7 +150,7 @@ async function configureGuild(guildId, changes = {}) {
     if (changes[key] !== undefined) config[key] = changes[key] ? String(changes[key]) : null;
   }
   if (changes.voiceId !== undefined) {
-    const allowedVoices = new Set(["vh-s3-ptbr-beatriz", "vh-s3-ptbr-rafael"]);
+    const allowedVoices = new Set(["vh-s3-ptbr-beatriz"]);
     if (!allowedVoices.has(String(changes.voiceId))) throw new Error("Selecione uma voz disponível em português do Brasil.");
     config.voiceId = String(changes.voiceId);
   }
