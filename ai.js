@@ -121,8 +121,7 @@ function getGuildConfig(guildId) {
       voiceEnabled: false,
       voiceChannelId: null,
       voiceId: "vh-s3-ptbr-beatriz",
-      responseIntervalSeconds: 3,
-      allowConfigurationActions: false
+      responseIntervalSeconds: 3
     };
   }
   server.ai.enabled ??= false;
