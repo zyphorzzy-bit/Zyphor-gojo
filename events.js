@@ -1,6 +1,6 @@
 "use strict";
 
-const { Events, AuditLogEvent, EmbedBuilder } = require("discord.js");
+const { Events, AuditLogEvent } = require("discord.js");
 
 const aiResponseSlots = new Map();
 
@@ -367,8 +367,7 @@ function registerEvents(client) {
               const spokenAnswer = cleanSpokenReply(answer) || answer;
               const audio = await voice.synthesize(spokenAnswer, aiConfig.voiceId);
               if (!audio) throw new Error("O provedor de voz não retornou áudio.");
-              const audioCard = new EmbedBuilder().setColor(0x8b5cf6).setTitle("Resposta em áudio").setDescription("Gojo respondeu em português do Brasil. Toque no player abaixo para ouvir.");
-              await message.reply({ content: "🎧 **Resposta do Gojo**", embeds: [audioCard], files: [audio], allowedMentions: { parse: [], repliedUser: false } });
+              await message.reply({ files: [audio], allowedMentions: { parse: [], repliedUser: false } });
             } catch (voiceError) {
               // Nunca deixa o usuário sem resposta se o TTS falhar.
               console.error("[GOJO VOICEHUE] Falha ao gerar áudio:", voiceError);
