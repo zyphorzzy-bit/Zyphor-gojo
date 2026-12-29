@@ -2540,7 +2540,11 @@ router.delete("/owner/plans/:guildId", requireGlobalOwner, async (req, res) => {
       source: "owner_panel",
       updatedBy: req.discordUserId
     });
-
+    const data = storage.getData();
+    data.global.ownerPlanAudit = Array.isArray(data.global.ownerPlanAudit) ? data.global.ownerPlanAudit : [];
+    data.global.ownerPlanAudit.unshift({ action: "server_plan_remove", guildId, actorId: req.discordUserId, at: Date.now() });
+    data.global.ownerPlanAudit = data.global.ownerPlanAudit.slice(0, 500);
+    await storage.save();
     res.json({ success: true, plan: result });
   } catch (error) {
     res.status(400).json({
