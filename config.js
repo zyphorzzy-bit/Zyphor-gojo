@@ -15,7 +15,7 @@ const CONFIG = {
     enabled: false,
     url: isValidStreamingUrl(process.env.STREAMING_URL)
       ? process.env.STREAMING_URL
-      : "https://www.youtube.com/@Zyphorapps",
+      : "",
     interval: 30_000
   },
 
@@ -89,19 +89,19 @@ function isValidStreamingUrl(url) {
   if (!url) return false;
 
   try {
-    const parsed = new URL(url);
+    const parsed = new URL(String(url).trim());
     const host = parsed.hostname.toLowerCase();
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) return false;
 
-    return (
-      parsed.protocol === "https:" &&
-      (
-        host === "twitch.tv" ||
-        host.endsWith(".twitch.tv") ||
-        host === "youtube.com" ||
-        host.endsWith(".youtube.com") ||
-        host === "youtu.be"
-      )
-    );
+    const isTwitchHost = host === "twitch.tv" || host === "www.twitch.tv";
+    const isTwitchChannel = isTwitchHost && /^\/[a-zA-Z0-9_]{1,25}\/?$/.test(parsed.pathname);
+
+    const isYouTubeHost = host === "youtube.com" || host === "www.youtube.com";
+    const isYouTubeLive = isYouTubeHost &&
+      parsed.pathname === "/watch" &&
+      /^[a-zA-Z0-9_-]{11}$/.test(parsed.searchParams.get("v") || "");
+
+    return isTwitchChannel || isYouTubeLive;
   } catch {
     return false;
   }
