@@ -30,7 +30,7 @@ async function synthesize(text, voiceId = DEFAULT_VOICE_ID) {
       },
       body: JSON.stringify({
         model: "voicehue-tts",
-        voice: voiceId === "vh-s3-ptbr-rafael" ? voiceId : DEFAULT_VOICE_ID,
+        voice: voiceId === DEFAULT_VOICE_ID ? voiceId : DEFAULT_VOICE_ID,
         input,
         response_format: "mp3",
         speed: 1.05
