@@ -2781,8 +2781,17 @@ router.post("/servers/:guildId/rankings/:kind/publish", requireGuildAccess, veri
     if (description.length < rows.join("\n").length) {
       description += "\n\n*Lista limitada pelo tamanho máximo de mensagem do Discord.*";
     }
-    const embed = new EmbedBuilder().setColor(0x8296A5).setTitle(title).setDescription(description || "Ainda não há participantes registrados.").setFooter({ text: req.guild.name + " • ZYPhor Gojo" }).setTimestamp();
-    const message = await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+    const format = settings.format || "embed";
+    let message;
+    if (format === "components") {
+      const components = [{ type: 10, content: "## " + title + String.fromCharCode(10) + req.guild.name }, { type: 14, divider: true, spacing: 1 }];
+      components.push({ type: 10, content: description || "Ainda não há participantes registrados." });
+      message = await channel.send({ flags: 1 << 15, components: [{ type: 17, components }], allowedMentions: { parse: [] } });
+    } else {
+      if (format === "embed" && !channelPermissions.has(PermissionFlagsBits.EmbedLinks)) throw new Error("O Gojo precisa da permissão Incorporar links.");
+      const embed = new EmbedBuilder().setColor(0x8296A5).setTitle(title).setDescription(description || "Ainda não há participantes registrados.").setFooter({ text: req.guild.name + " - ZYPhor Gojo" }).setTimestamp();
+      message = await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+    }
 
     // O painel continua publicado mesmo se a hierarquia de cargos impedir atualizar o pódio.
     const podiumWarnings = [];
