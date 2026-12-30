@@ -464,7 +464,7 @@ function buildTicketWelcome(record, config = {}) {
         `**Responsável:** <@${record.userId}>\n` +
         `**Assunto:** ${record.subject}\n` +
         `**Categoria:** ${record.category}\n` +
-        `**Equipe:** ${record.supportRoleId ? `<@&${record.supportRoleId}>` : "Equipe configurada"}\n` +
+        `**Equipe:** ${(record.supportRoleIds?.length ? record.supportRoleIds : (record.supportRoleId ? [record.supportRoleId] : [])).map(roleId => `<@&${roleId}>`).join(", ") || "Equipe configurada"}\n` +
         `**Situação:** Aberto\n\n` +
         "A equipe foi notificada. Aguarde o atendimento."
       )
