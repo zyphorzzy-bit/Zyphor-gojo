@@ -712,10 +712,11 @@ async function createTicket(interaction, panelId, menuId, buttonId = null) {
     });
     record.welcomeMessageId = welcomeMessage.id;
     await save();
-    if (record.supportRoleId) {
+    const supportRoleIds = record.supportRoleIds || (record.supportRoleId ? [record.supportRoleId] : []);
+    if (supportRoleIds.length) {
       await channel.send({
-        content: `<@&${record.supportRoleId}> novo atendimento aberto por <@${user.id}>. Alguém da equipe pode assumir?`,
-        allowedMentions: { users: [user.id], roles: [record.supportRoleId], parse: [] }
+        content: supportRoleIds.map(roleId => `<@&${roleId}>`).join(" ") + ` novo atendimento aberto por <@${user.id}>. Alguém da equipe pode assumir?`,
+        allowedMentions: { users: [user.id], roles: supportRoleIds, parse: [] }
       }).catch(error => console.warn("[GOJO TICKETS] Falha ao notificar equipe:", error.message));
     }
 
