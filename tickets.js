@@ -646,9 +646,10 @@ async function createTicket(interaction, panelId, menuId, buttonId = null) {
       }
     ];
 
-    if (record.supportRoleId) {
+    for (const roleId of record.supportRoleIds || (record.supportRoleId ? [record.supportRoleId] : [])) {
+      if (!roleId || roleId === guild.id) continue;
       overwrites.push({
-        id: record.supportRoleId,
+        id: roleId,
         allow: [
           PermissionFlagsBits.ViewChannel,
           PermissionFlagsBits.SendMessages,
