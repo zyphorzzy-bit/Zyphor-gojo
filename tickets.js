@@ -406,6 +406,11 @@ async function configureTickets(guildId, changes) {
         config.managementActions = Object.fromEntries(allowedActions.map(action => [action, changes[key][action] !== false]));
         continue;
       }
+      if (key === "supportRoleIds") {
+        config.supportRoleIds = [...new Set((Array.isArray(changes[key]) ? changes[key] : []).filter(Boolean).map(String))].slice(0, 4);
+        config.supportRoleId = config.supportRoleIds[0] || null;
+        continue;
+      }
       config[key] = key === "format" ? messageFormat.normalizeFormat(changes[key]) : changes[key];
     }
   }
