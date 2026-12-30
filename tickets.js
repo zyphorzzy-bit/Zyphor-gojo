@@ -382,6 +382,7 @@ async function configureTickets(guildId, changes) {
     "creationMode",
     "parentChannelId",
     "supportRoleId",
+    "supportRoleIds",
     "logChannelId",
     "managerUserId",
     "managerRoleId",
