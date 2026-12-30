@@ -678,16 +678,16 @@ async function createTicket(interaction, panelId, menuId, buttonId = null) {
       await channel.members.add(user.id);
       // Nunca tratar @everyone como equipe de suporte. Em tópicos privados,
       // somente o autor e membros reais do cargo de suporte configurado são convidados.
-      if (record.supportRoleId && record.supportRoleId !== guild.id) {
-        const supportRole = await guild.roles.fetch(record.supportRoleId).catch(() => null);
-        if (supportRole && !supportRole.managed && supportRole.id !== guild.id) {
-          const supportMembers = await guild.members.fetch({ role: supportRole.id }).catch(() => supportRole.members || new Map());
-          for (const member of supportMembers.values()) {
-            if (!member.roles.cache.has(supportRole.id)) continue;
-            await channel.members.add(member.id).catch(error => {
-              console.warn("[GOJO TICKETS] Não foi possível adicionar membro da equipe ao tópico:", member.id, error.message);
-            });
-          }
+      for (const roleId of record.supportRoleIds || (record.supportRoleId ? [record.supportRoleId] : [])) {
+        if (!roleId || roleId === guild.id) continue;
+        const supportRole = await guild.roles.fetch(roleId).catch(() => null);
+        if (!supportRole || supportRole.managed) continue;
+        const supportMembers = await guild.members.fetch({ role: supportRole.id }).catch(() => supportRole.members || new Map());
+        for (const member of supportMembers.values()) {
+          if (!member.roles.cache.has(supportRole.id)) continue;
+          await channel.members.add(member.id).catch(error => {
+            console.warn("[GOJO TICKETS] Não foi possível adicionar membro da equipe ao tópico:", member.id, error.message);
+          });
         }
       }
     } else {
