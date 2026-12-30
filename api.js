@@ -1405,6 +1405,17 @@ router.put("/servers/:guildId/tickets", requireGuildAccess, verifyGuildMembershi
         changes[key] = value;
       }
     }
+    if (body.supportRoleIds !== undefined) {
+      if (!Array.isArray(body.supportRoleIds) || body.supportRoleIds.length > 4) throw new Error("Selecione no máximo 4 cargos de suporte.");
+      const roleIds = [...new Set(body.supportRoleIds.map(value => String(value || "")).filter(Boolean))];
+      if (roleIds.length !== body.supportRoleIds.length) throw new Error("Não repita cargos de suporte.");
+      for (const roleId of roleIds) {
+        const role = req.guild.roles.cache.get(roleId);
+        if (!role || role.id === req.guild.id || role.managed) throw new Error("Um dos cargos de suporte selecionados é inválido.");
+      }
+      changes.supportRoleIds = roleIds;
+      changes.supportRoleId = roleIds[0] || null;
+    }
     if (body.managementMode !== undefined) {
       if (!["buttons", "select"].includes(body.managementMode)) throw new Error("Escolha botões ou menu de seleção para gerenciar tickets.");
       changes.managementMode = body.managementMode;
