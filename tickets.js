@@ -432,11 +432,13 @@ function isSupportMember(member, config, record) {
   }
 
   const roles = [
+    ...(Array.isArray(record?.supportRoleIds) ? record.supportRoleIds : []),
     record?.supportRoleId,
+    ...(Array.isArray(config.supportRoleIds) ? config.supportRoleIds : []),
     config.supportRoleId
   ].filter(Boolean);
 
-  return roles.some(roleId => member.roles.cache.has(roleId));
+  return [...new Set(roles.map(String))].some(roleId => member.roles.cache.has(roleId));
 }
 
 function slug(text) {
