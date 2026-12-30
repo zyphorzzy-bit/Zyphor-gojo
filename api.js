@@ -1215,17 +1215,20 @@ router.put(
 /* VERIFICAÇÃO */
 router.get("/servers/:guildId/verification", requireGuildAccess, verifyGuildMembership, async (req, res) => {
   try {
+    // Busca diretamente na REST do Discord para não depender de caches incompletos
+    // quando o Dashboard abre um servidor recém-carregado pelo bot.
+    const client = getDiscordClient(req);
     const [channelsResult, rolesResult] = await Promise.all([
-      req.guild.channels.fetch(),
-      req.guild.roles.fetch()
+      client.rest.get(`/guilds/${req.guildId}/channels`),
+      client.rest.get(`/guilds/${req.guildId}/roles`)
     ]);
-    const channels = [...channelsResult.values()]
-      .filter(ch => ch && (ch.type === 0 || ch.type === 5) && !ch.isThread?.())
-      .map(ch => ({ id: ch.id, name: ch.name, type: ch.type }))
+    const channels = (Array.isArray(channelsResult) ? channelsResult : [])
+      .filter(ch => ch && (Number(ch.type) === 0 || Number(ch.type) === 5))
+      .map(ch => ({ id: String(ch.id), name: String(ch.name || "canal"), type: Number(ch.type) }))
       .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-    const roles = [...rolesResult.values()]
-      .filter(role => role && role.id !== req.guild.id && !role.managed)
-      .map(role => ({ id: role.id, name: role.name, position: role.position }))
+    const roles = (Array.isArray(rolesResult) ? rolesResult : [])
+      .filter(role => role && String(role.id) !== req.guildId && !role.managed)
+      .map(role => ({ id: String(role.id), name: String(role.name || "cargo"), position: Number(role.position || 0) }))
       .sort((a, b) => b.position - a.position);
     return res.json({ success: true, verification: sanitizeValue(verification.getConfig(req.guildId)), channels, roles });
   } catch (error) {
