@@ -80,6 +80,8 @@ function getTicketConfig(guildId) {
   config.creationMode ??= "channel";
   config.parentChannelId ??= null;
   config.supportRoleId ??= null;
+  config.supportRoleIds = Array.isArray(config.supportRoleIds) ? [...new Set(config.supportRoleIds.filter(Boolean).map(String))].slice(0, 4) : (config.supportRoleId ? [String(config.supportRoleId)] : []);
+  config.supportRoleId = config.supportRoleIds[0] || config.supportRoleId || null;
   config.logChannelId ??= null;
   config.openTickets ??= {};
   config.records ??= {};
