@@ -5,6 +5,8 @@ const {
   ContainerBuilder,
   TextDisplayBuilder,
   ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   StringSelectMenuBuilder,
   SlashCommandBuilder,
   ModalBuilder,
@@ -35,6 +37,7 @@ const messageFormat = require("./message_format");
 const announcements = require("./announcements");
 
 const PREFIX = "z.";
+const pendingBans = new Map();
 const EMOJIS = require("./emojis");
 
 const UI = {
@@ -1570,13 +1573,14 @@ async function handleModeration(message, command, args) {
     );
   }
 
-  const target = message.mentions.members.first();
+  const mentionedTarget = message.mentions.members.first();
+  const rawTarget = args[0] || "";
+  const targetId = rawTarget.replace(/[<@!>]/g, "");
+  const validTargetId = /^\\d{17,20}$/.test(targetId) ? targetId : null;
+  const target = mentionedTarget || (validTargetId ? await message.guild.members.fetch(validTargetId).catch(() => null) : null);
 
-  if (!target && command !== "purge") {
-    return send(
-      message,
-      v2(`${UI.alerta} Mencione um membro válido.`)
-    );
+  if (!target && command !== "purge" && !(command === "ban" && validTargetId)) {
+    return send(message, v2(`${UI.alerta} Informe uma menção ou um ID válido do Discord.`));
   }
 
   try {
@@ -1636,12 +1640,24 @@ async function handleModeration(message, command, args) {
           reason
         );
       } else if (command === "ban") {
-        await moderation.ban(
-          message.guild,
-          target,
-          message.author,
-          reason
+        const banTargetId = target?.id || validTargetId;
+        if (!banTargetId) throw new Error("Informe uma menção ou ID válido.");
+        if (banTargetId === message.author.id) throw new Error("Você não pode banir a si mesmo.");
+        if (banTargetId === message.guild.ownerId) throw new Error("Não é possível banir o dono do servidor.");
+        const memberToBan = target || await message.guild.members.fetch(banTargetId).catch(() => null);
+        if (memberToBan) {
+          const moderatorMember = await message.guild.members.fetch(message.author.id);
+          if (moderatorMember.id !== message.guild.ownerId && moderatorMember.roles.highest.position <= memberToBan.roles.highest.position) throw new Error("Seu cargo precisa estar acima do cargo do membro.");
+        }
+        const confirmationId = `gojo_ban:${message.guild.id}:${banTargetId}:${message.author.id}:${Date.now()}`;
+        const timer = setTimeout(() => pendingBans.delete(confirmationId), 5 * 60 * 1000);
+        timer.unref?.();
+        pendingBans.set(confirmationId, { guildId: message.guild.id, targetId: banTargetId, moderatorId: message.author.id, reason, expiresAt: Date.now() + 5 * 60 * 1000, timer });
+        const row = new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId(confirmationId + ":confirm").setLabel("Confirmar banimento").setStyle(ButtonStyle.Danger),
+          new ButtonBuilder().setCustomId(confirmationId + ":cancel").setLabel("Cancelar").setStyle(ButtonStyle.Secondary)
         );
+        return send(message, { content: `⚠️ **Confirmar banimento**\nUsuário: <@${banTargetId}> (${banTargetId})\nMotivo: ${reason}\nEsta confirmação expira em 5 minutos.`, components: [row], allowedMentions: { parse: [] } });
       } else if (command === "unmute") {
         await moderation.untimeout(
           message.guild,
@@ -2459,7 +2475,42 @@ async function handleSlashInteraction(interaction) {
 
 // INTERAÇÕES DO CONFIG
 
+async function handleBanConfirmation(interaction) {
+  if (!interaction.isButton?.() || !String(interaction.customId).startsWith("gojo_ban:")) return false;
+  const isConfirm = interaction.customId.endsWith(":confirm");
+  const key = interaction.customId.slice(0, interaction.customId.lastIndexOf(":"));
+  const pending = pendingBans.get(key);
+  if (!pending || pending.expiresAt <= Date.now()) {
+    if (pending?.timer) clearTimeout(pending.timer);
+    pendingBans.delete(key);
+    await interaction.update({ content: "⏱️ Esta confirmação expirou. Solicite o banimento novamente.", components: [], allowedMentions: { parse: [] } });
+    return true;
+  }
+  if (interaction.user.id !== pending.moderatorId) {
+    await interaction.reply({ content: "Somente o moderador que solicitou pode confirmar ou cancelar este banimento.", flags: MessageFlags.Ephemeral });
+    return true;
+  }
+  clearTimeout(pending.timer);
+  pendingBans.delete(key);
+  if (!isConfirm) {
+    await interaction.update({ content: "Banimento cancelado.", components: [], allowedMentions: { parse: [] } });
+    return true;
+  }
+  await interaction.deferUpdate();
+  try {
+    const guild = interaction.guild || await interaction.client.guilds.fetch(pending.guildId);
+    const moderator = await guild.members.fetch(pending.moderatorId);
+    if (!canManage(guild, moderator)) throw new Error("Você não possui mais permissão para moderar este servidor.");
+    await moderation.banById(guild, pending.targetId, moderator.user, pending.reason);
+    await interaction.editReply({ content: `✅ Usuário <@${pending.targetId}> banido.\nMotivo: ${pending.reason}`, components: [], allowedMentions: { parse: [] } });
+  } catch (error) {
+    await interaction.editReply({ content: "❌ " + String(error.message || "Não foi possível banir.").slice(0, 800), components: [], allowedMentions: { parse: [] } });
+  }
+  return true;
+}
+
 async function handleConfigInteraction(interaction) {
+  if (await handleBanConfirmation(interaction)) return true;
   if (await announcements.handleInteraction(interaction)) return true;
   if (await handleClearOwnMessages(interaction)) return true;
   if (interaction.isModalSubmit() && interaction.customId === "gojo_feedback_submit") {
