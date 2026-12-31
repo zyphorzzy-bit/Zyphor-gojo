@@ -1337,14 +1337,19 @@ router.post("/servers/:guildId/verification/publish", requireGuildAccess, verify
 router.get("/servers/:guildId/tribunal", requireGuildAccess, verifyGuildMembership, async (req, res) => {
   try {
     const client = getDiscordClient(req);
-    const [channelRows, roleRows] = await Promise.all([
+    const config = storage.getData().servers?.[req.guildId]?.tribunal || { enabled:false, destinationGuildId:"", destinationChannelId:"", judgeRoleIds:[], staffRoleIds:[], cases:[] };
+    const destinationGuildId = String(config.destinationGuildId || req.guildId);
+    const [sourceChannelRows, sourceRoleRows, destinationChannelRows, destinationRoleRows] = await Promise.all([
       client.rest.get("/guilds/" + req.guildId + "/channels"),
-      client.rest.get("/guilds/" + req.guildId + "/roles")
+      client.rest.get("/guilds/" + req.guildId + "/roles"),
+      client.rest.get("/guilds/" + destinationGuildId + "/channels").catch(()=>[]),
+      client.rest.get("/guilds/" + destinationGuildId + "/roles").catch(()=>[])
     ]);
     const guilds = [...client.guilds.cache.values()].map(g => ({ id: g.id, name: g.name })).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
-    const channels = (Array.isArray(channelRows) ? channelRows : []).filter(ch => [0,5].includes(Number(ch.type))).map(ch=>({id:String(ch.id),name:String(ch.name),guildId:req.guildId}));
-    const roles = (Array.isArray(roleRows) ? roleRows : []).filter(role=>role.id!==req.guildId&&!role.managed).map(role=>({id:String(role.id),name:String(role.name)}));
-    const config = storage.getData().servers?.[req.guildId]?.tribunal || { enabled:false, destinationGuildId:"", destinationChannelId:"", judgeRoleIds:[], staffRoleIds:[], cases:[] };
+    const channels = (Array.isArray(destinationChannelRows) ? destinationChannelRows : []).filter(ch => [0,5].includes(Number(ch.type))).map(ch=>({id:String(ch.id),name:String(ch.name),guildId:destinationGuildId}));
+    const sourceRoles = (Array.isArray(sourceRoleRows) ? sourceRoleRows : []).filter(role=>role.id!==req.guildId&&!role.managed).map(role=>({id:String(role.id),name:String(role.name),scope:"source"}));
+    const destinationRoles = (Array.isArray(destinationRoleRows) ? destinationRoleRows : []).filter(role=>role.id!==destinationGuildId&&!role.managed).map(role=>({id:String(role.id),name:String(role.name),scope:"destination"}));
+    const roles = [...sourceRoles,...destinationRoles];
     return res.json({success:true,tribunal:sanitizeValue(config),channels,roles,guilds});
   } catch(error) { return res.status(400).json({success:false,error:error.message||"Não foi possível carregar o Tribunal."}); }
 });
