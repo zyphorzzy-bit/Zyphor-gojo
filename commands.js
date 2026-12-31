@@ -230,7 +230,7 @@ function helpMessage() {
     `\`z.timeout @usuário 10m motivo\` — Aplicar timeout.\n` +
     `\`z.unmute @usuário motivo\` — Remover timeout.\n` +
     `\`z.kick @usuário motivo\` — Expulsar membro.\n` +
-    `\`z.ban @usuário motivo\` — Banir membro.\n` +
+    `\`z.ban @usuário ou ID motivo\` — Solicitar banimento com confirmação.\n` +
     `\`z.purge quantidade\` — Limpar mensagens.\n` +
     `\`z.warns @usuário\` — Consultar avisos.\n` +
     `\`z.clearwarns @usuário\` — Limpar avisos.\n` +
@@ -1576,7 +1576,7 @@ async function handleModeration(message, command, args) {
   const mentionedTarget = message.mentions.members.first();
   const rawTarget = args[0] || "";
   const targetId = rawTarget.replace(/[<@!>]/g, "");
-  const validTargetId = /^\\d{17,20}$/.test(targetId) ? targetId : null;
+  const validTargetId = /^\d{17,20}$/.test(targetId) ? targetId : null;
   const target = mentionedTarget || (validTargetId ? await message.guild.members.fetch(validTargetId).catch(() => null) : null);
 
   if (!target && command !== "purge" && !(command === "ban" && validTargetId)) {
