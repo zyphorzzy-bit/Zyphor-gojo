@@ -12,10 +12,10 @@ const CONFIG = {
   ownerId: OWNER_ID,
 
   streaming: {
-    enabled: false,
+    enabled: true,
     url: isValidStreamingUrl(process.env.STREAMING_URL)
       ? process.env.STREAMING_URL
-      : "",
+      : "https://www.twitch.tv/discord",
     interval: 30_000
   },
 
