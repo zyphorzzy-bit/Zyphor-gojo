@@ -1650,14 +1650,21 @@ async function handleModeration(message, command, args) {
           if (moderatorMember.id !== message.guild.ownerId && moderatorMember.roles.highest.position <= memberToBan.roles.highest.position) throw new Error("Seu cargo precisa estar acima do cargo do membro.");
         }
         const confirmationId = `gojo_ban:${message.guild.id}:${banTargetId}:${message.author.id}:${Date.now()}`;
-        const timer = setTimeout(() => pendingBans.delete(confirmationId), 5 * 60 * 1000);
+        const timer = setTimeout(() => {
+          const pending = pendingBans.get(confirmationId);
+          pending?.message?.edit({ content: "⏱️ Confirmação de banimento expirada. Nenhuma ação foi executada.", components: [], allowedMentions: { parse: [] } }).catch(() => null);
+          pendingBans.delete(confirmationId);
+        }, 5 * 60 * 1000);
         timer.unref?.();
         pendingBans.set(confirmationId, { guildId: message.guild.id, targetId: banTargetId, moderatorId: message.author.id, reason, expiresAt: Date.now() + 5 * 60 * 1000, timer });
         const row = new ActionRowBuilder().addComponents(
           new ButtonBuilder().setCustomId(confirmationId + ":confirm").setLabel("Confirmar banimento").setStyle(ButtonStyle.Danger),
           new ButtonBuilder().setCustomId(confirmationId + ":cancel").setLabel("Cancelar").setStyle(ButtonStyle.Secondary)
         );
-        return send(message, { content: `⚠️ **Confirmar banimento**\nUsuário: <@${banTargetId}> (${banTargetId})\nMotivo: ${reason}\nEsta confirmação expira em 5 minutos.`, components: [row], allowedMentions: { parse: [] } });
+        const confirmationMessage = await send(message, { content: `⚠️ **Confirmar banimento**\nUsuário: <@${banTargetId}> (${banTargetId})\nMotivo: ${reason}\nEsta confirmação expira em 5 minutos.`, components: [row], allowedMentions: { parse: [] } });
+        const pendingConfirmation = pendingBans.get(confirmationId);
+        if (pendingConfirmation) pendingConfirmation.message = confirmationMessage;
+        return confirmationMessage;
       } else if (command === "unmute") {
         await moderation.untimeout(
           message.guild,
