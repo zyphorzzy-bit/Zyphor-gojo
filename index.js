@@ -49,12 +49,18 @@ const client = new Client({
 global.client = client;
 
 const statusMessages = [
-  "/config",
-  "use z.help",
-  "ZYPhor • Gojo"
+  "✦ ZYPhor • Gojo",
+  "z.help  |  central de comandos",
+  "🎫 Tickets • Verificação • Suporte",
+  "⚖️ Tribunal / Proxy",
+  "🔊 Música e diversão",
+  "🛡️ Proteção e moderação",
+  "✨ Seu servidor, mais completo",
+  "📡 Comunidade ZYPhor"
 ];
 
 let statusIndex = 0;
+let presenceCycleIndex = 0;
 let presenceInterval = null;
 let apiServer = null;
 let shuttingDown = false;
@@ -68,14 +74,15 @@ function updatePresence() {
     config.CONFIG.streaming?.enabled &&
     config.isValidStreamingUrl(streamingUrl);
 
-  const activity = {
-    name: canStream ? "ZYPhor • Gojo" : statusMessages[statusIndex],
-    type: canStream ? ActivityType.Streaming : ActivityType.Playing
-  };
+  // Alterna atividades para o perfil não ficar preso em um único status.
+  // A cada quatro atualizações, mostra o status roxo de streaming; nas demais,
+  // apresenta mensagens curtas e variadas sobre os recursos do Gojo.
+  const showStreaming = canStream && presenceCycleIndex % 4 === 3;
+  const activity = showStreaming
+    ? { name: "ZYPhor • Gojo", type: ActivityType.Streaming, url: streamingUrl }
+    : { name: statusMessages[statusIndex], type: ActivityType.Playing };
 
-  if (canStream) {
-    activity.url = streamingUrl;
-  }
+  presenceCycleIndex = (presenceCycleIndex + 1) % 4;
 
   client.user.setPresence({
     status: "online",
