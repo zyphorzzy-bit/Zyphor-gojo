@@ -1333,6 +1333,52 @@ router.post("/servers/:guildId/verification/publish", requireGuildAccess, verify
   }
 });
 
+/* TRIBUNAL / PROXY — disponível em todos os planos */
+router.get("/servers/:guildId/tribunal", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    const client = getDiscordClient(req);
+    const [channelRows, roleRows] = await Promise.all([
+      client.rest.get("/guilds/" + req.guildId + "/channels"),
+      client.rest.get("/guilds/" + req.guildId + "/roles")
+    ]);
+    const guilds = [...client.guilds.cache.values()].map(g => ({ id: g.id, name: g.name })).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
+    const channels = (Array.isArray(channelRows) ? channelRows : []).filter(ch => [0,5].includes(Number(ch.type))).map(ch=>({id:String(ch.id),name:String(ch.name),guildId:req.guildId}));
+    const roles = (Array.isArray(roleRows) ? roleRows : []).filter(role=>role.id!==req.guildId&&!role.managed).map(role=>({id:String(role.id),name:String(role.name)}));
+    const config = storage.getData().servers?.[req.guildId]?.tribunal || { enabled:false, destinationGuildId:"", destinationChannelId:"", judgeRoleIds:[], staffRoleIds:[], cases:[] };
+    return res.json({success:true,tribunal:sanitizeValue(config),channels,roles,guilds});
+  } catch(error) { return res.status(400).json({success:false,error:error.message||"Não foi possível carregar o Tribunal."}); }
+});
+router.put("/servers/:guildId/tribunal", requireGuildAccess, verifyGuildMembership, async (req, res) => {
+  try {
+    const body=req.body||{};
+    const client=getDiscordClient(req);
+    const destinationGuildId=String(body.destinationGuildId||"");
+    const destinationChannelId=String(body.destinationChannelId||"");
+    if(body.enabled && (!destinationGuildId||!destinationChannelId)) throw new Error("Selecione o servidor e o canal de destino.");
+    if(body.enabled && !client.guilds.cache.has(destinationGuildId)) throw new Error("O Gojo precisa estar no servidor de Tribunal selecionado.");
+    if(body.enabled) {
+      const destination=await client.guilds.fetch(destinationGuildId);
+      const channel=await destination.channels.fetch(destinationChannelId).catch(()=>null);
+      const botMember=destination.members.me||await destination.members.fetchMe();
+      if(!channel||!channel.isTextBased()||channel.isThread?.()) throw new Error("Canal de destino inválido.");
+      if(!channel.permissionsFor(botMember)?.has(["ViewChannel","SendMessages","EmbedLinks"])) throw new Error("O Gojo precisa de Ver Canal, Enviar Mensagens e Incorporar Links no canal do Tribunal.");
+    }
+    const validIds=async ids=>{
+      if(!Array.isArray(ids)) return [];
+      if(ids.length>20) throw new Error("Você pode selecionar até 20 cargos por grupo.");
+      return [...new Set(ids.map(String))];
+    };
+    const judgeRoleIds=await validIds(body.judgeRoleIds);
+    const staffRoleIds=await validIds(body.staffRoleIds);
+    const data=storage.getData();
+    data.servers=data.servers||{};
+    const current=data.servers[req.guildId]?.tribunal||{};
+    data.servers[req.guildId].tribunal={...current,enabled:Boolean(body.enabled),destinationGuildId,destinationChannelId,judgeRoleIds,staffRoleIds,cases:Array.isArray(current.cases)?current.cases:[],updatedAt:new Date().toISOString(),updatedBy:req.discordUserId};
+    await storage.save();
+    return res.json({success:true,tribunal:sanitizeValue(data.servers[req.guildId].tribunal)});
+  } catch(error) { return res.status(400).json({success:false,error:error.message||"Não foi possível salvar o Tribunal."}); }
+});
+
 /* BOAS-VINDAS E DESPEDIDAS */
 router.get("/servers/:guildId/welcome", requireGuildAccess, verifyGuildMembership, (req, res) => {
   try {
