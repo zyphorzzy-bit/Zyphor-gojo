@@ -1338,7 +1338,7 @@ router.get("/servers/:guildId/tribunal", requireGuildAccess, verifyGuildMembersh
   try {
     const client = getDiscordClient(req);
     const config = storage.getData().servers?.[req.guildId]?.tribunal || { enabled:false, destinationGuildId:"", destinationChannelId:"", judgeRoleIds:[], staffRoleIds:[], cases:[] };
-    const destinationGuildId = String(config.destinationGuildId || req.guildId);
+    const destinationGuildId = String(req.query.destinationGuildId || config.destinationGuildId || req.guildId);
     const [sourceChannelRows, sourceRoleRows, destinationChannelRows, destinationRoleRows] = await Promise.all([
       client.rest.get("/guilds/" + req.guildId + "/channels"),
       client.rest.get("/guilds/" + req.guildId + "/roles"),
