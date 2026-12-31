@@ -2256,11 +2256,11 @@ router.put("/owner/gifs", requireGlobalOwner, async (req, res) => {
 
 router.get("/owner/streaming", requireGlobalOwner, (req, res) => {
   const saved = storage.getData().global.settings?.streaming || {};
-  const savedUrl = String(saved.url || "");
+  const savedUrl = String(saved.url || "https://www.twitch.tv/discord");
   const validUrl = config.isValidStreamingUrl(savedUrl);
   return res.json({ success: true, streaming: {
-    enabled: saved.enabled === true && validUrl,
-    url: validUrl ? savedUrl : "",
+    enabled: saved.enabled !== false && validUrl,
+    url: validUrl ? savedUrl : "https://www.twitch.tv/discord",
     interval: Math.max(15, Math.min(300, Number(saved.interval) || 30))
   }});
 });
@@ -2270,7 +2270,7 @@ router.put("/owner/streaming", requireGlobalOwner, async (req, res) => {
     const input = req.body?.streaming;
     if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Configuração inválida.");
     const enabled = input.enabled !== false;
-    const url = String(input.url || "").trim();
+    const url = String(input.url || "https://www.twitch.tv/discord").trim();
     const interval = Number(input.interval);
     if (enabled && !config.isValidStreamingUrl(url)) throw new Error("Informe um link HTTPS válido do YouTube ou Twitch.");
     if (!Number.isInteger(interval) || interval < 15 || interval > 300) throw new Error("O intervalo deve ficar entre 15 e 300 segundos.");
@@ -2278,7 +2278,7 @@ router.put("/owner/streaming", requireGlobalOwner, async (req, res) => {
     config.CONFIG.streaming = { enabled, url, interval: interval * 1000 };
     const client = getDiscordClient(req);
     if (client?.user) {
-      const activity = { name: "/config", type: enabled ? 1 : 0 };
+      const activity = { name: "ZYPhor • Gojo", type: enabled ? 1 : 0 };
       if (enabled) activity.url = url;
       client.user.setPresence({ status: "online", activities: [activity] });
     }
