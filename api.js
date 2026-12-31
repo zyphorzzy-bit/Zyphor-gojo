@@ -1230,18 +1230,32 @@ router.put(
 /* VERIFICAÇÃO */
 router.get("/servers/:guildId/verification", requireGuildAccess, verifyGuildMembership, async (req, res) => {
   try {
-    // Busca diretamente na REST do Discord para não depender de caches incompletos
-    // quando o Dashboard abre um servidor recém-carregado pelo bot.
+    // Busca canais e cargos atualizados do Discord; usa o cache do servidor
+    // como fallback para não deixar os seletores vazios se a chamada REST falhar.
     const client = getDiscordClient(req);
-    const [channelsResult, rolesResult] = await Promise.all([
-      client.rest.get(`/guilds/${req.guildId}/channels`),
-      client.rest.get(`/guilds/${req.guildId}/roles`)
-    ]);
-    const channels = (Array.isArray(channelsResult) ? channelsResult : [])
+    let channelsResult = [];
+    let rolesResult = [];
+    try {
+      const [channelResponse, roleResponse] = await Promise.all([
+        client.rest.get(`/guilds/${req.guildId}/channels`),
+        client.rest.get(`/guilds/${req.guildId}/roles`)
+      ]);
+      channelsResult = Array.isArray(channelResponse) ? channelResponse : [];
+      rolesResult = Array.isArray(roleResponse) ? roleResponse : [];
+    } catch (restError) {
+      console.warn("[VERIFICATION OPTIONS] REST fallback:", restError.message);
+      const [channelCache, roleCache] = await Promise.all([
+        req.guild.channels.fetch(),
+        req.guild.roles.fetch()
+      ]);
+      channelsResult = [...channelCache.values()].map(ch => ({ id: ch.id, name: ch.name, type: ch.type }));
+      rolesResult = [...roleCache.values()].map(role => ({ id: role.id, name: role.name, position: role.position, managed: role.managed }));
+    }
+    const channels = channelsResult
       .filter(ch => ch && (Number(ch.type) === 0 || Number(ch.type) === 5))
       .map(ch => ({ id: String(ch.id), name: String(ch.name || "canal"), type: Number(ch.type) }))
       .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-    const roles = (Array.isArray(rolesResult) ? rolesResult : [])
+    const roles = rolesResult
       .filter(role => role && String(role.id) !== req.guildId && !role.managed)
       .map(role => ({ id: String(role.id), name: String(role.name || "cargo"), position: Number(role.position || 0) }))
       .sort((a, b) => b.position - a.position);
