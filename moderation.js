@@ -284,6 +284,27 @@ async function ban(guild, target, moderator, reason = "Não informado") {
   return punish(target, "ban", reason, null, moderator.id);
 }
 
+async function banById(guild, userId, moderator, reason = "Não informado") {
+  const id = String(userId || "").trim();
+  if (!guild || !/^\d{17,20}$/.test(id) || !moderator?.id) throw new Error("ID do usuário ou dados do moderador inválidos.");
+  if (id === guild.ownerId) throw new Error("Não é possível banir o dono do servidor.");
+  if (id === moderator.id) throw new Error("Você não pode banir a si mesmo.");
+  const actor = await guild.members.fetch(moderator.id).catch(() => null);
+  if (!actor) throw new Error("Não consegui validar sua participação no servidor.");
+  if (actor.id !== guild.ownerId && !actor.permissions.has(PermissionFlagsBits.BanMembers)) throw new Error("Você não possui permissão para banir membros.");
+  const me = guild.members.me || await guild.members.fetchMe();
+  if (!me.permissions.has(PermissionFlagsBits.BanMembers)) throw new Error("O Gojo não possui permissão para banir.");
+  const target = await guild.members.fetch(id).catch(() => null);
+  if (target) {
+    checkModerator(actor, target);
+    return punish(target, "ban", reason, null, moderator.id);
+  }
+  const cleanReason = utils.truncate(reason, 500);
+  await guild.members.ban(id, { reason: cleanReason });
+  await logs.createServerLog(guild.id, "moderation_ban", { moderatorId: moderator.id, targetId: id, reason: cleanReason, targetWasMember: false });
+  return { success: true, action: "ban", targetId: id, reason: cleanReason };
+}
+
 function parseDuration(value) {
   const match = String(value || "").trim().match(/^(\d+)(s|m|h|d)$/i);
 
@@ -396,6 +417,7 @@ module.exports = {
   warn,
   kick,
   ban,
+  banById,
   timeout,
   untimeout,
   purge,
