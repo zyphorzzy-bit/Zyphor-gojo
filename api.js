@@ -2,6 +2,7 @@
 "use strict";
 
 const express = require("express");
+const { EmbedBuilder } = require("discord.js");
 const crypto = require("crypto");
 const dns = require("node:dns").promises;
 const net = require("node:net");
@@ -1023,8 +1024,22 @@ router.post("/servers/:guildId/instagram/posts/:postId/approve", requireGuildAcc
     const config = instagram.getInstagramStatus(req.guildId);
     const channel = config.feedChannelId ? await req.guild.channels.fetch(config.feedChannelId).catch(() => null) : null;
     if (channel?.isTextBased()) {
+      const author = await req.guild.members.fetch(post.authorId).catch(() => null);
+      const mediaUrls = Array.isArray(post.mediaUrls) && post.mediaUrls.length ? post.mediaUrls : (post.mediaUrl ? [post.mediaUrl] : []);
+      const card = new EmbedBuilder()
+        .setColor(0x2563eb)
+        .setAuthor({
+          name: author?.displayName || "Membro da comunidade",
+          iconURL: author?.displayAvatarURL({ extension: "png", size: 128 })
+        })
+        .setDescription(post.caption || "*Publicação sem legenda.*")
+        .setFooter({ text: "Instagram da comunidade • " + req.guild.name })
+        .setTimestamp(new Date(post.createdAt));
+      if (mediaUrls[0]) card.setImage(mediaUrls[0]);
+      const embeds = [card, ...mediaUrls.slice(1, 4).map(url => new EmbedBuilder().setColor(0x2563eb).setImage(url))];
       const sent = await channel.send({
-        content: (instagram.getEmojiSettings(req.guildId).instagram || "📸") + " **Publicação aprovada**\n" + (post.caption || "") + ((Array.isArray(post.mediaUrls) && post.mediaUrls.length ? post.mediaUrls : (post.mediaUrl ? [post.mediaUrl] : [])).map(url => "\n" + url).join("")),
+        content: (instagram.getEmojiSettings(req.guildId).instagram || "📸") + " **Publicação da comunidade**",
+        embeds,
         allowedMentions: { parse: [] }
       });
       const emojis = instagram.getEmojiSettings(req.guildId);
