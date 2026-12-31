@@ -1,6 +1,6 @@
 "use strict";
 
-const { Events, AuditLogEvent } = require("discord.js");
+const { Events, AuditLogEvent, EmbedBuilder } = require("discord.js");
 
 const aiResponseSlots = new Map();
 
@@ -267,10 +267,27 @@ function registerEvents(client) {
             return null;
           });
           if (savedPost && savedPost.status === "approved") {
-          const feedChannel = await message.guild.channels.fetch(instagramConfig.feedChannelId).catch(() => null);
+          const feedChannel = instagramConfig.feedChannelId
+            ? await message.guild.channels.fetch(instagramConfig.feedChannelId).catch(() => null)
+            : null;
           if (feedChannel?.isTextBased()) {
+            const mediaUrls = savedPost.mediaUrls || media.map(item => item.url);
+            const authorName = message.member?.displayName || message.author.username;
+            const avatarURL = message.author.displayAvatarURL({ extension: "png", size: 128 });
+            const card = new EmbedBuilder()
+              .setColor(0x2563eb)
+              .setAuthor({ name: authorName, iconURL: avatarURL })
+              .setDescription(caption || "*Publicação sem legenda.*")
+              .setImage(mediaUrls[0])
+              .setFooter({ text: "Instagram da comunidade • " + message.guild.name })
+              .setTimestamp(new Date(savedPost.createdAt));
+            const embeds = [card];
+            for (const extraUrl of mediaUrls.slice(1, 4)) {
+              embeds.push(new EmbedBuilder().setColor(0x2563eb).setImage(extraUrl));
+            }
             const posted = await feedChannel.send({
-              content: (instagramConfig.emojis?.instagram || "📸") + " **Nova publicação da comunidade**\n**" + message.member?.displayName + "**" + (caption ? "\n" + caption : "") + "\n" + (savedPost.mediaUrls || media.map(item => item.url)).join("\n"),
+              content: (instagramConfig.emojis?.instagram || "📸") + " **Nova publicação**",
+              embeds,
               allowedMentions: { parse: [] }
             }).catch(error => {
               console.error("[GOJO INSTAGRAM FEED]", error);
