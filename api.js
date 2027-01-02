@@ -1289,6 +1289,7 @@ router.put("/servers/:guildId/verification", requireGuildAccess, verifyGuildMemb
       }
       body.reviewRoleIds = uniqueIds;
     }
+    if (body.mode !== undefined && !["code", "approval"].includes(body.mode)) throw new Error("Escolha código por DM ou aprovação da equipe.");
     if (body.rejectAction !== undefined && !["none", "kick", "ban"].includes(body.rejectAction)) throw new Error("Ação de recusa inválida.");
     const botMember = req.guild.members.me || await req.guild.members.fetchMe();
     if (body.rejectAction === "kick" && !botMember.permissions.has("KickMembers")) throw new Error("O Gojo precisa da permissão Expulsar Membros para usar essa ação.");
@@ -1315,9 +1316,9 @@ router.post("/servers/:guildId/verification/publish", requireGuildAccess, verify
     const config = verification.getConfig(req.guildId);
     if (!config.enabled) throw new Error("Ative a verificação antes de publicar o painel.");
     if (!config.verifiedRoleId) throw new Error("Selecione o cargo de verificado antes de publicar.");
-    if (!config.pendingLogChannelId && !config.logChannelId) throw new Error("Configure o canal de logs pendentes para a equipe receber e analisar as solicitações.");
-    if (!config.acceptedLogChannelId && !config.logChannelId) throw new Error("Configure o canal de logs das verificações aceitas.");
-    if (!config.rejectedLogChannelId) throw new Error("Configure o canal de logs das verificações recusadas.");
+    if (config.mode === "approval" && !config.pendingLogChannelId && !config.logChannelId) throw new Error("Configure o canal de solicitações pendentes para a equipe analisar as verificações.");
+    if (!config.acceptedLogChannelId && !config.logChannelId) throw new Error("Configure o canal de logs das verificações concluídas.");
+    if (config.mode === "approval" && !config.rejectedLogChannelId) throw new Error("Configure o canal de logs das verificações recusadas.");
     const channelId = String(req.body?.channelId || config.channelId || "");
     if (!channelId) throw new Error("Selecione o canal do painel.");
     const channel = await req.guild.channels.fetch(channelId).catch(() => null);
