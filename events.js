@@ -275,20 +275,24 @@ function registerEvents(client) {
             const authorName = message.member?.displayName || message.author.username;
             const avatarURL = message.author.displayAvatarURL({ extension: "png", size: 128 });
             const card = new EmbedBuilder()
-              .setColor(0x2563eb)
-              .setAuthor({ name: authorName, iconURL: avatarURL })
+              .setColor(0x8b5cf6)
+              .setAuthor({ name: "INSTAGRAM  •  " + authorName, iconURL: avatarURL })
               .setDescription(caption || "*Publicação sem legenda.*")
               .setImage(mediaUrls[0])
-              .setFooter({ text: "Instagram da comunidade • " + message.guild.name })
+              .addFields(
+                { name: "REAÇÕES", value: "❤️  Curta a publicação usando as reações abaixo.", inline: true },
+                { name: "MÍDIA", value: mediaUrls.length + (mediaUrls.length === 1 ? " arquivo" : " arquivos"), inline: true }
+              )
+              .setFooter({ text: message.guild.name + "  •  Gojo Instagram", iconURL: message.guild.iconURL({ extension: "png", size: 64 }) || undefined })
               .setTimestamp(new Date(savedPost.createdAt));
             const embeds = [card];
             for (const extraUrl of mediaUrls.slice(1, 4)) {
-              embeds.push(new EmbedBuilder().setColor(0x2563eb).setImage(extraUrl));
+              embeds.push(new EmbedBuilder().setColor(0x8b5cf6).setImage(extraUrl));
             }
             const posted = await feedChannel.send({
-              content: (instagramConfig.emojis?.instagram || "📸") + " **Nova publicação**",
+              content: "┏  " + (instagramConfig.emojis?.instagram || "📸") + "  **NOVA PUBLICAÇÃO**\n┗  <@" + message.author.id + "> compartilhou uma publicação.",
               embeds,
-              allowedMentions: { parse: [] }
+              allowedMentions: { users: [message.author.id], parse: [] }
             }).catch(error => {
               console.error("[GOJO INSTAGRAM FEED]", error);
               return null;
