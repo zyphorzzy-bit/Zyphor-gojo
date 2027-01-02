@@ -33,6 +33,7 @@ function getConfig(guildId) {
 
   const config = server.verification;
   config.enabled ??= false;
+  config.mode ??= "code";
   config.format ??= "v2";
   config.format = messageFormat.normalizeFormat(config.format);
   config.channelId ??= null;
@@ -110,6 +111,7 @@ async function updateConfig(guildId, changes) {
   const config = getConfig(guildId);
   const allowed = [
     "enabled",
+    "mode",
     "format",
     "channelId",
     "verifiedRoleId",
@@ -136,6 +138,8 @@ async function updateConfig(guildId, changes) {
     }
 
     const value = changes[key];
+
+    if (key === "mode" && !["code", "approval"].includes(value)) throw new Error("Escolha código por DM ou aprovação da equipe.");
 
     if (key === "reviewRoleIds" && (!Array.isArray(value) || value.length > 20 || value.some(id => !/^\d{17,20}$/.test(String(id))))) throw new Error("Configure até 20 cargos de revisão válidos.");
     if (key === "rejectAction" && !["none","kick","ban"].includes(value)) throw new Error("Ação de recusa inválida.");
@@ -221,6 +225,12 @@ async function startVerification(interaction) {
   if (config.verified[user.id]) return interaction.reply({content:"Você já está verificado.",flags:EPHEMERAL});
   if (config.submissions[user.id]?.status === "pending") return interaction.reply({content:"Sua solicitação já está aguardando análise da equipe.",flags:EPHEMERAL});
 
+  if (config.mode === "approval") {
+    config.pending[user.id] = { codeConfirmed: true, expiresAt: Date.now() + CODE_LIFETIME, attempts: 0 };
+    await save();
+    return showMemberChoice(interaction);
+  }
+
   const code = generateCode();
   config.pending[user.id] = {hash:createCodeHash(code,user.id,guild.id),displayCode:code,expiresAt:Date.now()+CODE_LIFETIME,attempts:0};
   await save();
@@ -280,15 +290,26 @@ async function submitCode(interaction) {
   if(!pending) return interaction.reply({content:"Você não possui uma verificação ativa. Inicie novamente.",flags:EPHEMERAL});
   if(pending.expiresAt<=Date.now()){delete config.pending[interaction.user.id];await save();return interaction.reply({content:"Seu código expirou. Inicie novamente.",flags:EPHEMERAL});}
   const code=interaction.fields.getTextInputValue("verification_code").trim();
-  if(!/^\\d{6}$/.test(code)||createCodeHash(code,interaction.user.id,interaction.guildId)!==pending.hash){
+  if(!/^\d{6}$/.test(code)||createCodeHash(code,interaction.user.id,interaction.guildId)!==pending.hash){
     pending.attempts++;
     if(pending.attempts>=5) delete config.pending[interaction.user.id];
     await save();
     return interaction.reply({content:pending.attempts>=5?"Limite de tentativas atingido. Inicie novamente.":"Código incorreto. Confira os números.",flags:EPHEMERAL});
   }
-  pending.codeConfirmed=true;
+  const target = await interaction.guild.members.fetch(interaction.user.id).catch(() => null);
+  const role = await interaction.guild.roles.fetch(config.verifiedRoleId).catch(() => null);
+  const me = interaction.guild.members.me || await interaction.guild.members.fetchMe();
+  if (!target || !role || !me.permissions.has(PermissionFlagsBits.ManageRoles) || me.roles.highest.comparePositionTo(role) <= 0) {
+    return interaction.reply({content:"Não consegui entregar o cargo de verificado. Avise a equipe para conferir as permissões e a hierarquia do Gojo.",flags:EPHEMERAL});
+  }
+  await target.roles.add(role, "Verificação automática por código do Gojo");
+  const verifiedAt = new Date().toISOString();
+  config.verified[interaction.user.id] = { verifiedAt, roleId: role.id, method: "code" };
+  delete config.pending[interaction.user.id];
   await save();
-  return showMemberChoice(interaction);
+  await sendLogTo(interaction.guild, config.acceptedLogChannelId || config.logChannelId, "Verificação concluída", "**Usuário:** <@" + interaction.user.id + ">\\n**Método:** Código por DM\\n**Cargo:** <@&" + role.id + ">");
+  await interaction.user.send({content:"Sua verificação em **" + interaction.guild.name + "** foi concluída! Você já recebeu o cargo de acesso."}).catch(() => null);
+  return interaction.reply({content:config.successMessage || "Código confirmado! Você foi verificado e recebeu o cargo.",flags:EPHEMERAL});
 }
 
 async function submitApplication(interaction) {
