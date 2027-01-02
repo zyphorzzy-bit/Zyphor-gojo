@@ -27,6 +27,7 @@ const economy = require("./economy");
 const progression = require("./progression");
 const reports = require("./reports");
 const licenses = require("./licenses");
+const communityModules = require("./community_modules");
 
 const MAX_PROFILE_IMAGE_BYTES = 8 * 1024 * 1024;
 
@@ -825,6 +826,38 @@ router.get(
   }
 );
 
+
+/* MÓDULOS DE COMUNIDADE — configurações isoladas por servidor */
+
+router.get(
+  "/servers/:guildId/community-modules",
+  requireGuildAccess,
+  verifyGuildMembership,
+  (req, res) => {
+    try {
+      const result = communityModules.getConfig(req.guildId);
+      return res.json({ success: true, ...result });
+    } catch (error) {
+      console.error("[COMMUNITY MODULES]", error);
+      return res.status(500).json({ success: false, error: "Não foi possível carregar os módulos." });
+    }
+  }
+);
+
+router.put(
+  "/servers/:guildId/community-modules/:moduleId",
+  requireGuildAccess,
+  verifyGuildMembership,
+  async (req, res) => {
+    try {
+      const moduleId = String(req.params.moduleId || "");
+      const module = await communityModules.updateModule(req.guildId, moduleId, req.body);
+      return res.json({ success: true, moduleId, module });
+    } catch (error) {
+      return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar o módulo." });
+    }
+  }
+);
 
 /* SEGURANÇA / ANTI */
 
