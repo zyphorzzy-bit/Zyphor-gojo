@@ -4,15 +4,29 @@ const storage = require("./storage");
 const communityModules = require("./community_modules");
 
 const inviteSnapshots = new Map();
-const afkUsers = new Map();
 
 function getModule(guildId, id) {
   return communityModules.getConfig(guildId).modules[id];
 }
 
+function getAfkStore(guildId) {
+  const server = storage.getServer(guildId);
+  const module = server.communityModules?.afk;
+  if (!module || !module.settings || typeof module.settings !== "object" || Array.isArray(module.settings)) {
+    if (!server.communityModules) server.communityModules = communityModules.defaults();
+    server.communityModules.afk = { ...(server.communityModules.afk || {}), settings: {} };
+  }
+  const settings = server.communityModules.afk.settings;
+  if (!settings.active || typeof settings.active !== "object" || Array.isArray(settings.active)) settings.active = {};
+  return settings.active;
+}
+
 async function cacheGuildInvites(guild) {
   const config = getModule(guild.id, "invites");
-  if (!config.enabled) return;
+  if (!config.enabled) {
+    inviteSnapshots.delete(guild.id);
+    return;
+  }
   try {
     const invites = await guild.invites.fetch();
     inviteSnapshots.set(guild.id, new Map(invites.map(invite => [invite.code, Number(invite.uses || 0)])));
@@ -61,25 +75,32 @@ async function handleMessage(message, prefix = "") {
   const normalizedPrefix = String(prefix || "");
   const content = String(message.content || "");
 
-  if (afkConfig.enabled && normalizedPrefix && content.toLowerCase().startsWith(normalizedPrefix.toLowerCase() + "afk")) {
-    const reason = content.slice(normalizedPrefix.length + 3).trim().slice(0, 180) || "Ausente no momento.";
-    afkUsers.set(message.guild.id + ":" + message.author.id, { reason, since: Date.now() });
-    await message.reply({ content: "💤 Seu status AFK foi ativado: " + reason, allowedMentions: { repliedUser: false, parse: [] } }).catch(() => null);
-    return true;
+  if (afkConfig.enabled && normalizedPrefix && content.toLowerCase().startsWith(normalizedPrefix.toLowerCase())) {
+    const commandText = content.slice(normalizedPrefix.length).trim();
+    const match = /^afk(?:\s+([\s\S]*))?$/i.exec(commandText);
+    if (match) {
+      const active = getAfkStore(message.guild.id);
+      const reason = String(match[1] || "").trim().slice(0, 180) || "Ausente no momento.";
+      active[message.author.id] = { reason, since: Date.now() };
+      await storage.save();
+      await message.reply({ content: "💤 Seu status AFK foi ativado: " + reason, allowedMentions: { repliedUser: false, parse: [] } }).catch(() => null);
+      return true;
+    }
   }
 
   if (afkConfig.enabled) {
-    const ownKey = message.guild.id + ":" + message.author.id;
-    if (afkUsers.has(ownKey)) {
-      afkUsers.delete(ownKey);
+    const active = getAfkStore(message.guild.id);
+    if (active[message.author.id]) {
+      delete active[message.author.id];
+      await storage.save();
       await message.reply({ content: "👋 Seu status AFK foi removido. Bem-vindo de volta!", allowedMentions: { repliedUser: false, parse: [] } }).catch(() => null);
     }
     for (const user of message.mentions.users.values()) {
       if (user.bot) continue;
-      const status = afkUsers.get(message.guild.id + ":" + user.id);
+      const status = active[user.id];
       if (status) {
         await message.reply({
-          content: "💤 " + user.username + " está AFK: " + status.reason,
+          content: "💤 " + user.username + " está AFK: " + String(status.reason || "Ausente no momento."),
           allowedMentions: { repliedUser: false, parse: [] }
         }).catch(() => null);
         break;
