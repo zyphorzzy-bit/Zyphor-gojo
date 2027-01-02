@@ -29,10 +29,12 @@ const instagram = require("./instagram");
 const social = require("./social");
 const economy = require("./economy");
 const progression = require("./progression");
+const communityRuntime = require("./community_runtime");
 
 function registerEvents(client) {
   client.on(Events.GuildMemberAdd, async member => {
     try {
+      await communityRuntime.handleMemberJoin(member);
       await welcome.sendWelcome(member);
       await logs.publish(member.guild, "member_join", "Entrada: " + member.user.tag + " (" + member.id + ")", { userId: member.id }).catch(() => null);
     } catch (error) {
@@ -307,6 +309,9 @@ function registerEvents(client) {
           }
         }
       }
+
+      const communityPrefix = prefixes.getPrefix(message.guild.id, message.content || "");
+      if (await communityRuntime.handleMessage(message, communityPrefix)) return;
 
       if (await social.handleMessage(message)) return;
 
@@ -583,6 +588,7 @@ function registerEvents(client) {
     );
 
     automation.startAutomation();
+    void communityRuntime.initialize(readyClient).catch(error => console.error("[GOJO COMMUNITY] Falha ao inicializar módulos:", error));
   });
 
   client.on(Events.Error, error => {
