@@ -852,6 +852,11 @@ router.put(
     try {
       const moduleId = String(req.params.moduleId || "");
       const module = await communityModules.updateModule(req.guildId, moduleId, req.body);
+      if (moduleId === "invites" && module.enabled) {
+        const client = getDiscordClient(req);
+        const guild = client?.guilds?.cache?.get(req.guildId) || await client?.guilds?.fetch(req.guildId).catch(() => null);
+        if (guild) await require("./community_runtime").cacheGuildInvites(guild);
+      }
       return res.json({ success: true, moduleId, module });
     } catch (error) {
       return res.status(400).json({ success: false, error: error.message || "Não foi possível salvar o módulo." });
